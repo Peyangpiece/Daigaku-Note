@@ -1,6 +1,7 @@
-// iPad のアプリで「パソコンなしで使う」（docs/SYNC.md §7・§8）の通しテスト：パソコンが Google ドライブへ送ったもの（送り出しの
-// createPusher で実際に作る）を、iPad のアプリの画面（ipad/www。Chromium で開き、Capacitor と Google は代わりのもの）で読み込み、
-// パソコンなしでホームと PDF を開く。iPad で変えたものは、開き直しても残る。Chromium がなければ飛ばす
+// iPad のアプリ（docs/SYNC.md §7・§8・§15）の通しテスト：開くとすぐホーム（この iPad の中のデータ）。設定 → データ で Google と
+// 連携して合言葉を入れると、パソコンが Google ドライブへ送ったもの（送り出しの createPusher で実際に作る）を読み込める。
+// iPad のアプリの画面（ipad/www）は Chromium で開き、Capacitor と Google は代わりのもの。iPad で変えたものは、開き直しても残る。
+// Chromium がなければ飛ばす
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';
@@ -11,7 +12,8 @@ import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {createPusher} from '../../src/main/cloud/sync.js';
-import {deriveKeys, newMasterKey, keyQr} from '../../src/main/cloud/keys.js';
+import {deriveKeys, newMasterKey} from '../../src/main/cloud/keys.js';
+import {KEYRING, keyringBytes, makeKeyring} from '../../src/shared/keyring.js';
 import {openJson} from '../../src/shared/vault.js';
 import {openDatabase} from '../../src/main/db/db.js';
 import {Repo} from '../../src/main/db/repo.js';
@@ -87,7 +89,7 @@ function capacitorStub() {
 }
 
 test(
-  'iPad のアプリ：ドライブから読み込み、パソコンなしでホームと PDF を開く。iPad で変えたものは残る',
+  'iPad のアプリ：開くとすぐホーム。設定で連携して合言葉を入れ、ドライブから読み込んでパソコンのデータで開く。iPad で変えたものは残る',
   {skip: !chromium && 'Playwright がない', timeout: 240000},
   async () => {
     // 組み立て（ipad/www）
@@ -161,6 +163,9 @@ test(
       device: 'pc',
       contentOf: () => 'C1' // パソコンの中身の印（docs/SYNC.md §14）
     }).push();
+    // パソコンで合言葉を決めた（ドライブに合言葉で包んだ鍵を置く）
+    const PASS = 'ぱそこんのあいことば';
+    files.set(`id${++n}`, {name: KEYRING, bytes: Buffer.from(keyringBytes(await makeKeyring(master, PASS)))});
     // iPad のアプリの画面を配る
     const www = path.join(ROOT, 'ipad', 'www');
     const TYPES = {
@@ -237,26 +242,21 @@ test(
         }
         return r.fulfill({status: 200, headers: h, body: Buffer.from(files.get(u.pathname.split('/').pop()).bytes)});
       });
+      // 開くとすぐホーム（最初の選ぶ画面はない）。まだデータはない
       await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
-      await pg.click('[data-v="cloud"]');
-      await pg.click('[data-v="login"]');
-      await pg.waitForSelector('[data-v="key"]');
-      // 鍵の QR を読んだのと同じことをする（QR を読む部分は tests/ipad-cloud.test.js）
-      await pg.evaluate(async (k) => {
-        const {readKeyQr, fingerprint} = await import('/shared/vault-keys.js');
-        const m = readKeyQr(k);
-        const s = JSON.parse(localStorage.getItem('palette.cloud'));
-        localStorage.setItem(
-          'palette.cloud',
-          JSON.stringify({...s, key: btoa(String.fromCharCode(...m)), fp: fingerprint(m)})
-        );
-      }, keyQr(master));
+      await pg.waitForFunction(() => !!window.daigaku && !!document.querySelector('#view')?.children.length, null, {
+        timeout: 60000
+      });
+      assert.match(pg.url(), /\/m\/p\/src\/renderer\/index\.html/);
+      // 設定 → データ：Google と連携 → 合言葉を入れる → ドライブから読み込む（開き直す）
+      const linked = await pg.evaluate(() => window.daigaku['cloud.link']());
+      assert.equal(linked.needPassphrase, true, JSON.stringify(linked));
+      const unlocked = await pg.evaluate((p) => window.daigaku['cloud.unlock']({passphrase: p}), PASS);
+      assert.ok(!unlocked?.error, unlocked?.error);
+      const pulled = await pg.evaluate(() => window.daigaku['cloud.pull']());
+      assert.equal(pulled.materials, 1, JSON.stringify(pulled));
       await pg.reload();
-      await pg.click('[data-v="cloud"]');
-      await pg.click('[data-v="pull"]');
-      await pg.waitForSelector('[data-v="open"]', {timeout: 30000});
-      // パソコンなしで開く：ホームに授業が出る
-      await pg.click('[data-v="open"]');
+      // パソコンのデータで開く：ホームに授業が出る
       await pg.waitForFunction(() => document.body.textContent.includes('管理会計Ⅱ'), null, {timeout: 60000});
       // PDF を開く
       await pg.evaluate((id) => (location.hash = `#/viewer/${id}`), mat.id);
@@ -312,7 +312,7 @@ test(
 );
 
 test(
-  'iPad だけで始める：空のドライブで合言葉を決め、新しいデータで使う。取り込んだ PDF は開き直しても残る',
+  'iPad だけで始める：開くとすぐホーム。設定で連携して合言葉を決め、新しいデータで使う。取り込んだ PDF は開き直しても残る',
   {skip: !chromium && 'Playwright がない', timeout: 240000},
   async () => {
     const built = spawnSync(process.execPath, ['ipad/build-www.mjs'], {cwd: ROOT, encoding: 'utf8'});
@@ -392,24 +392,29 @@ test(
         }
         return r.fulfill({status: 200, headers: h, body: files.get(u.pathname.split('/').pop()).bytes});
       });
+      // 開くとすぐホーム（この iPad だけで新しく始める。Google との連携はまだ）
       await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
-      await pg.click('[data-v="cloud"]');
-      await pg.click('[data-v="login"]');
-      // 初めてのアカウント：合言葉を決める（ドライブには合言葉で包んだ鍵だけを置く）
-      await pg.waitForSelector('[data-v="create"]', {timeout: 30000});
-      await pg.fill('[data-v="pass"]', 'はじめてのあいことば');
-      await pg.fill('[data-v="pass2"]', 'はじめてのあいことば');
-      await pg.click('[data-v="create"]');
-      await pg.waitForSelector('[data-v="open"]', {timeout: 60000});
-      assert.deepEqual(
-        [...files.values()].map((f) => f.name),
-        ['keyring']
-      );
-      // 新しいデータで開く：学期・フォルダを作り、PDF を取り込む
-      await pg.click('[data-v="open"]');
       await pg.waitForFunction(() => !!window.daigaku && document.body.textContent.includes('自分のフォルダ'), null, {
         timeout: 60000
       });
+      // 設定 → データ：Google と連携する → 初めてのアカウントなので合言葉を決める（確かめ → 2 回入れる）
+      await pg.evaluate(() => (location.hash = '#/settings?tab=data'));
+      await pg.click('[data-icloud="link"]', {timeout: 30000});
+      const answer = async (text) => {
+        await pg.waitForSelector('dialog.confirm-dialog[open]', {timeout: 30000});
+        if (text != null) await pg.fill('dialog.confirm-dialog[open] input', text);
+        await pg.click('dialog.confirm-dialog[open] [value="ok"]');
+        await pg.waitForFunction(() => !document.querySelector('dialog.confirm-dialog[open]'));
+      };
+      await answer(null);
+      await answer('はじめてのあいことば');
+      await answer('はじめてのあいことば');
+      await pg.waitForSelector('[data-icloud="push"]', {timeout: 60000});
+      assert.ok(
+        [...files.values()].some((f) => f.name === 'keyring'),
+        'ドライブには合言葉で包んだ鍵を置く'
+      );
+      // 新しいデータで使う：学期・フォルダを作り、PDF を取り込む
       const {PDFDocument, StandardFonts} = require('pdf-lib');
       const doc = await PDFDocument.create();
       const font = await doc.embedFont(StandardFonts.Helvetica);
@@ -481,15 +486,14 @@ test(
         return r.fulfill({status: 200, headers: h, body: files.get(u.pathname.split('/').pop()).bytes});
       });
       await pg2.goto(`http://127.0.0.1:${srv.address().port}/`);
-      await pg2.click('[data-v="cloud"]');
-      await pg2.click('[data-v="login"]');
-      await pg2.waitForSelector('[data-v="unlock"]', {timeout: 30000});
-      await pg2.fill('[data-v="pass"]', 'はじめてのあいことば');
-      await pg2.click('[data-v="unlock"]');
-      await pg2.waitForSelector('[data-v="pull"]', {timeout: 60000});
-      await pg2.click('[data-v="pull"]');
-      await pg2.waitForSelector('[data-v="open"]', {timeout: 60000});
-      await pg2.click('[data-v="open"]');
+      await pg2.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      const link2 = await pg2.evaluate(() => window.daigaku['cloud.link']());
+      assert.equal(link2.needPassphrase, true, JSON.stringify(link2));
+      const un2 = await pg2.evaluate(() => window.daigaku['cloud.unlock']({passphrase: 'はじめてのあいことば'}));
+      assert.ok(!un2?.error, un2?.error);
+      const pull2 = await pg2.evaluate(() => window.daigaku['cloud.pull']());
+      assert.ok(!pull2?.error, pull2?.error);
+      await pg2.reload();
       await pg2.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
       const restored = await pg2.evaluate(
         async (id) => (await window.daigaku['pdf.open']({materialId: id})).bytes?.length ?? 0,

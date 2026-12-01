@@ -1,7 +1,6 @@
-// iPad アプリに入れる画面（www）を組み立てる：最初の画面（src）と QR を読む部品（jsQR）
+// iPad アプリに入れる画面（www）を組み立てる：入口（src/index.html。すぐホームへ）・ドライブの部品（src/cloud）・パソコンと同じ画面と窓口（m/p）
 import {cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
-import {createRequire} from 'node:module';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -9,23 +8,10 @@ const www = path.join(here, 'www');
 rmSync(www, {recursive: true, force: true});
 mkdirSync(www, {recursive: true});
 cpSync(path.join(here, 'src'), www, {recursive: true});
-// jsQR はパソコンのアプリと同じもの（親の node_modules）
-const require = createRequire(path.join(here, '..', 'package.json'));
-cpSync(require.resolve('jsqr/dist/jsQR.js'), path.join(www, 'jsQR.js'));
 // パソコンと同じ部品（暗号化・鍵・Google のクライアント ID）：src/shared の中継を本体に置き換える
 const shared = path.join(here, '..', 'src', 'shared');
 for (const f of ['vault.js', 'vault-keys.js', 'google-client.js', 'keyring.js'])
   cpSync(path.join(shared, f), path.join(www, 'shared', f));
-// 暗号化・ハッシュの部品（@noble）。index.html の importmap で名前から引く
-const pkgDir = (name) => path.join(here, '..', 'node_modules', name); // 名前の出口（exports）に package.json がないので、置き場から引く
-for (const [name, dir] of [
-  ['@noble/ciphers', 'noble-ciphers'],
-  ['@noble/hashes', 'noble-hashes']
-])
-  cpSync(pkgDir(name), path.join(www, 'vendor', dir), {
-    recursive: true,
-    filter: (src) => !/\.(d\.ts|map|md)$/.test(src) && !src.includes(`${path.sep}src${path.sep}`)
-  });
 
 // ---- パソコンなしで使う（docs/SYNC.md §8）：パソコンの画面と窓口を、パソコンと同じ画面（iPad）と同じ並び（/m/p/…）で入れる ----
 const repo = path.join(here, '..');

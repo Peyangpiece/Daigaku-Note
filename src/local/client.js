@@ -1,7 +1,8 @@
-// iPad のアプリで「パソコンなしで使う」とき、パソコンと同じ画面（src/pad/bridge.js）がパソコンの代わりに話す相手（docs/SYNC.md §8）。
-// /m/app/client.js（スマホ・iPad がパソコンと話す部品）と同じ名前を出す。中身は、このアプリの中で動かすパソコンの窓口（runtime.js）。
-// - データ：ドライブから読み込んで暗号化したまま置いたもの（ipad/src/cloud/pull.js）を、ここで開く
-// - iPad で変えたデータベースは、暗号化して local-db に置く（ドライブへ返すのは段階 3）
+// iPad のアプリの中の窓口（docs/SYNC.md §8・§15）：パソコンと同じ画面（src/pad/bridge.js）が話す相手。
+// /m/app/client.js と同じ名前を出す。中身は、このアプリの中で動かすパソコンの窓口（runtime.js）。
+// - iPad のアプリは、開くとすぐホーム（v0.28.0）。Google・合言葉がなくても、この iPad の中のデータで使える
+// - データ：この iPad で書いたデータベース（local-db）と、ドライブから読み込んで暗号化したまま置いたもの（pull.js）
+// - Google との連携・合言葉・ドライブから読み込む・送るは、設定 → データ から（iPadCloud）
 import {createPadApi, createPadHub} from '../main/mobile/pad.js';
 import {setPadTap} from '../main/frames.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
@@ -9,19 +10,29 @@ import {PAD_QUIET} from '../shared/pad-channels.js';
 import {openBlob, openJson, sealBlob, sealJson} from '../shared/vault.js';
 import {canPush, createPusher} from '../main/cloud/sync.js';
 import {promises as fsp} from 'node:fs';
-import {createDriveReader, refresh} from '/cloud/google.js';
-import {deriveKeys} from '../shared/vault-keys.js';
+import {codeOf, createDriveReader, exchange, refresh, revoke, startLogin} from '/cloud/google.js';
+import {pull} from '/cloud/pull.js';
+import {deriveKeys, fingerprint} from '../shared/vault-keys.js';
+import {
+  KEYRING,
+  keyringBytes,
+  makeKeyring,
+  openKeyring,
+  passphraseProblem,
+  readKeyringBytes
+} from '../shared/keyring.js';
 import {startLocal} from './runtime.js';
 import {SqlJsDatabase} from '../shared/sqljs-db.js';
 import {sha256} from '@noble/hashes/sha2.js';
 import {vfs} from './vfs.js';
-import {store, fromB64, http} from '/cloud/native.js';
+import {store, fromB64, toB64, http, login} from '/cloud/native.js';
 
 export class NotPaired extends Error {}
 export class Busy extends Error {}
 export class Unreachable extends Error {}
 
-const CLOUD = 'palette.cloud'; // ipad/src/cloud/screen.js が覚えたもの（鍵など）
+const CLOUD = 'palette.cloud'; // Google との連携：更新用のトークン・メールアドレス・ドライブの鍵・鍵の印
+const LOCAL_KEY = 'palette.local.key'; // この iPad の中に置くもの（local-db・書いたファイル）を包む鍵
 const LOCAL_META = 'palette.localdb'; // iPad で変えたデータベースの元（ドライブのデータベースのハッシュ）
 export const LOCAL_DB = 'local-db';
 const SAVE_DELAY = 1500;
@@ -34,6 +45,27 @@ const json = (k) => {
   }
 };
 
+const cloudState = () => json(CLOUD) ?? {};
+const saveCloud = (patch) => {
+  const next = {...cloudState(), ...patch};
+  for (const k of Object.keys(next)) if (next[k] == null) delete next[k];
+  localStorage.setItem(CLOUD, JSON.stringify(next));
+  return next;
+};
+
+/**
+ * この iPad の中に置くものを包む鍵。初めて開いたときに作る。
+ * 前の版（v0.27 まで）は、ドライブの鍵で包んでいたので、ドライブの鍵があればそれを引き継ぐ（いまの local-db をそのまま開ける）
+ */
+function localMaster() {
+  let k = localStorage.getItem(LOCAL_KEY);
+  if (!k) {
+    k = cloudState().key ?? toB64(crypto.getRandomValues(new Uint8Array(32)));
+    localStorage.setItem(LOCAL_KEY, k);
+  }
+  return fromB64(k);
+}
+
 export const standalone = () => true;
 export const initPairing = () => 'stored';
 export const paired = () => true;
@@ -42,16 +74,17 @@ export const hello = async () => ({ok: true});
 
 /** 読み込んだデータを開いて、パソコンの窓口を動かす。戻り：{pad, local, notice} */
 async function boot() {
-  const cloud = json(CLOUD);
-  if (!cloud?.key) throw new NotPaired('まだ合言葉を入れていません');
-  const keys = deriveKeys(fromB64(cloud.key));
-  // ドライブから読み込んだ目録（パソコンがないとき・まだ読み込んでいないときは null：iPad だけで始める）
-  const mf = await store.get('manifest');
-  const manifest = mf ? openJson(keys.enc, mf, 'manifest') : null;
+  const cloud = cloudState();
+  const keys = deriveKeys(localMaster()); // この iPad の中に置くもの
+  const driveKeys = cloud.key ? deriveKeys(fromB64(cloud.key)) : null; // ドライブから読み込んだもの
+  // ドライブから読み込んだ目録（連携していない・まだ読み込んでいないときは null：iPad だけで始める）
+  const mf = driveKeys ? await store.get('manifest') : null;
+  const manifest = mf ? openJson(driveKeys.enc, mf, 'manifest') : null;
   const readBlob = async (name) => {
     const b = await store.get(name);
-    if (!b) throw new Error('ファイルがこの iPad にありません。もう一度ドライブから読み込んでください');
-    return openBlob(keys.enc, b, name);
+    if (!b)
+      throw new Error('ファイルがこの iPad にありません。設定 → データ で、もう一度ドライブから読み込んでください');
+    return openBlob(driveKeys.enc, b, name);
   };
   // iPad で変えたデータベースがあり、同じドライブのデータベースから始めたものならそれを使う
   const meta = json(LOCAL_META);
@@ -101,7 +134,6 @@ async function boot() {
   // ---- ドライブへ送る（docs/SYNC.md §11）：パソコンの送り出し（main/cloud/sync.js）をそのまま、この iPad の中で動かす ----
   let from = manifest; // この iPad のデータが始まった目録（読み込んだもの・最後に送ったもの。docs/SYNC.md §14）
   const cloudApi = iPadCloud({
-    cloud,
     db: local_.db,
     repo: local_.repo,
     from: () => from,
@@ -109,7 +141,7 @@ async function boot() {
       // 送ったものが、この iPad の元になる（次に開くときも iPad で変えたデータベースを使い、読み込みで読み直さない）
       base = m.db?.sha256 ?? base;
       from = m;
-      await store.put('manifest', sealJson(keys.enc, m, 'manifest'));
+      await store.put('manifest', sealJson(deriveKeys(fromB64(cloudState().key)).enc, m, 'manifest'));
       localStorage.setItem(LOCAL_META, JSON.stringify({base, at: new Date().toISOString()}));
     }
   });
@@ -161,38 +193,127 @@ export const DRIVE_CHANGED =
   'この iPad で読み込んだあとに、パソコン（またはほかの iPad）でドライブのデータが変わっています。上書きして消さないように、iPad からは送りません。設定 → データ で、どちらを残すか選んでください';
 let warned = false;
 
-function iPadCloud({cloud, db, repo, from, onPushed}) {
+function iPadCloud({db, repo, from, onPushed}) {
   let access = null;
   let busy = null;
   let timer = null;
+  let remote = null; // 連携したが鍵がないときのドライブの様子：'ring'（合言葉の鍵がある）・'pc'（鍵なしのデータ）・'empty'
+  let ring = null; // ドライブの合言葉の鍵（'ring' のとき）
   const getToken = async (fresh) => {
     if (!fresh && access && access.expiresAt - Date.now() > 60_000) return access.accessToken;
-    if (!cloud.refreshToken) throw new Error('Google にログインしていません');
-    access = await refresh(http, {refreshToken: cloud.refreshToken});
+    const {refreshToken} = cloudState();
+    if (!refreshToken) throw new Error('Google と連携していません（設定 → データ）');
+    access = await refresh(http, {refreshToken});
     return access.accessToken;
   };
-  const master = fromB64(cloud.key);
+  const drive = () => createDriveReader({http, getToken});
+  const master = () => {
+    const {key} = cloudState();
+    if (!key) throw new Error('合言葉を入れていません（設定 → データ）');
+    return fromB64(key);
+  };
   const record = (last) => localStorage.setItem(LAST, JSON.stringify(last));
+  /** ドライブに合言葉の鍵があるか・データだけがあるか・空か */
+  async function probe() {
+    const list = await drive().list();
+    const f = list.find((x) => x.name === KEYRING);
+    ring = f ? readKeyringBytes(await drive().get(f.id)) : null;
+    remote = f ? 'ring' : list.some((x) => x.name === 'manifest') ? 'pc' : 'empty';
+    return remote;
+  }
   const api = {
     async status() {
+      const c = cloudState();
       let last = null;
       try {
         last = JSON.parse(localStorage.getItem(LAST) ?? 'null');
       } catch {
         last = null;
       }
+      const linked = !!c.refreshToken;
+      if (linked && !c.key && !remote) await probe().catch(() => null);
       return {
         ready: true,
-        linked: true,
-        locked: false,
-        passphrase: true,
-        email: cloud.email ?? null,
+        ipad: true,
+        linked,
+        locked: linked && !c.key && remote === 'ring', // ドライブに合言葉の鍵がある：合言葉を入れる
+        empty: linked && !c.key && remote === 'empty', // ドライブが空：合言葉を決めて始める
+        pcNoRing: linked && !c.key && remote === 'pc', // パソコンのデータだけ（合言葉がまだ）：パソコンで決めてもらう
+        passphrase: !!c.key,
+        email: c.email ?? null,
         linkedAt: null,
-        last,
+        last: linked ? last : null,
         busy: !!busy,
-        fingerprint: cloud.fp ?? null,
-        ipad: true
+        fingerprint: c.fp ?? null,
+        pulled: !!c.pulledAt // ドライブから読み込んだことがある
       };
+    },
+    /** Google にログインする（Safari の画面）。戻り：{needPassphrase}（合言葉を入れる）・{createPassphrase}（決める） */
+    async link() {
+      const {url, verifier, state} = startLogin();
+      const back = await login(url);
+      if (!back) throw new Error('ログインをやめました');
+      const code = codeOf(back, state);
+      if (!code) throw new Error('Google のログインの戻りが不正です。もう一度試してください');
+      const r = await exchange(http, {code, verifier});
+      access = {accessToken: r.accessToken, expiresAt: r.expiresAt};
+      saveCloud({refreshToken: r.refreshToken, email: r.email});
+      if (cloudState().key) return {ok: true};
+      const kind = await probe();
+      if (kind === 'ring') return {needPassphrase: true};
+      if (kind === 'empty') return {createPassphrase: true};
+      return {ok: true};
+    },
+    /** ドライブの合言葉の鍵を開く（パソコン・ほかの iPad で決めたもの） */
+    async unlock(passphrase) {
+      if (!ring) await probe();
+      if (!ring) throw new Error('ドライブに合言葉の鍵がありません');
+      const key = await openKeyring(ring, passphrase);
+      saveCloud({key: toB64(key), fp: fingerprint(key)});
+      remote = null;
+      return {ok: true};
+    },
+    /** 合言葉を決める（ドライブが空のとき：この iPad から始める）・変える（この iPad で決めた鍵） */
+    async setPassphrase(passphrase) {
+      const problem = passphraseProblem(passphrase);
+      if (problem) throw new Error(problem);
+      const c = cloudState();
+      if (!c.refreshToken) throw new Error('先に Google と連携してください');
+      if (!c.key && (await probe()) !== 'empty')
+        throw new Error('ドライブには、ほかの端末のデータがあります。その端末で決めた合言葉を入れてください');
+      // ドライブが空なら、この iPad の中の鍵をそのままドライブの鍵にする（いまのデータがそのまま送れる）
+      const key = c.key ? fromB64(c.key) : localMaster();
+      const r = await makeKeyring(key, passphrase, {device: 'iPad'});
+      const old = (await drive().list()).find((x) => x.name === KEYRING); // 変えるときは、前の鍵を上書きする
+      await drive().putText(KEYRING, new TextDecoder().decode(keyringBytes(r)), old?.id ?? null);
+      saveCloud({key: toB64(key), fp: fingerprint(key)});
+      remote = null;
+      api.later();
+      return {ok: true};
+    },
+    /**
+     * ドライブから読み込む（パソコン・ほかの iPad のデータでこの iPad を置き換える）。読み込んだら開き直す。
+     * onProgress({done, total, bytes})
+     */
+    async pull({onProgress = () => {}} = {}) {
+      await busy?.catch(() => {});
+      const r = await pull({drive: drive(), store, master: master(), onProgress});
+      // この iPad で変えたデータベースは使わない（次に開くとき、読み込んだデータベースを開く）
+      await store.remove(LOCAL_DB);
+      localStorage.removeItem(LOCAL_META);
+      localStorage.removeItem(LAST);
+      saveCloud({pulledAt: new Date().toISOString()});
+      return {ok: true, materials: r.materials, bytes: r.bytes};
+    },
+    /** 連携を外す：Google のログインをやめる。この iPad のデータと鍵はそのまま（あとで連携し直せる） */
+    async unlink() {
+      const {refreshToken} = cloudState();
+      if (refreshToken) await revoke(http, refreshToken);
+      saveCloud({refreshToken: null, email: null});
+      access = null;
+      remote = null;
+      clearTimeout(timer);
+      return {ok: true};
     },
     /** 送る。force：ドライブで変わったものがあっても、この iPad のもので置き換える（設定 → データ で選んだとき） */
     push({force = false} = {}) {
@@ -200,8 +321,8 @@ function iPadCloud({cloud, db, repo, from, onPushed}) {
         const at = new Date().toISOString();
         try {
           const pusher = createPusher({
-            drive: createDriveReader({http, getToken}),
-            master,
+            drive: drive(),
+            master: master(),
             exportDb: (file) => fsp.writeFile(file, db.export()),
             materials: () => Object.values(repo.listMaterialsAll()).flat(),
             // パソコンと同じく、PDF は書き込みを描き込む前の元の PDF を送る（main.js の readMaterial。上書き保存の写しがあればそれ）
@@ -232,8 +353,10 @@ function iPadCloud({cloud, db, repo, from, onPushed}) {
       })();
       return busy;
     },
-    /** 変えてからしばらくしたら送る（送れなければ、次に変えたときにまた試す） */
+    /** 変えてからしばらくしたら送る（連携して合言葉を入れていなければ送らない。送れなければ、次に変えたときにまた試す） */
     later() {
+      const c = cloudState();
+      if (!c.refreshToken || !c.key) return;
       clearTimeout(timer);
       timer = setTimeout(
         () =>
@@ -254,9 +377,6 @@ function iPadCloud({cloud, db, repo, from, onPushed}) {
     async replace() {
       await busy?.catch(() => {});
       return api.push({force: true});
-    },
-    keyQr: async () => {
-      throw new Error('iPad に鍵を渡す QR は、パソコンの画面で出してください');
     }
   };
   return api;

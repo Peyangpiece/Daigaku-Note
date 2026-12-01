@@ -12,9 +12,8 @@ import {createLogger} from './log.js';
 import {registerIpc} from './ipc/index.js';
 import {createDevices} from './mobile/devices.js';
 import {createMobileApi} from './mobile/api.js';
-import {sendMain, setPadTap} from './frames.js';
+import {sendMain} from './frames.js';
 import {createMobileServer, lanAddresses} from './mobile/server.js';
-import {createPadApi, createPadHub} from './mobile/pad.js';
 import {certFor} from './mobile/tls-cert.js';
 import {JobRunner} from './jobs.js';
 import {Scheduler} from './scheduler.js';
@@ -506,14 +505,9 @@ app.whenReady().then(async () => {
         getWindow: () => win,
         broadcast: (ch, payload) => ctx.notifyOthers(null, ch, payload)
       });
-      // パソコンと同じ画面（iPad。docs/MOBILE.md §8）：パソコンの画面の窓口を通し、画面への知らせを iPad にも渡す
-      const padHub = createPadHub();
-      setPadTap((ch, payload, except) => padHub.push(ch, payload, except));
-      const pad = createPadApi({handlers: ctx.handlers, ctx, repo, hub: padHub, log: (m) => log.info(m)});
       const server = createMobileServer({
         devices,
         api,
-        pad,
         // https の証明書（スマホのブラウザでカメラを使う）。秘密の鍵は秘密の保管（secrets.js）に置く
         tls: async () => {
           const old = await ctx.secrets.get('mobile.tls').catch(() => null);
@@ -531,7 +525,7 @@ app.whenReady().then(async () => {
             oncePerDay: `mobile-moved:${d.id}:${d.to}`
           })
       });
-      ctx.mobile = {devices, api, server, padHub};
+      ctx.mobile = {devices, api, server};
       if (repo.getSetting('mobile.enabled', false))
         server.start().catch((e) => log.warn(`スマホ連携を始められませんでした：${e.message}`));
     }

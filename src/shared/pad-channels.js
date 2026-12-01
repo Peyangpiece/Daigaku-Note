@@ -12,13 +12,7 @@ export const PAD_DENY = {
   'backup.openDir': 'フォルダは、パソコンの画面で開いてください',
   'mobile.enable': 'スマホ・iPad の設定は、パソコンの画面で変えてください',
   'mobile.pair': 'スマホ・iPad の追加は、パソコンの画面でしてください',
-  'mobile.setFull': 'スマホ・iPad の設定は、パソコンの画面で変えてください',
-  'cloud.link': 'Google との連携は、パソコンの画面でしてください',
-  'cloud.unlink': 'Google との連携は、パソコンの画面で外してください',
   'cloud.wipe': 'Google ドライブのデータは、パソコンの画面で消してください',
-  'cloud.keyQr': 'iPad に鍵を渡す QR は、パソコンの画面で出してください',
-  'cloud.setPassphrase': '合言葉は、パソコンの画面で決めてください',
-  'cloud.unlock': '合言葉は、パソコンの画面で入れてください',
   'cloud.adoptIpad': 'ドライブのデータの取り込みは、パソコンの画面でしてください',
   'print.printers': '印刷は、iPad の印刷の画面からしてください',
   'print.run': '印刷は、iPad の印刷の画面からしてください'
@@ -156,7 +150,11 @@ export const PAD_QUIET = new Set([
   'mobile.pair',
   'mobile.rename',
   'mobile.remove',
-  'mobile.setFull',
   'cloud.status',
-  'cloud.push'
+  'cloud.push',
+  'cloud.pull',
+  'cloud.link',
+  'cloud.unlink',
+  'cloud.unlock',
+  'cloud.setPassphrase'
 ]);
