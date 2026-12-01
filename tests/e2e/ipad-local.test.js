@@ -400,11 +400,12 @@ test(
       // 設定 → データ：Google と連携する → 初めてのアカウントなので合言葉を決める（確かめ → 2 回入れる）
       await pg.evaluate(() => (location.hash = '#/settings?tab=data'));
       await pg.click('[data-icloud="link"]', {timeout: 30000});
+      // 窓に答える。答えた窓が消えるのを待つ（次の窓がすぐ開くので、「開いた窓がない」は待たない）
       const answer = async (text) => {
-        await pg.waitForSelector('dialog.confirm-dialog[open]', {timeout: 30000});
-        if (text != null) await pg.fill('dialog.confirm-dialog[open] input', text);
-        await pg.click('dialog.confirm-dialog[open] [value="ok"]');
-        await pg.waitForFunction(() => !document.querySelector('dialog.confirm-dialog[open]'));
+        const d = await pg.waitForSelector('dialog.confirm-dialog[open]', {timeout: 30000});
+        if (text != null) await (await d.$('input')).fill(text);
+        await (await d.$('[value="ok"]')).click();
+        await pg.waitForFunction((el) => !el.isConnected, d, {timeout: 30000});
       };
       await answer(null);
       await answer('はじめてのあいことば');
