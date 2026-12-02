@@ -453,6 +453,7 @@ test(
       const pdf = Buffer.from(await doc.save());
       const made = await pg.evaluate(async (b64) => {
         const d = window.daigaku;
+        const at = new Date().toISOString(); // 作る・取り込むと、すぐ残す（v0.29.1）。始めた時刻より後に残ったかを見る
         await d['term.save']({
           term: {label: '秋学期', year: 2026, start_date: '2026-10-01', end_date: '2027-03-31', rounds: 15}
         });
@@ -460,10 +461,10 @@ test(
         const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
         const up = await d['material.uploadData']({courseId: f.courseId, files: [{name: 'mine.pdf', data}]});
         const st = await d['state.get']();
-        return {up, id: Object.values(st.materials ?? {}).flat()[0]?.id, at: new Date().toISOString()};
+        return {up, id: Object.values(st.materials ?? {}).flat()[0]?.id, at};
       }, pdf.toString('base64'));
       assert.equal(made.up.added, 1);
-      // iPad に残し終わるのを待ってから開き直す（データベースは変えてから少しして残す。決まった時間だけ待つと、遅い CI で間に合わない）：
+      // iPad に残し終わるのを待ってから開き直す（決まった時間だけ待つと、遅い CI で間に合わない）：
       // 取り込んだあとにデータベースを残した・書いたファイル（w-）とその一覧を置いた
       await pg.waitForFunction(
         (at) => {
@@ -481,6 +482,23 @@ test(
         made.id
       );
       assert.equal(opened, pdf.length);
+      // ノート：iPad で作ったノートは、開き直しても残る（作ってすぐ閉じても）
+      const note = await pg.evaluate(async () => {
+        const d = window.daigaku;
+        const st = await d['state.get']();
+        const course = Object.values(st.courses ?? {}).flat()[0];
+        const r = await d['note.open']({courseId: course.id, roundId: null, sub: '', paper: 'lined'});
+        return {r, course: course.id};
+      });
+      assert.ok(note.r?.materialId, JSON.stringify(note.r));
+      await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // 閉じた（ほかのアプリへ移った）
+      await pg.reload();
+      await pg.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      const noteAgain = await pg.evaluate(async (id) => {
+        const r = await window.daigaku['pdf.open']({materialId: id});
+        return {bytes: r.bytes?.length ?? 0, error: r.error ?? null};
+      }, note.r.materialId);
+      assert.ok(noteAgain.bytes > 0, `作ったノートが残る：${JSON.stringify(noteAgain)}`);
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);

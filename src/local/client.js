@@ -6,6 +6,7 @@
 import {createPadApi, createPadHub} from '../main/mobile/pad.js';
 import {setPadTap, tapPad} from '../main/frames.js';
 import {createRelay} from '../shared/relay.js';
+import {LAN_NAME, signRing} from '../shared/doorbell.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
 import {openBlob, openJson, sealBlob, sealJson} from '../shared/vault.js';
@@ -109,22 +110,30 @@ async function boot() {
   const db = new SqlJsDatabase(SQL, bytes);
   await migrateLocal(db); // 新しく始める・アプリがデータより新しいときに、データベースの作りをそろえる
   const local_ = startLocal({db, log: console});
-  const write = async () => {
+  // 保存（v0.29.1）：書き続けていても SAVE_DELAY ごとに残す（前は最後に触ってから待ったので、書き続けて閉じると、
+  // 作ったノートごと残らなかった）。書いた中身は呼んだ時点のもの。保存は 1 つずつ順に（古いものが後から上書きしない）
+  let chain = Promise.resolve();
+  const write = () => {
     clearTimeout(timer);
     timer = null;
-    try {
-      await store.put(LOCAL_DB, sealBlob(keys.enc, local_.db.export(), LOCAL_DB));
-      localStorage.setItem(LOCAL_META, JSON.stringify({base, at: new Date().toISOString()}));
-      cloudApi.later(); // しばらくしたらドライブへ送る（行ごとの変更はすぐ、写しは 1 分ほどして）
-    } catch (e) {
-      console.warn('iPad のデータを保存できませんでした', e);
-    }
+    const bytes = local_.db.export();
+    chain = chain.then(async () => {
+      try {
+        await store.put(LOCAL_DB, sealBlob(keys.enc, bytes, LOCAL_DB));
+        localStorage.setItem(LOCAL_META, JSON.stringify({base, at: new Date().toISOString()}));
+        cloudApi.later(); // しばらくしたらドライブへ送る（行ごとの変更はすぐ、写しは 1 分ほどして）
+      } catch (e) {
+        console.warn('iPad のデータを保存できませんでした', e);
+      }
+    });
+    return chain;
   };
-  const save = () => {
-    clearTimeout(timer);
-    timer = setTimeout(write, SAVE_DELAY);
+  /** now：すぐ残す（ノート・フォルダ・資料を作ったなど）。ふだんは少しまとめて（書き込みのたび） */
+  const save = ({now = false} = {}) => {
+    if (now) return write();
+    timer ??= setTimeout(write, SAVE_DELAY);
   };
-  // アプリを閉じる・ほかのアプリへ移るとき：待っている保存をすぐ書く（待ち時間のあいだに閉じると、直前の変更が残らなかった）
+  // アプリを閉じる・ほかのアプリへ移るとき：待っている保存をすぐ書く
   const flush = () => {
     if (timer) write();
   };
@@ -132,6 +141,11 @@ async function boot() {
     if (document.visibilityState === 'hidden') flush();
   });
   window.addEventListener('pagehide', flush);
+  // iOS のアプリが後ろへ回る（ホームへ戻る・ほかのアプリ）：WebView の知らせより早く来ることがある
+  window.Capacitor?.Plugins?.App?.addListener?.('appStateChange', (st) => {
+    if (!st?.isActive) flush();
+  });
+  window.Capacitor?.Plugins?.App?.addListener?.('pause', flush);
   // ---- ドライブへ送る（docs/SYNC.md §11）：パソコンの送り出し（main/cloud/sync.js）をそのまま、この iPad の中で動かす ----
   let from = manifest; // この iPad のデータが始まった目録（読み込んだもの・最後に送ったもの。docs/SYNC.md §14）
   const cloudApi = iPadCloud({
@@ -281,6 +295,7 @@ function iPadCloud({db, repo, from, onPushed}) {
       relayDeps.db.prepare('INSERT INTO sync_meta (k, v) VALUES (?, ?)').run(startedKey, new Date().toISOString());
     }
     const sent = await relay.send();
+    if (sent.sent) ringPc(); // 同じ Wi-Fi のパソコンに、すぐ読んでもらう（docs/SYNC.md §17）
     const r = await relay.receive();
     if (sent.sent || r.files) relayDeps.onSent?.();
     if (r.touched.length) relayDeps.onRemote?.(r);
@@ -289,6 +304,74 @@ function iPadCloud({db, repo, from, onPushed}) {
       await relay.cleanup().catch(() => 0);
     }
     return {sent: sent.sent, received: r.applied};
+  }
+  // ---- 同じ Wi-Fi の呼び鈴（docs/SYNC.md §17）：パソコンがドライブに置いた LAN の入口へ、知らせる・待つ ----
+  let lan = null; // {hosts, port, at}
+  let lanRead = 0;
+  let lanHost = null; // 届いた入口
+  let waiting = false;
+  const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+  async function lanInfo() {
+    const c = cloudState();
+    if (!c.key || !relay) return null;
+    if (Date.now() - lanRead < 5 * 60 * 1000) return lan;
+    lanRead = Date.now();
+    try {
+      const f = (await drive().list()).find((x) => x.name === LAN_NAME);
+      lan = f ? openJson(deriveKeys(fromB64(c.key)).enc, await drive().get(f.id), LAN_NAME) : null;
+    } catch {
+      lan = null;
+    }
+    return lan;
+  }
+  /** 入口へ送る（届いた入口を先に試す）。戻り：答えの JSON。どこにも届かなければ null */
+  async function lanPost(pathName, purpose, extra = {}) {
+    const info = await lanInfo();
+    if (!info?.port || !Array.isArray(info.hosts)) return null;
+    const c = cloudState();
+    const ringKey = deriveKeys(fromB64(c.key)).ring;
+    const hosts = [...new Set([lanHost, ...info.hosts].filter(Boolean))];
+    for (const h of hosts) {
+      if (!/^(10|172|192)\.[0-9.]+$/.test(h)) continue; // LAN の番号だけ
+      try {
+        const body = JSON.stringify({...signRing(ringKey, {purpose, dev: relay.device}), ...extra});
+        const r = await http.send('POST', `http://${h}:${info.port}${pathName}`, {'Content-Type': 'text/plain'}, body);
+        if (r.status === 200) {
+          lanHost = h;
+          return r.json ?? {};
+        }
+      } catch {
+        // 届かない（違う Wi-Fi・パソコンが閉じている）：次の入口へ
+      }
+    }
+    lanHost = null;
+    return null;
+  }
+  const ringPc = () => lanPost('/m/ring', 'ring').catch(() => null);
+  /** パソコンが送るのを待ち、送ったらすぐ受ける（開いているあいだ。届かなければ、しばらくしてから試す） */
+  async function waitLoop() {
+    if (waiting) return;
+    waiting = true;
+    let after = 0;
+    try {
+      for (;;) {
+        if (document.visibilityState === 'hidden' || !relay) {
+          await sleep(3000);
+          continue;
+        }
+        const r = await lanPost('/m/ring/wait', 'wait', {after}).catch(() => null);
+        if (!r || !Number.isFinite(r.v)) {
+          await sleep(30_000);
+          continue;
+        }
+        if (r.v !== after) {
+          after = r.v;
+          relayNow();
+        }
+      }
+    } finally {
+      waiting = false;
+    }
   }
   const relayNow = () =>
     (relaying ??= relayOnce()
@@ -318,6 +401,7 @@ function iPadCloud({db, repo, from, onPushed}) {
         if (document.visibilityState === 'visible') relayNow(); // ほかのアプリから戻った：すぐ受ける
       });
       setTimeout(relayNow, 3000);
+      setTimeout(waitLoop, 5000);
     },
     async status() {
       const c = cloudState();
@@ -559,7 +643,9 @@ export async function call(ch, arg = {}) {
   if (ch === 'pad.poll') return app.pad.poll('local', arg);
   if (ch === 'pad.call') {
     const r = await app.pad.call(arg);
-    if (!PAD_QUIET.has(arg.ch) || /^(annotation|bookmark|note|photo|pdf\.textStyle)/.test(arg.ch ?? '')) app.save();
+    // 書き込み（注釈・しおりなど）は少しまとめて、作る・消すなどはすぐ残す
+    if (/^(annotation|bookmark|pdf\.textStyle)/.test(arg.ch ?? '')) app.save();
+    else if (!PAD_QUIET.has(arg.ch) || /^(note|photo)/.test(arg.ch ?? '')) app.save({now: true});
     return r;
   }
   throw new Error('この操作は iPad ではできません');
