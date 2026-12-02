@@ -1,43 +1,120 @@
 /* パレットノートの画面：ボタン・入力・focus・slip・empty・toast・危険の色。元は notebook.css（v0.10.4 で関心ごとに分けた）。読む順は index.html */
 /* ボタン・入力 */
+/*
+ * ボタンは 4 つだけ（v0.31.0。アップルの HIG にならう）。どの画面でも同じ形・同じ言葉にする：
+ * - ふつう（.btn）：枠なし、薄い面。押せると分かる最小限の見た目
+ * - 主（.btn--primary）：塗りつぶし。1 つの画面・窓に 1 つだけ（作る・保存・次へ）
+ * - 控えめ（.btn--quiet）：文字だけ。乗せる・押すと薄い面が出る（並べて置く補助の操作）
+ * - 消す（.btn--danger）：赤い文字。控えめと組み合わせ、確かめてから消す
+ * 戻るは .btn-back（左上に「‹ 戻る先の画面の名前」）。乗せたとき・押したときは、どれも同じく面の濃さで知らせる
+ */
 .btn {
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  padding: 8px 18px;
+  min-height: 36px;
+  padding: 7px 16px;
+  border: 0;
   border-radius: var(--radius-pill);
-  border: 1.5px solid var(--paper-ink);
-  background: var(--paper);
+  background: var(--btn-fill);
   color: var(--paper-ink);
   font: inherit;
   font-weight: 600;
+  line-height: 1.2;
   cursor: pointer;
+  transition:
+    background-color var(--motion),
+    opacity var(--motion),
+    transform 0.1s;
+}
+:root {
+  --btn-fill: color-mix(in srgb, var(--paper-ink) 7%, transparent);
+  --btn-fill-hover: color-mix(in srgb, var(--paper-ink) 12%, transparent);
+  --btn-fill-down: color-mix(in srgb, var(--paper-ink) 18%, transparent);
+}
+.btn:hover:not(:disabled) {
+  background: var(--btn-fill-hover);
 }
 .btn:active:not(:disabled) {
-  transform: translateY(1px);
+  background: var(--btn-fill-down);
+  transform: scale(0.97);
 }
 .btn:disabled {
   cursor: default;
-  border-style: dashed;
-  border-color: var(--paper-ink-weak);
-  background: transparent;
-  color: var(--paper-ink-weak);
+  opacity: 0.4;
 }
 .btn--small {
-  padding: 5px 12px; /* 高さおよそ 32px。指でも押しやすい大きさ（以前は 2px で 26px ほどだった） */
+  min-height: 32px;
+  padding: 5px 12px;
   font-size: var(--fs-small);
 }
 .btn--quiet {
-  border-color: var(--paper-ink-weak);
-  font-weight: 500;
+  background: transparent;
 }
 .btn--primary {
   background: var(--paper-ink);
   color: var(--paper);
 }
-.btn:focus-visible {
+.btn--primary:hover:not(:disabled) {
+  background: var(--paper-ink);
+  opacity: 0.86;
+}
+.btn--primary:active:not(:disabled) {
+  background: var(--paper-ink);
+  opacity: 0.75;
+}
+.btn:focus-visible,
+.btn-back:focus-visible {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
+}
+/* 戻る：左上に「‹ 戻る先の画面の名前」。枠も面もなし（乗せると薄い面） */
+.btn-back {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  max-width: 16em;
+  padding: 6px 12px 6px 10px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  color: var(--paper-ink);
+  font: inherit;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+  transition: background-color var(--motion);
+}
+.btn-back::before {
+  content: '';
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-left: 3px;
+  border-left: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  transform: rotate(45deg);
+}
+.btn-back:hover {
+  background: var(--btn-fill);
+}
+.btn-back:active {
+  background: var(--btn-fill-hover);
+}
+/* 指で使う画面（iPad）：押せる所を 44pt 以上に（アップルの HIG） */
+@media (pointer: coarse) {
+  .btn,
+  .btn-back {
+    min-height: 44px;
+  }
+  .btn--small {
+    min-height: 40px;
+  }
 }
 .input {
   width: 100%;
@@ -122,6 +199,9 @@
 
 .btn--danger {
   color: var(--danger-ink);
+}
+.btn--danger:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--danger-ink) 10%, transparent);
 }
 :root[data-theme='dark'] .btn--danger,
 :root[data-surface='dark'] .btn--danger {

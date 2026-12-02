@@ -110,7 +110,7 @@ function reviewEntry(data) {
   return `<button type="button" class="home-review" data-action="nav" data-route="/review">
       <span class="home-review__mark" aria-hidden="true">✓</span>
       <span class="home-review__text"><strong>今日の復習 ${due} 問</strong></span>
-      <span class="home-review__go">始める →</span>
+      <span class="home-review__go">始める</span>
     </button>`;
 }
 
@@ -235,7 +235,7 @@ export function renderHome({data, progress}) {
     order['home:folders']
   );
   const past = mine.filter((c) => !folderShown(c, data.currentTermId));
-  const addCard = `<button type="button" class="folder folder--add" data-action="folder-add" aria-haspopup="menu"><span class="folder__add-plus" aria-hidden="true">＋</span><span class="folder__name">フォルダを追加</span></button>`;
+  const addCard = `<button type="button" class="folder folder--add" data-action="folder-add" aria-haspopup="menu"><span class="folder__add-plus" aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span><span class="folder__name">フォルダを追加</span></button>`;
   const myFolders = `<section class="my-folders" aria-labelledby="my-folders-title">
       <h2 class="home-sec" id="my-folders-title">自分のフォルダ</h2>
       ${starter}

@@ -12,6 +12,20 @@
   --ico-pencil: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 5.5l4 4M4.5 19.5l1-4.5L16 4.5a1.4 1.4 0 0 1 2 0l1.5 1.5a1.4 1.4 0 0 1 0 2L9 18.5z'/%3E%3C/svg%3E");
   --ico-hanger: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 10.6V9.2a2.2 2.2 0 1 0-2.2-2.2M12 10.6l-8.3 6.4a1.2 1.2 0 0 0 .7 2.1h15.2a1.2 1.2 0 0 0 .7-2.1z'/%3E%3C/svg%3E");
   --ico-gear: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M18.50 10.87L20.56 11.12L20.56 12.88L18.50 13.13L17.40 15.80L18.67 17.43L17.43 18.67L15.80 17.40L13.13 18.50L12.88 20.56L11.12 20.56L10.87 18.50L8.20 17.40L6.57 18.67L5.33 17.43L6.60 15.80L5.50 13.13L3.44 12.88L3.44 11.12L5.50 10.87L6.60 8.20L5.33 6.57L6.57 5.33L8.20 6.60L10.87 5.50L11.12 3.44L12.88 3.44L13.13 5.50L15.80 6.60L17.43 5.33L18.67 6.57L17.40 8.20Z'/%3E%3Ccircle cx='12' cy='12' r='2.8'/%3E%3C/svg%3E");
+  --ico-page: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' x='6.5' y='3.5' width='11' height='17' rx='1.5'/%3E%3C/svg%3E");
+  --ico-pages: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' x='2.5' y='4.5' width='8.5' height='15' rx='1.5'/%3E%3Crect stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' x='13' y='4.5' width='8.5' height='15' rx='1.5'/%3E%3C/svg%3E");
+  --ico-side: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' x='3' y='4.5' width='18' height='15' rx='2'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M12 4.5v15'/%3E%3C/svg%3E");
+  --ico-rotate: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M19.5 12a7.5 7.5 0 1 1-2.2-5.3'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M19.5 4.5v4h-4'/%3E%3C/svg%3E");
+  --ico-undo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M9 14 4.5 9.5 9 5'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M4.5 9.5h10a5 5 0 0 1 0 10H11'/%3E%3C/svg%3E");
+  --ico-redo: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='m15 14 4.5-4.5L15 5'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M19.5 9.5h-10a5 5 0 0 0 0 10H13'/%3E%3C/svg%3E");
+  --ico-minus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M5.5 12h13'/%3E%3C/svg%3E");
+  --ico-plus: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M12 5.5v13M5.5 12h13'/%3E%3C/svg%3E");
+  --ico-fit: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M4 5v14M20 5v14M7.5 12h9'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='m10 9.5-2.5 2.5 2.5 2.5M14 9.5l2.5 2.5-2.5 2.5'/%3E%3C/svg%3E");
+  --ico-close: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M6.5 6.5l11 11M17.5 6.5l-11 11'/%3E%3C/svg%3E");
+  --ico-up: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='m6.5 14.5 5.5-5.5 5.5 5.5'/%3E%3C/svg%3E");
+  --ico-down: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='m6.5 9.5 5.5 5.5 5.5-5.5'/%3E%3C/svg%3E");
+  --ico-help: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' cx='12' cy='12' r='8.5'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M9.6 9.6a2.5 2.5 0 1 1 3.4 2.3c-.6.3-1 .8-1 1.5v.4'/%3E%3Cpath stroke='%23000' stroke-width='2.6' stroke-linecap='round' fill='none' d='M12 16.8v.01'/%3E%3C/svg%3E");
+  --ico-print: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M7 8.5V3.5h10v5'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M7 16.5H5.5A1.5 1.5 0 0 1 4 15v-5a1.5 1.5 0 0 1 1.5-1.5h13A1.5 1.5 0 0 1 20 10v5a1.5 1.5 0 0 1-1.5 1.5H17'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M7 13.5h10v7H7z'/%3E%3Cpath stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round' fill='none' d='M16.5 11.2v.01'/%3E%3C/svg%3E");
 }
 /* 単色のアイコン（文字の色に合わせる）。カラーの絵文字の代わり（v0.18.8）。
    <span class="ico ico--camera" aria-hidden="true"></span> のように使う */
@@ -60,4 +74,48 @@
 }
 .ico--gear {
   --ico: var(--ico-gear);
+}
+
+.ico--page {
+  --ico: var(--ico-page);
+}
+.ico--pages {
+  --ico: var(--ico-pages);
+}
+.ico--side {
+  --ico: var(--ico-side);
+}
+.ico--rotate {
+  --ico: var(--ico-rotate);
+}
+.ico--undo {
+  --ico: var(--ico-undo);
+}
+.ico--redo {
+  --ico: var(--ico-redo);
+}
+.ico--minus {
+  --ico: var(--ico-minus);
+}
+.ico--plus {
+  --ico: var(--ico-plus);
+}
+.ico--fit {
+  --ico: var(--ico-fit);
+}
+.ico--close {
+  --ico: var(--ico-close);
+}
+.ico--up {
+  --ico: var(--ico-up);
+}
+.ico--down {
+  --ico: var(--ico-down);
+}
+.ico--help {
+  --ico: var(--ico-help);
+}
+
+.ico--print {
+  --ico: var(--ico-print);
 }

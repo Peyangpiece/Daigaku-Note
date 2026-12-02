@@ -130,7 +130,7 @@ function stepLms(data, n) {
   const back =
     n > 1
       ? '<button class="btn" data-setup-back>戻る</button>'
-      : '<button class="btn" data-action="nav" data-route="/settings?tab=lms">やめる</button>';
+      : '<button class="btn" data-action="nav" data-route="/settings?tab=lms">キャンセル</button>';
   if (!draft.connectionId)
     return `<h2>${n}. ${esc(svc.name)} とつなぐ</h2>
     <label class="sr-only" for="su-url">${esc(svc.name)} の URL</label>
@@ -261,7 +261,7 @@ function stepLmsTerms(data, n) {
       <p class="muted">${esc(LMS_TERMS_VERSION.replace(/-/g, '/'))} 版</p>
     </div>
     <label class="lms-terms__agree"><input type="checkbox" id="su-agree" ${ok ? 'checked' : ''}> 注意書きを読み、上の利用規約に同意します</label>
-    <div class="actions">${n > 1 ? '<button class="btn" data-setup-back>戻る</button>' : '<button class="btn" data-action="nav" data-route="/settings?tab=lms">やめる</button>'}<button class="btn btn--primary" id="su-terms" ${ok ? '' : 'disabled'}>同意して次へ</button></div>`;
+    <div class="actions">${n > 1 ? '<button class="btn" data-setup-back>戻る</button>' : '<button class="btn" data-action="nav" data-route="/settings?tab=lms">キャンセル</button>'}<button class="btn btn--primary" id="su-terms" ${ok ? '' : 'disabled'}>同意して次へ</button></div>`;
 }
 function stepTerm(data, n) {
   return `<h2>${n}. 学期の設定</h2>

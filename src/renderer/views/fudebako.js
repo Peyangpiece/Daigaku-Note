@@ -215,7 +215,7 @@ function mine(s) {
         <button type="button" class="fb-slot__pick" data-fb="slot" data-i="${i}" aria-pressed="${on}" title="${i + 1} 本目${it ? `：${esc(it.name)}` : '（空き）'}">
           <span class="fb-slot__num">${i + 1}</span>${it ? toolArt(it, {label: false, flat: true}) : '<span class="muted">空き</span>'}
         </button>
-        ${it ? `<button type="button" class="fb-slot__out" data-fb="out" data-i="${i}" title="筆箱から出す" aria-label="${i + 1} 本目を筆箱から出す">×</button>` : ''}
+        ${it ? `<button type="button" class="fb-slot__out" data-fb="out" data-i="${i}" title="筆箱から出す" aria-label="${i + 1} 本目を筆箱から出す"><span class="ico ico--close" aria-hidden="true"></span></button>` : ''}
       </div>`;
     })
     .join('');
@@ -520,7 +520,7 @@ function swapButtons(s, it) {
 function detail(s, id) {
   const it = itemOf(id);
   if (!it)
-    return `<p class="muted">その文房具はありません。</p><p><button type="button" class="btn" data-action="nav" data-route="${SHOP}">← ショップ</button></p>`;
+    return `<p class="muted">その文房具はありません。</p><p><button type="button" class="btn-back" data-action="nav" data-route="${SHOP}">ショップ</button></p>`;
   const rows = [];
   if (it.type !== 'notebook') rows.push(['種類', typeLabel(it)]); // ノートは名前と表紙でわかる
   if (it.refills) {
@@ -570,7 +570,7 @@ function detail(s, id) {
           )
           .join('')}</div>`
       : '';
-  return `<p><button type="button" class="btn btn--small" data-action="nav" data-route="${SHOP}">← ショップ</button></p>
+  return `<p><button type="button" class="btn-back" data-action="nav" data-route="${SHOP}">ショップ</button></p>
     <div class="fb-detail" data-model-box>
       <div class="fb-detail__stage">${art(it, {big: true})}</div>
       <div class="fb-detail__info">
@@ -692,7 +692,7 @@ function checkout(s) {
         <h4>注文内容</h4>
         <ul class="shop-rows">${items.map((it) => orderRow(it)).join('')}</ul>
         ${totals(items)}
-        <p><button type="button" class="btn btn--small" data-action="nav" data-route="/fudebako/cart">← カートに戻る</button></p>
+        <p><button type="button" class="btn-back" data-action="nav" data-route="/fudebako/cart">カート</button></p>
       </div>
       <aside class="shop-side">${pay}</aside>
     </div>`;
@@ -787,7 +787,7 @@ function pointsPage() {
         )
         .join('')}</ul>`
     : '<p class="muted">まだありません</p>';
-  return `<p><button type="button" class="btn btn--small" data-action="nav" data-route="${SHOP}">← ショップ</button></p>
+  return `<p><button type="button" class="btn-back" data-action="nav" data-route="${SHOP}">ショップ</button></p>
     <div class="pts">
       <section class="pts-balance"><span class="muted">いまのポイント</span><b>${ICON.coin}${p.balance.toLocaleString('ja-JP')}<small> pt</small></b></section>
       <section><h3 class="shop-h">シークレットコード</h3>
@@ -841,7 +841,7 @@ export function renderFudebako(_state, route) {
                   : mine(s);
   // 持ち物（筆箱・ポーチ・ノート）は右上にショップへのボタン。ショップの中は左に「← 持ち物」と見出し（設定の「← ホーム 設定」と同じ並び）、右にカート
   const head = inShop
-    ? `<div class="fb-head fb-head--shop"><div class="fb-head__title"><button type="button" class="btn" data-action="nav" data-route="/fudebako">← 持ち物</button><h2>ショップ</h2></div><div class="fb-head__side">${pointsButton()}${cartButton()}</div></div>`
+    ? `<div class="fb-head fb-head--shop"><div class="fb-head__title"><button type="button" class="btn-back" data-action="nav" data-route="/fudebako">持ち物</button><h2>ショップ</h2></div><div class="fb-head__side">${pointsButton()}${cartButton()}</div></div>`
     : `<div class="fb-head"><h2>持ち物</h2>${tabs(isPouch ? 'pouch' : isNotes ? 'notes' : 'case')}<div class="fb-head__side">${pointsButton()}${shopButton()}</div></div>`;
   return `<div class="fudebako">
     ${head}

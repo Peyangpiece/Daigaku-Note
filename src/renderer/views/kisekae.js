@@ -173,7 +173,7 @@ function galleryCard(data, t, course, current) {
     </button>
     <div class="ks-card__tools">
       <button type="button" class="btn btn--small" data-ks="edit" data-id="${esc(t.id)}">${isBuiltin(t.id) ? 'これをもとに作る' : '直す'}</button>
-      ${isBuiltin(t.id) ? '' : `<button type="button" class="btn btn--small" data-ks="dup" data-id="${esc(t.id)}">複製</button><button type="button" class="btn btn--small btn--danger" data-ks="remove" data-id="${esc(t.id)}">消す</button>`}
+      ${isBuiltin(t.id) ? '' : `<button type="button" class="btn btn--small" data-ks="dup" data-id="${esc(t.id)}">複製</button><button type="button" class="btn btn--small btn--quiet btn--danger" data-ks="remove" data-id="${esc(t.id)}">消す</button>`}
     </div>
   </div>`;
 }
@@ -242,14 +242,14 @@ function setControls(key, label, value, {allowDefault = false} = {}) {
       weekday
         ? `<span>${SET_WEEKDAYS[i]}</span>`
         : n > 1
-          ? `<button type="button" class="ks-sw-del" data-ks="set-del" data-key="${key}" data-i="${i}" title="この色を消す" aria-label="${i + 1} つ目の色を消す">×</button>`
+          ? `<button type="button" class="ks-sw-del" data-ks="set-del" data-key="${key}" data-i="${i}" title="この色を消す" aria-label="${i + 1} つ目の色を消す"><span class="ico ico--close" aria-hidden="true"></span></button>`
           : '<span></span>'
     }</span>`;
   return `${head}<p class="muted ks-hint2">${
     weekday ? '授業の曜日の色。土・日と曜日のない授業は、この 5 色を順に使う' : 'フォルダごとに、この色を順に使う'
   }</p><div class="ks-swatches">${value.colors.map(sw).join('')}${
     !weekday && n < SET_MAX
-      ? `<button type="button" class="ks-sw ks-sw--text" data-ks="set-add" data-key="${key}" title="色を足す（${SET_MAX} 色まで）">＋</button>`
+      ? `<button type="button" class="ks-sw ks-sw--text" data-ks="set-add" data-key="${key}" title="色を足す（${SET_MAX} 色まで）"><span class="ico ico--plus" aria-hidden="true"></span></button>`
       : ''
   }</div></fieldset>`;
 }
@@ -289,7 +289,7 @@ function bookItems(data, action, current = null, filter = 'all') {
       const mine = b.kind === 'mine';
       const tools =
         action === 'sticker-add' && mine
-          ? `<button type="button" class="ks-book__tool ks-book__fav" data-ks="sticker-fav" data-id="${b.id}" aria-pressed="${b.favorite}" title="${b.favorite ? 'お気に入りから外す' : 'お気に入りにする'}" aria-label="お気に入り">${b.favorite ? '★' : '☆'}</button><button type="button" class="ks-book__tool ks-book__folder" data-ks="sticker-folder" data-id="${b.id}" title="フォルダに分ける${b.folder ? `（今は「${esc(b.folder)}」）` : ''}" aria-label="フォルダに分ける">▤</button><button type="button" class="ks-book__del" data-ks="sticker-del" data-id="${b.id}" title="シール帳から消す" aria-label="シール帳から消す">×</button>`
+          ? `<button type="button" class="ks-book__tool ks-book__fav" data-ks="sticker-fav" data-id="${b.id}" aria-pressed="${b.favorite}" title="${b.favorite ? 'お気に入りから外す' : 'お気に入りにする'}" aria-label="お気に入り">${b.favorite ? '★' : '☆'}</button><button type="button" class="ks-book__tool ks-book__folder" data-ks="sticker-folder" data-id="${b.id}" title="フォルダに分ける${b.folder ? `（今は「${esc(b.folder)}」）` : ''}" aria-label="フォルダに分ける">▤</button><button type="button" class="ks-book__del" data-ks="sticker-del" data-id="${b.id}" title="シール帳から消す" aria-label="シール帳から消す"><span class="ico ico--close" aria-hidden="true"></span></button>`
           : '';
       return `<div class="ks-book__item"><button type="button" class="ks-book__pick" data-ks="${action}" data-id="${b.id}"${action === 'sticker-add' ? ' draggable="true"' : ''} aria-pressed="${current === b.id}" title="${esc(b.name)}">${url ? `<img src="${url}" alt="${esc(b.name)}" class="sticker--${esc(b.shape)}" draggable="false" />` : '…'}</button>${tools}</div>`;
     })
@@ -321,7 +321,7 @@ function stickerControls(data) {
     <div class="actions">
       ${FIXED_PLACES.includes(sel.place) ? (sel.moved ? '<button type="button" class="btn btn--small" data-ks="unmove">位置を戻す</button>' : '') : '<button type="button" class="btn btn--small" data-ks="z" data-dir="1">手前へ</button><button type="button" class="btn btn--small" data-ks="z" data-dir="-1">奥へ</button>'}
       <button type="button" class="btn btn--small" data-ks="straight">傾きを戻す</button>
-      <button type="button" class="btn btn--small btn--danger" data-ks="peel">はがす</button>
+      <button type="button" class="btn btn--small btn--quiet btn--danger" data-ks="peel">はがす</button>
     </div>`;
 }
 
@@ -363,11 +363,11 @@ function colorRow(key, list, defaults, label, names = null, hint = '', {remove =
   // 色を消せる並び：色の下に ×（1 色は残す）
   const sw = (c, i) =>
     remove
-      ? `<span class="ks-sw-named">${pick(c, i)}${colors.length > 1 ? `<button type="button" class="ks-sw-del" data-ks="list-del" data-key="${key}" data-i="${i}" title="この色を消す" aria-label="${i + 1} つ目の色を消す">×</button>` : '<span></span>'}</span>`
+      ? `<span class="ks-sw-named">${pick(c, i)}${colors.length > 1 ? `<button type="button" class="ks-sw-del" data-ks="list-del" data-key="${key}" data-i="${i}" title="この色を消す" aria-label="${i + 1} つ目の色を消す"><span class="ico ico--close" aria-hidden="true"></span></button>` : '<span></span>'}</span>`
       : pick(c, i);
   return `<fieldset class="ks-field"><legend>${label}</legend>${hint ? `<p class="muted ks-hint2">${hint}</p>` : ''}<div class="ks-swatches">
     ${colors.map((c, i) => (names ? `<span class="ks-sw-named">${sw(c, i)}<span>${esc(names[i])}</span></span>` : sw(c, i))).join('')}
-    ${remove && colors.length < defaults.length ? `<button type="button" class="ks-sw ks-sw--text" data-ks="list-add" data-key="${key}" title="色を足す（${defaults.length} 色まで）">＋</button>` : ''}
+    ${remove && colors.length < defaults.length ? `<button type="button" class="ks-sw ks-sw--text" data-ks="list-add" data-key="${key}" title="色を足す（${defaults.length} 色まで）"><span class="ico ico--plus" aria-hidden="true"></span></button>` : ''}
     <button type="button" class="ks-sw ks-sw--text" data-ks="set" data-key="${key}" data-value="default" aria-pressed="${list === 'default'}">元の色に戻す</button>
   </div></fieldset>`;
 }
@@ -416,8 +416,8 @@ function stageSticker(data, st, {base, fixed = null}) {
   const handles = sel
     ? `<span class="ks-h ks-h--scale" data-h="scale" title="引いて大きさを変える"></span>
        <span class="ks-h ks-h--rotate" data-h="rotate" title="回して傾ける"></span>
-       <button type="button" tabindex="-1" class="ks-h ks-h--del" data-h="del" title="はがす（Delete）" aria-label="はがす">×</button>
-       ${fixed ? '' : '<button type="button" tabindex="-1" class="ks-h ks-h--dup" data-h="dup" title="もう 1 枚貼る" aria-label="複製">＋</button>'}`
+       <button type="button" tabindex="-1" class="ks-h ks-h--del" data-h="del" title="はがす（Delete）" aria-label="はがす"><span class="ico ico--close" aria-hidden="true"></span></button>
+       ${fixed ? '' : '<button type="button" tabindex="-1" class="ks-h ks-h--dup" data-h="dup" title="もう 1 枚貼る" aria-label="複製"><span class="ico ico--plus" aria-hidden="true"></span></button>'}`
     : '';
   return `<span class="ks-st${sel ? ' is-selected' : ''}${mine ? '' : ' is-locked'}"${mine ? ` data-sticker-index="${st.index}" tabindex="0" role="button" aria-label="シール（${esc(PLACE_LABEL[st.place] ?? '')}）。矢印で動かし、Delete ではがす"` : ''}${fixed ? ' data-fixed' : ''} data-base="${base}" style="${style}" title="${mine ? 'ドラッグで動かす・押して選ぶ' : '全体のシール（ここでは動かせません）'}">
     <img class="sticker sticker--${shape}" src="${url}" alt="" draggable="false" />${handles}</span>`;
@@ -505,7 +505,7 @@ function courseScene(data, {first, note, skin1}) {
     `ks-stage ks-stage--course${isOn('note')}`,
     `
     <div class="ks-place ks-place--heading" data-drop-place="heading" title="シールをここへドラッグすると見出しに貼れます">${stageLayer(data, sk.stickers, 'heading')}
-      <span class="btn">← ホーム</span><h2>${esc(first.name)}</h2></div>
+      <span class="btn-back">ホーム</span><h2>${esc(first.name)}</h2></div>
     <div class="ks-notes">${POP.map((_, i) => roundNote(i + 1, SCENE_FILES.slice(i * 2, i * 2 + 2))).join('')}</div>`
   );
 }
@@ -549,7 +549,7 @@ function tray(data) {
             <span class="ks-tray__icon">${url ? `<img src="${url}" alt="" draggable="false" />` : v === 'fav' ? '★' : '<span class="ico ico--image" aria-hidden="true"></span>'}</span><span class="ks-tray__label">${esc(label)}</span></button>`;
         })
         .join('')}
-      <label class="ks-tray__tab ks-tray__add" title="パソコンの画像をシールにする"><span class="ks-tray__icon">＋</span><span class="ks-tray__label">画像を追加</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-ks-file hidden /></label>
+      <label class="ks-tray__tab ks-tray__add" title="パソコンの画像をシールにする"><span class="ks-tray__icon"><span class="ico ico--plus" aria-hidden="true"></span></span><span class="ks-tray__label">画像を追加</span><input type="file" accept="image/png,image/jpeg,image/webp,image/gif" data-ks-file hidden /></label>
     </div>
     <div class="ks-book ks-tray__grid" role="tabpanel" aria-label="${esc(tabs.find(([v]) => v === ui.book)?.[1] ?? '')}">${items || '<p class="muted ks-tray__empty">まだありません</p>'}</div>
   </div>`;
@@ -596,8 +596,8 @@ function editor(data) {
         <div class="ks-stagebar">
           <span class="muted ks-stagebar__scene">${SCENE_LABEL[ui.scene]}の見本</span>
           <span class="ks-stagebar__undo">
-            <button type="button" class="ks-chipbtn" data-ks="undo" ${ui.history.length ? '' : 'disabled'} title="取り消す（⌘Z / Ctrl+Z）" aria-label="取り消す">↶</button>
-            <button type="button" class="ks-chipbtn" data-ks="redo" ${ui.future.length ? '' : 'disabled'} title="やり直す（⇧⌘Z / Ctrl+Y）" aria-label="やり直す">↷</button>
+            <button type="button" class="btn btn--small btn--quiet ks-iconbtn" data-ks="undo" ${ui.history.length ? '' : 'disabled'} title="取り消す（⌘Z / Ctrl+Z）" aria-label="取り消す"><span class="ico ico--undo" aria-hidden="true"></span></button>
+            <button type="button" class="btn btn--small btn--quiet ks-iconbtn" data-ks="redo" ${ui.future.length ? '' : 'disabled'} title="やり直す（⇧⌘Z / Ctrl+Y）" aria-label="やり直す"><span class="ico ico--redo" aria-hidden="true"></span></button>
           </span>
         </div>
         <div class="ks-stagewrap" tabindex="0" aria-label="見本。部分を押すと右で変えられます。シールは矢印キーで動かし、Delete ではがせます">${stage(data, {first, second, note, skin1, skin2})}</div>
@@ -606,7 +606,7 @@ function editor(data) {
           <label>名前<input class="input" id="ks-name" data-keep="off" maxlength="40" value="${esc(ui.draft.name)}" /></label>
           <button type="button" class="btn btn--primary" data-ks="save">保存</button>
           <button type="button" class="btn" data-ks="save-new">別名で保存</button>
-          <button type="button" class="btn" data-ks="discard">やめる</button>
+          <button type="button" class="btn" data-ks="discard">キャンセル</button>
         </div>
       </div>
       ${inspector(data)}
@@ -651,7 +651,7 @@ export function renderKisekae({data}, route) {
         <div class="ks-sechead"><h3 id="ks-mine-title">マイノート</h3></div>
         <div class="ks-gallery">
           <div class="ks-card"><button type="button" class="ks-card__pick ks-card__new" data-ks="open-editor">
-            <span class="ks-card__plus" aria-hidden="true">＋</span><span class="ks-card__name">新しく作る</span></button></div>
+            <span class="ks-card__plus" aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span><span class="ks-card__name">新しく作る</span></button></div>
           ${mine.map((t) => galleryCard(data, t, first, current)).join('')}
         </div>
       </section>
@@ -669,7 +669,7 @@ function editPage(data) {
   return `
     <div class="kisekae kisekae--edit">
       <div class="ks-editbar">
-        <button type="button" class="btn" data-ks="back">← 着せ替えへ</button>
+        <button type="button" class="btn-back" data-ks="back">着せ替え</button>
         <h2>着せ替えを作る</h2>${ui.history.length ? '<span class="ks-dirty" title="保存していない変更があります">● 未保存</span>' : ''}
         <span class="muted">${ui.draft.baseId ? `「${esc(ui.draft.from)}」を編集中` : `「${esc(ui.draft.from)}」をもとに作成中`}</span>
       </div>

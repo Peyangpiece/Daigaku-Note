@@ -189,12 +189,12 @@ export function quizLine(round, list, course, quiz, gen, hasKey, _where = 'こ�
 function notebookLine(round, list, course) {
   const note = list.some((m) => m.source === 'note' && m.status === 'ok')
     ? ''
-    : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="この回のノートを作る" aria-haspopup="menu">＋ ノート</button>`;
+    : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="この回のノートを作る" aria-haspopup="menu"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`;
   // 付箋にファイルを入れる（パソコンのファイルを選ぶ。元のファイルは残る）。ドラッグでも入れられる
-  const file = `<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="コピーして入れます（元のファイルは残ります）">＋ ファイル</button>`;
+  const file = `<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button>`;
   // 自分で足した付箋だけ消せる（LMS の回は次の同期でまた出るため消さない）
   const del = round.user_made
-    ? `<button type="button" class="btn btn--small btn--quiet round-notebook__del" data-action="round-remove" data-round-id="${esc(round.id)}" data-name="${esc(round.title_user || '名前のない付箋')}" data-files="${list.length}" title="中の資料は「振り分け前」へ移します">付箋を消す</button>`
+    ? `<button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="round-remove" data-round-id="${esc(round.id)}" data-name="${esc(round.title_user || '名前のない付箋')}" data-files="${list.length}" title="中の資料は「振り分け前」へ移します">付箋を消す</button>`
     : '';
   return `<div class="round-notebook">${note}${file}${del}</div>`;
 }
@@ -319,7 +319,7 @@ export function renderCourse({data, progress}, courseId) {
   return `
     <nav class="page-nav page-nav--stickers">
       ${stickerLayer(skinOf(data, course).stickers, 'heading', data)}
-      <button class="btn" data-action="nav" data-route="/">← ホーム</button>
+      <button class="btn-back" data-action="nav" data-route="/">ホーム</button>
       <h2 class="ja-wrap" data-rename-box><span data-rename-target>${jaWrap(course.name)}</span>${canRename(course) ? ` <button type="button" class="rename-btn" data-action="rename" data-what="course" data-id="${esc(course.id)}" title="名前を変える" aria-label="授業の名前を変える">✎</button>` : ''} <span class="muted">${esc(slot)}</span></h2>
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（同期・LMS で開く・削除）" title="ほかの操作">⋯</button>
     </nav>
@@ -339,7 +339,7 @@ export function renderCourse({data, progress}, courseId) {
       ${order.other.map(note).join('')}
       ${mine.map(note).join('')}`
       }
-      <button type="button" class="round-note-add" data-action="round-add" data-course-id="${esc(course.id)}"><span aria-hidden="true">＋</span>付箋を足す</button>
+      <button type="button" class="round-note-add" data-action="round-add" data-course-id="${esc(course.id)}"><span aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span>付箋を足す</button>
     </div>
     ${shown.length || !syncable ? '' : '<div class="empty"><p>まだ回がありません（「⋯」の「この授業を同期」で並びます）</p></div>'}`;
 }

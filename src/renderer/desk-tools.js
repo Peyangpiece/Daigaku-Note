@@ -607,7 +607,7 @@ export class DeskTools {
     el.className = `float-tool ${cls}`;
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', label);
-    el.innerHTML = `<div class="float-tool__head"><strong>${label}</strong><button type="button" class="float-tool__close" data-float-close aria-label="${label}をしまう" title="しまう">×</button></div>${inner}`;
+    el.innerHTML = `<div class="float-tool__head"><strong>${label}</strong><button type="button" class="float-tool__close" data-float-close aria-label="${label}をしまう" title="しまう"><span class="ico ico--close" aria-hidden="true"></span></button></div>${inner}`;
     Object.assign(el.style, {right: `${right}px`, ...(top != null ? {top: `${top}px`} : {bottom: `${bottom}px`})});
     el.querySelector('[data-float-close]').addEventListener('click', onClose);
     el.querySelector('.float-tool__head').addEventListener('pointerdown', (e) => {
@@ -777,7 +777,7 @@ export class DeskTools {
       el.setAttribute('role', 'region');
       el.setAttribute('aria-label', '定規');
       el.innerHTML =
-        '<svg class="ruler__ticks" aria-hidden="true"></svg><span class="ruler__angle" aria-hidden="true"></span><button type="button" class="ruler__turn" title="回す（15° ごとに止まります。ダブルクリックで水平に）" aria-label="定規を回す">↻</button>';
+        '<svg class="ruler__ticks" aria-hidden="true"></svg><span class="ruler__angle" aria-hidden="true"></span><button type="button" class="ruler__turn" title="回す（15° ごとに止まります。ダブルクリックで水平に）" aria-label="定規を回す"><span class="ico ico--rotate" aria-hidden="true"></span></button>';
       this.root.append(el);
       const w = document.documentElement.clientWidth;
       this.ruler = {el, cx: w / 2, cy: window.innerHeight * 0.62, angle: 0, len: 0};

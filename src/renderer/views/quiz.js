@@ -139,7 +139,7 @@ export function renderQuiz({data}, route) {
       : course
         ? {route: `/course/${course.id}`, label: course.name}
         : {route: '/', label: 'ホーム'};
-  const back = `<button class="btn" data-action="quiz-quit" data-route="${esc(s.backTo.route)}">← ${esc(s.backTo.label)}</button>`;
+  const back = `<button class="btn-back" data-action="quiz-quit" data-route="${esc(s.backTo.route)}">${esc(s.backTo.label)}</button>`;
   // 見出し：どの授業の何回か（v0.17.5）。今日の復習・まちがえた問題などは、その印を添える
   const title = quizTitle(s, data, course);
   const head = `<nav class="page-nav">${back}<h2>${esc(title.main)}${title.sub ? ` <span class="quiz-mode">${esc(title.sub)}</span>` : ''}</h2></nav>`;
@@ -586,10 +586,10 @@ export function renderQuizEdit({data}, route) {
   // 戻る先：クイズの一覧から開いたら一覧、授業から開いたら授業
   const backBtn =
     back === 'quizzes'
-      ? `<button class="btn" data-action="nav" data-route="/quizzes">← クイズ</button>`
+      ? `<button class="btn-back" data-action="nav" data-route="/quizzes">クイズ</button>`
       : course
-        ? `<button class="btn" data-action="nav" data-route="/course/${esc(course.id)}">← ${esc(course.name)}</button>`
-        : `<button class="btn" data-action="nav" data-route="/">← ホーム</button>`;
+        ? `<button class="btn-back" data-action="nav" data-route="/course/${esc(course.id)}">${esc(course.name)}</button>`
+        : `<button class="btn-back" data-action="nav" data-route="/">ホーム</button>`;
   const dirty = Object.keys(editing.drafts).length > 0;
   const title = [course?.name, quiz ? quizName(quiz) : ''].filter(Boolean).join('　');
   const head = `<nav class="page-nav">${backBtn}<h2>問題の編集${title ? ` <span class="muted">${esc(title)}</span>` : ''}</h2></nav>`;
@@ -632,7 +632,7 @@ export function renderQuizEdit({data}, route) {
         <div class="actions">
           ${q.review ? `<button class="btn btn--small" data-action="qe-ok" data-id="${esc(q.id)}">確かめた（要確認を外す）</button>` : ''}
           ${q.report_reason ? `<button class="btn btn--small" data-action="qe-unreport" data-id="${esc(q.id)}">報告を取り消す</button>` : ''}
-          <button class="btn btn--small btn--quiet" data-action="qe-delete" data-id="${esc(q.id)}">削除</button>
+          <button class="btn btn--small btn--danger btn--quiet" data-action="qe-delete" data-id="${esc(q.id)}">削除</button>
         </div>
       </section>`;
     })

@@ -273,7 +273,7 @@ function render() {
         course,
         page: Number(jump.get('page')) || 0,
         find: jump.get('find') ?? '',
-        backLabel: jump.get('from') === 'search' ? '← さがすへ' : '',
+        backLabel: jump.get('from') === 'search' ? 'さがす' : '',
         onBack:
           materialId === TRIAL_ID
             ? closeNoteTry // ノートの試し書き：開いてきた画面（ショップ・マイノート）へ戻る
@@ -477,7 +477,7 @@ function showChallenge(c) {
     ${c.code ? '<label class="login-challenge__code">認証コード<input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></label>' : ''}
     ${c.choices?.length ? `<div class="login-challenge__choices">${c.choices.map((l, i) => `<button type="button" class="btn btn--small" data-choice="${i}">${esc(l)}</button>`).join('')}</div>` : ''}
     <p class="muted login-challenge__hint">${c.code ? '認証アプリ・メール・SMS に届いたコードを入れて「送る」を押します。' : ''}スマホのアプリで承認する方法なら、承認してから「承認した」を押します。</p>
-    <div class="confirm-dialog__foot"><button type="button" class="btn" data-cancel>やめる</button><button type="button" class="btn" data-wait>承認した</button>${c.code ? '<button type="submit" class="btn btn--primary" data-send>送る</button>' : ''}</div>
+    <div class="confirm-dialog__foot"><button type="button" class="btn" data-cancel>キャンセル</button><button type="button" class="btn" data-wait>承認した</button>${c.code ? '<button type="submit" class="btn btn--primary" data-send>送る</button>' : ''}</div>
   </form>`;
   let answered = false;
   const reply = async (a) => {
@@ -793,16 +793,16 @@ document.addEventListener('click', async (e) => {
         renameFrom(btn);
       }
     } else if (action === 'sub-remove') {
-      if (
-        !(await confirmDialog(
-          `付箋「${el.dataset.name}」を消しますか？\nパソコンのフォルダ「${el.dataset.sub}」を中のファイルごとゴミ箱へ移します。`,
-          {ok: '消す', danger: true}
-        ))
-      )
-        return;
+      // iPad（api.pad）にはゴミ箱がないので消す。名前のない付箋（最初の付箋）は名前を出さない
+      const where = api.pad ? 'この iPad から消します（元に戻せません）' : 'パソコンのゴミ箱へ移します';
+      const named = el.dataset.name && el.dataset.name !== 'この付箋' ? `付箋「${el.dataset.name}」` : 'この付箋';
+      const what = el.dataset.sub
+        ? `中のファイルも、フォルダ「${el.dataset.sub}」ごと${where}。`
+        : `この付箋のファイル（フォルダの直下のファイル）を${where}。ほかの付箋はそのままです。`;
+      if (!(await confirmDialog(`${named}を消しますか？\n${what}`, {ok: '消す', danger: true}))) return;
       const r = await api['folder.removeSub']({courseId: el.dataset.courseId, sub: el.dataset.sub});
       if (r?.error) return toast(r.error, {error: true});
-      toast('付箋を消しました（フォルダはパソコンのゴミ箱にあります）');
+      toast(api.pad ? '付箋を消しました' : '付箋を消しました（パソコンのゴミ箱にあります）');
       await reload();
     } else if (action === 'upload') {
       // 付箋の「＋ ファイル」は、その回（自分のフォルダは、その下のフォルダ）へ入れる

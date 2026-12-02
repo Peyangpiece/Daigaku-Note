@@ -129,8 +129,8 @@ export const swatches = (colors, name) =>
 export const BAR = `
   <h2 class="sr-only" data-v="title">PDF</h2>
   <div class="viewer-bar" role="toolbar" aria-label="PDF の編集">
-    <button type="button" class="btn btn--small" data-v="back">← 授業へ</button>
-    <button type="button" class="btn btn--small" data-v="note-back" hidden title="ノートを開いてきた資料へ戻る">← 資料へ</button>
+    <button type="button" class="btn-back" data-v="back">授業</button>
+    <button type="button" class="btn-back" data-v="note-back" hidden title="ノートを開いてきた資料へ戻る">資料</button>
     <span class="viewer-bar__name" data-v="name"></span>
     <span class="viewer-bar__caption" data-v="caption" hidden></span>
     <div class="seg" role="group" aria-label="ツール">
@@ -138,14 +138,14 @@ export const BAR = `
       <button type="button" data-tool="text" title="文字入れ（${key(MOD, 'T')}）。箱のふち（すぐ外側）を押して動かす">文字</button>
       <button type="button" data-tool="note" title="コメント（${key(MOD, 'M')}）">コメント</button>
     </div>
-    <button type="button" class="viewer-bar__held" data-v="held" hidden title="選択に戻る（Esc）"><span class="viewer-bar__held-dot" aria-hidden="true"></span><span data-v="held-name"></span><span aria-hidden="true">×</span></button>
+    <button type="button" class="viewer-bar__held" data-v="held" hidden title="選択に戻る（Esc）"><span class="viewer-bar__held-dot" aria-hidden="true"></span><span data-v="held-name"></span><span class="ico ico--close" aria-hidden="true"></span></button>
     <div class="viewer-bar__toggles" role="group" aria-label="出す・しまう">
     <div class="viewer-bar__bookmarks">
       <button type="button" data-v="bookmarks" aria-expanded="false" aria-haspopup="true" title="付箋の一覧（${key(SHIFT, MOD, 'D')} で今の場所に貼る）">付箋</button>
       <div class="bookmark-panel" data-v="bookmark-panel" hidden>
         <div class="bookmark-panel__head">
           <strong>付箋</strong>
-          <button type="button" class="btn btn--small" data-v="bookmark-add" title="いま見ている場所に付箋を貼る（${key(SHIFT, MOD, 'D')}）">＋ ここに付箋</button>
+          <button type="button" class="btn btn--small" data-v="bookmark-add" title="いま見ている場所に付箋を貼る（${key(SHIFT, MOD, 'D')}）"><span class="ico ico--plus" aria-hidden="true"></span><span class="lbl">ここに付箋</span></button>
         </div>
         <div class="bookmark-panel__colors" data-v="fusen-colors" role="group" aria-label="付箋の色"></div>
         <ul class="bookmark-panel__list" data-v="bookmark-list"></ul>
@@ -153,34 +153,34 @@ export const BAR = `
     </div>
     </div>
     <div class="viewer-bar__history">
-      <button type="button" data-v="undo" disabled title="取り消す（${key(MOD, 'Z')}）" aria-label="取り消す">↶</button>
-      <button type="button" data-v="redo" disabled title="やり直す（${key(SHIFT, MOD, 'Z')}）" aria-label="やり直す">↷</button>
+      <button type="button" data-v="undo" disabled title="取り消す（${key(MOD, 'Z')}）" aria-label="取り消す"><span class="ico ico--undo" aria-hidden="true"></span></button>
+      <button type="button" data-v="redo" disabled title="やり直す（${key(SHIFT, MOD, 'Z')}）" aria-label="やり直す"><span class="ico ico--redo" aria-hidden="true"></span></button>
     </div>
-    <button type="button" class="btn btn--small" data-v="delete" hidden title="選んだ注釈を消す（Delete）">削除</button>
-    <button type="button" class="btn btn--small" data-v="rotate" hidden title="選んだ写真を右へ 90° 回す" aria-label="写真を右へ回す">↻ 回す</button>
-    <button type="button" class="viewer-bar__find" data-v="find" title="PDF の中の文字と、書き込んだ文字（文字入れ・コメント・メモ）を探す（${key(MOD, 'F')}）">検索</button>
+    <button type="button" class="btn btn--small btn--danger btn--quiet" data-v="delete" hidden title="選んだ注釈を消す（Delete）"><span class="ico ico--trash" aria-hidden="true"></span><span class="lbl">削除</span></button>
+    <button type="button" class="btn btn--small" data-v="rotate" hidden title="選んだ写真を右へ 90° 回す" aria-label="写真を右へ回す"><span class="ico ico--rotate" aria-hidden="true"></span><span class="lbl">回す</span></button>
+    <button type="button" class="viewer-bar__find" data-v="find" title="PDF の中の文字と、書き込んだ文字（文字入れ・コメント・メモ）を探す（${key(MOD, 'F')}）"><span class="ico ico--search" aria-hidden="true"></span><span class="lbl">検索</span></button>
     <button type="button" class="viewer-bar__find" data-v="anki" aria-pressed="false" hidden>暗記</button>
-    <button type="button" class="viewer-bar__find" data-v="photo" title="写真を貼る（${key(MOD, 'V')}・ドラッグでも）">写真</button>
-    <button type="button" class="viewer-bar__find" data-v="spread" aria-pressed="false" title="片開き（1 ページずつ）と見開き（2 ページずつ横に並べる）を切り替える">▯ 片開き</button>
-    <button type="button" class="btn btn--small" data-v="notebook" hidden title="この回のノートを開く（なければ作る）"><span class="ico ico--notebook" aria-hidden="true"></span> ノート</button>
-    <button type="button" class="btn btn--small" data-v="note-pdfs" hidden aria-haspopup="menu" title="この回の PDF の資料を開く・ノートの横に並べる"><span class="ico ico--document" aria-hidden="true"></span> 資料</button>
-    <button type="button" class="btn btn--small" data-v="note-side" hidden title="この回のノートを横に並べて開く">◫ 横に並べる</button>
+    <button type="button" class="viewer-bar__find" data-v="photo" title="写真を貼る（${key(MOD, 'V')}・ドラッグでも）"><span class="ico ico--camera" aria-hidden="true"></span><span class="lbl">写真</span></button>
+    <button type="button" class="viewer-bar__find" data-v="spread" aria-pressed="false" title="片開き（1 ページずつ）と見開き（2 ページずつ横に並べる）を切り替える"><span class="ico ico--page" aria-hidden="true"></span><span class="lbl">片開き</span></button>
+    <button type="button" class="btn btn--small" data-v="notebook" hidden title="この回のノートを開く（なければ作る）"><span class="ico ico--notebook" aria-hidden="true"></span><span class="lbl">ノート</span></button>
+    <button type="button" class="btn btn--small" data-v="note-pdfs" hidden aria-haspopup="menu" title="この回の PDF の資料を開く・ノートの横に並べる"><span class="ico ico--document" aria-hidden="true"></span><span class="lbl">資料</span></button>
+    <button type="button" class="btn btn--small" data-v="note-side" hidden title="この回のノートを横に並べて開く"><span class="ico ico--side" aria-hidden="true"></span><span class="lbl">横に並べる</span></button>
     <span class="viewer-bar__spacer"></span>
     <div class="viewer-bar__nav">
     <label class="viewer-bar__page">
       <input type="number" data-v="page" min="1" value="1" aria-label="ページ" /><span data-v="page-count">/ 1</span>
     </label>
     <div class="viewer-bar__zoom">
-      <button type="button" data-v="zoom-out" aria-label="縮小">−</button>
+      <button type="button" data-v="zoom-out" aria-label="縮小"><span class="ico ico--minus" aria-hidden="true"></span></button>
       <span data-v="zoom-label">100%</span>
-      <button type="button" data-v="zoom-in" aria-label="拡大">＋</button>
-      <button type="button" data-v="fit">ページ幅</button>
+      <button type="button" data-v="zoom-in" aria-label="拡大"><span class="ico ico--plus" aria-hidden="true"></span></button>
+      <button type="button" data-v="fit" aria-label="ページ幅に合わせる"><span class="ico ico--fit" aria-hidden="true"></span><span class="lbl">ページ幅</span></button>
     </div>
     </div>
     <button type="button" class="muted viewer-bar__status" data-v="status" aria-live="polite" title="変更は自動で上書き保存します（${key(MOD, 'S')} ですぐに保存）"></button>
-    <button type="button" class="viewer-bar__export" data-v="export" title="注釈を描き込んで印刷する（${key(MOD, 'P')}）。文字隠しのマーカーは水色のまま刷るので、赤シートで隠れます">印刷…</button>
+    <button type="button" class="viewer-bar__export" data-v="export" title="注釈を描き込んで印刷する（${key(MOD, 'P')}）。文字隠しのマーカーは水色のまま刷るので、赤シートで隠れます"><span class="ico ico--print" aria-hidden="true"></span><span class="lbl">印刷…</span></button>
     <div class="viewer-bar__help">
-      <button type="button" data-v="help" aria-expanded="false" aria-haspopup="true" title="キーボードの操作（${key(MOD, '/')}）" aria-label="キーボードの操作">? 操作</button>
+      <button type="button" data-v="help" aria-expanded="false" aria-haspopup="true" title="キーボードの操作（${key(MOD, '/')}）" aria-label="キーボードの操作"><span class="ico ico--help" aria-hidden="true"></span><span class="lbl">操作</span></button>
       <div class="help-panel" data-v="help-panel" hidden>
         <strong>キーボードの操作</strong>
         <dl>
@@ -229,9 +229,9 @@ export const BAR = `
     <div class="viewer-bar__group viewer-sub__group viewer-find" data-group="find" role="search" hidden>
       <input type="search" class="input viewer-find__q" data-v="find-q" placeholder="PDF の中を検索" aria-label="PDF の中を検索" />
       <span class="muted viewer-find__count" data-v="find-count" aria-live="polite"></span>
-      <button type="button" data-v="find-prev" title="前（Shift＋Enter）" aria-label="前の場所">↑</button>
-      <button type="button" data-v="find-next" title="次（Enter）" aria-label="次の場所">↓</button>
-      <button type="button" data-v="find-close" title="検索を閉じる（Esc）" aria-label="検索を閉じる">×</button>
+      <button type="button" data-v="find-prev" title="前（Shift＋Enter）" aria-label="前の場所"><span class="ico ico--up" aria-hidden="true"></span></button>
+      <button type="button" data-v="find-next" title="次（Enter）" aria-label="次の場所"><span class="ico ico--down" aria-hidden="true"></span></button>
+      <button type="button" data-v="find-close" title="検索を閉じる（Esc）" aria-label="検索を閉じる"><span class="ico ico--close" aria-hidden="true"></span></button>
     </div>
     <div class="viewer-bar__group viewer-sub__group viewer-anki" data-group="anki" role="group" aria-label="暗記モード" hidden>
       <strong>暗記</strong>

@@ -114,7 +114,7 @@ export async function openScan({courseId, roundId, sub = '', materialId = null, 
       <h2>アナログノート</h2>
       <select class="scan-dialog__size" aria-label="使ったボールペンの太さ">${PEN_SIZES.map((v) => `<option value="${v}"${v === size ? ' selected' : ''}>ボールペン ${v} mm</option>`).join('')}</select>
       <label class="scan-dialog__tidy"><input type="checkbox"${tidy ? ' checked' : ''} /> かすれと色を整える</label>
-      <button type="button" class="btn btn--small btn--quiet" data-scan="close">やめる</button>
+      <button type="button" class="btn btn--small btn--quiet" data-scan="close">キャンセル</button>
     </div>
     <div class="scan-dialog__body">
       <div class="scan-dialog__view">
@@ -201,7 +201,7 @@ export async function openScan({courseId, roundId, sub = '', materialId = null, 
         </ol>
         <p>同じ Wi-Fi のスマホで。QR は 1 回だけ使えます（1 で開いただけでは使いません。10 分で切れる前に、新しい QR に替わります。2 では、いま出ている QR を読んでください）</p>
         <p class="scan-dialog__note">初めて開くと「この接続ではプライバシーが保護されません」などと出ます。このパソコンが作った証明書のためです。「詳細を表示」→「このWebサイトを閲覧」（Android は「詳細設定」→「アクセスする」）で進んでください</p>
-        <button type="button" class="btn btn--small btn--quiet" data-scan="qr-cancel">やめる</button>`;
+        <button type="button" class="btn btn--small btn--quiet" data-scan="qr-cancel">キャンセル</button>`;
       return;
     }
     if (!linked) {

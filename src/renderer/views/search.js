@@ -73,7 +73,7 @@ function resultsHtml(r) {
 }
 
 export function renderSearch() {
-  return `<nav class="page-nav"><button class="btn" data-action="nav" data-route="/">← ホーム</button><h2>さがす</h2></nav>
+  return `<nav class="page-nav"><button class="btn-back" data-action="nav" data-route="/">ホーム</button><h2>さがす</h2></nav>
     <div class="search">
       <form class="search__bar" role="search" data-search-form="page">
         <input id="search-q" class="input search__input" type="search" name="q" maxlength="200" autocomplete="off"

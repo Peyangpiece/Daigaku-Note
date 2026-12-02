@@ -34,6 +34,13 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* 絵と字を並べる（絵の線の絵は icons.css）。ほかの決まり（隠す・狭いときに隠す）に勝たないよう、強さは 0 にする */
+:where(.viewer-bar, .viewer-sub) button:where(:not([hidden])) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
 :is(.viewer-bar, .viewer-sub) button:not(.btn):hover {
   background: color-mix(in srgb, var(--paper-ink) 8%, transparent);
 }
@@ -1298,28 +1305,13 @@
 .viewer-bar button.viewer-bar__export {
   color: var(--paper-ink-weak);
 }
-/* 窓が狭いとき：ファイル名 → 印刷・操作の字 → ページ幅の字と左右の余白、の順に外して 1 段に収める（押す所と説明の title は残す） */
-@media (max-width: 1180px) {
+/* 窓が 1366px より狭いとき：ファイル名を外し、ボタンは絵だけにする（字 .lbl を隠す。押す所と説明の title は残す）。
+   字まで並べて 1 段に収まるのは 1366px 以上だけ（v0.31.0 で測った。前は 960〜1280px で右端が最大 169px はみ出していた）。
+   絵はどれも同じ線の絵（icons.css）。前は字の記号 ▯ ◫ ↻ や「印」「?」に置き換えていた */
+@media (max-width: 1365px) {
   .viewer-bar__name {
     display: none;
   }
-}
-@media (max-width: 1100px) {
-  .viewer-bar button[data-v='export'],
-  .viewer-bar button[data-v='help'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='export']::after {
-    content: '印';
-    font-size: var(--fs-small);
-  }
-  .viewer-bar button[data-v='help']::after {
-    content: '?';
-    font-size: var(--fs-small);
-  }
-}
-/* 写真・片開き／見開き・ノート・資料・横に並べる・戻る：窓が狭いとき（横に並べると画面の半分）は記号だけにする */
-@media (max-width: 1180px) {
   .viewer-bar
     :is(
       button[data-v='photo'],
@@ -1328,72 +1320,41 @@
       button[data-v='note-side'],
       button[data-v='note-pdfs'],
       button[data-v='rotate'],
-      button[data-v='back'],
-      button[data-v='note-back']
-    ) {
+      button[data-v='find'],
+      button[data-v='delete'],
+      button[data-v='fit'],
+      button[data-v='export'],
+      button[data-v='help']
+    )
+    .lbl {
+    display: none;
+  }
+  /* 戻る：狭いときは ‹ だけ（.btn-back の ::before）。並べた画面では「閉じる」なので × */
+  .viewer-bar button[data-v='back'] {
     font-size: 0;
   }
-  .viewer-bar button[data-v='photo']::after {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-camera) center / contain no-repeat;
-    mask: var(--ico-camera) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='spread']::after {
-    content: '▯';
-    font-size: 16px;
-  }
-  .viewer-bar button[data-v='spread'][aria-pressed='true']::after {
-    content: '▯▯';
-  }
-  .viewer-bar button[data-v='notebook']::after {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-notebook) center / contain no-repeat;
-    mask: var(--ico-notebook) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='note-side']::after {
-    content: '◫';
-    font-size: 16px;
-  }
-  .viewer-bar button[data-v='note-pdfs']::after {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-document) center / contain no-repeat;
-    mask: var(--ico-document) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='rotate']::after {
-    content: '↻';
-    font-size: 16px;
-  }
-  .viewer-bar button[data-v='back']::after {
-    content: '←';
-    font-size: 15px;
-  }
-  .viewer-bar button[data-v='note-back']::after {
-    content: '← 資料';
-    font-size: var(--fs-small);
+  :root[data-pane='embed'] .viewer-bar button[data-v='back']::before {
+    display: none;
   }
   :root[data-pane='embed'] .viewer-bar button[data-v='back']::after {
-    content: '×';
+    content: '';
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    -webkit-mask: var(--ico-close) center / contain no-repeat;
+    mask: var(--ico-close) center / contain no-repeat;
   }
 }
 @media (max-width: 1000px) {
   .viewer-bar {
     gap: 6px;
     padding: 10px 16px;
+  }
+}
+/* 1060px 以下：拡大・縮小のボタンも外す（ピンチ・⌘＋・⌘− で。「ページ幅」は残す）。外さないと 960〜1024px で 1 段に収まらない */
+@media (max-width: 1060px) {
+  .viewer-bar :is([data-v='zoom-label'], [data-v='zoom-in'], [data-v='zoom-out']) {
+    display: none;
   }
 }
 /* 横に並べたとき（画面の半分）：すき間と字をさらに詰める */
@@ -1412,31 +1373,8 @@
   .viewer-bar :is(button[data-v='notebook'], button[data-v='note-side'], button[data-v='note-pdfs']) {
     padding: 2px 6px;
   }
-  .viewer-bar button[data-v='find'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='find']::after {
-    content: '';
-    display: inline-block;
-    width: 15px;
-    height: 15px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-search) center / contain no-repeat;
-    mask: var(--ico-search) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='delete'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='delete']::after {
-    content: '';
-    display: inline-block;
-    width: 15px;
-    height: 15px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-trash) center / contain no-repeat;
-    mask: var(--ico-trash) center / contain no-repeat;
+  .viewer-bar :is(button[data-v='find'], button[data-v='delete']) .lbl {
+    display: none;
   }
   .viewer-bar .seg button {
     padding-inline: 8px;
@@ -1452,12 +1390,8 @@
   .viewer-sub {
     padding: 6px 16px;
   }
-  .viewer-bar button[data-v='fit'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='fit']::after {
-    content: '↔';
-    font-size: 16px;
+  .viewer-bar button[data-v='fit'] .lbl {
+    display: none;
   }
 }
 /* 検索 */
@@ -1610,7 +1544,7 @@ svg[data-flat] > ellipse {
     display: none;
   }
 }
-@media (max-width: 580px) {
+@media (max-width: 640px) {
   .viewer-bar :is(button[data-v='photo'], button[data-v='export']) {
     display: none;
   }
@@ -1685,18 +1619,10 @@ svg[data-flat] > ellipse {
 :is(.viewer-bar, .viewer-sub) button.viewer-anki__ng {
   border-color: color-mix(in srgb, var(--c2) 80%, var(--paper-ink));
 }
-/* 「暗記」のボタンが出ている（マーカーがある）ときは、その分だけ早めに「印刷」「操作」を記号にする（ツールバーを 1 段に収める） */
+/* 「暗記」のボタンが出ている（マーカーがある）ときは、その分だけ早めに「印刷」「操作」を絵だけにする（ツールバーを 1 段に収める） */
 @media (max-width: 1400px) {
-  .viewer-bar:has([data-v='anki']:not([hidden])) :is(button[data-v='export'], button[data-v='help']) {
-    font-size: 0;
-  }
-  .viewer-bar:has([data-v='anki']:not([hidden])) button[data-v='export']::after {
-    content: '印';
-    font-size: var(--fs-small);
-  }
-  .viewer-bar:has([data-v='anki']:not([hidden])) button[data-v='help']::after {
-    content: '?';
-    font-size: var(--fs-small);
+  .viewer-bar:has([data-v='anki']:not([hidden])) :is(button[data-v='export'], button[data-v='help']) .lbl {
+    display: none;
   }
 }
 

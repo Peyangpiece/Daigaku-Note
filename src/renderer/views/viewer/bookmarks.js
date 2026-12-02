@@ -123,7 +123,7 @@ export const methods = {
           <button type="button" class="bookmark-panel__name" data-bm-action="jump" title="この付箋の場所へ">${esc(a.body || '（言葉なし）')}</button>
           <span class="muted bookmark-panel__page">p.${a.page}</span>
           <button type="button" class="bookmark-panel__tool" data-bm-action="rename" title="言葉を変える" aria-label="付箋の言葉を変える">✎</button>
-          <button type="button" class="bookmark-panel__tool" data-bm-action="remove" title="はがす" aria-label="付箋をはがす">×</button>
+          <button type="button" class="bookmark-panel__tool" data-bm-action="remove" title="はがす" aria-label="付箋をはがす"><span class="ico ico--close" aria-hidden="true"></span></button>
           ${
             this.recoloring === a.key
               ? `<span class="bookmark-panel__recolor" role="group" aria-label="この付箋の色">${INDEX_COLORS.map(

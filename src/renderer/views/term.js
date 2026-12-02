@@ -29,7 +29,7 @@ const fmt = (d) => {
 function calendarSection(term, focus) {
   const inTerm = (d) => !term || (d >= term.start_date && d <= term.end_date);
   const li = (kind, e) =>
-    `<li${inTerm(e.date) ? '' : ' class="muted" title="学期の期間の外の日（数えません）"'}><span>${fmt(e.date)}</span>${kind === 'swap' ? `<span>→ ${esc(e.weekday)}曜日の授業</span>` : ''}${e.label ? `<span class="muted">${esc(e.label)}</span>` : ''}<button type="button" class="cal-remove" data-cal-remove="${kind}" data-date="${esc(e.date)}" aria-label="${fmt(e.date)} を消す" title="消す">×</button></li>`;
+    `<li${inTerm(e.date) ? '' : ' class="muted" title="学期の期間の外の日（数えません）"'}><span>${fmt(e.date)}</span>${kind === 'swap' ? `<span>→ ${esc(e.weekday)}曜日の授業</span>` : ''}${e.label ? `<span class="muted">${esc(e.label)}</span>` : ''}<button type="button" class="cal-remove" data-cal-remove="${kind}" data-date="${esc(e.date)}" aria-label="${fmt(e.date)} を消す" title="消す"><span class="ico ico--close" aria-hidden="true"></span></button></li>`;
   return `<section class="card" style="max-width: 760px" id="tm-calendar"${focus ? ' data-scroll-into-view' : ''}>
       <h3>学年暦</h3>
       <p class="muted">祝日は自動で休みにします。</p>
@@ -112,7 +112,7 @@ export function renderTerm({data}, route = '/settings/term') {
   queueMicrotask(() => bind(term));
   return `
     <nav class="page-nav">
-      <button class="btn" data-action="nav" data-route="/settings?tab=lms">← 設定</button><h2>学期</h2>
+      <button class="btn-back" data-action="nav" data-route="/settings?tab=lms">設定</button><h2>学期</h2>
     </nav>
     <section class="card" style="max-width: 760px">
       <label style="display:block; margin-bottom: var(--space-2)">編集する学期<select class="input" id="tm-pick" data-keep="off">${terms.map((t) => `<option value="${esc(t.id)}" ${t.id === editingId ? 'selected' : ''}>${t.year} ${esc(t.label)}</option>`).join('')}<option value="" ${editingId === null ? 'selected' : ''}>＋ 新しい学期を追加</option></select></label>
@@ -126,7 +126,7 @@ export function renderTerm({data}, route = '/settings/term') {
       ${term ? '<p class="muted">学期フォルダの名前も変わります。</p>' : ''}
       <div class="actions"><button class="btn btn--primary" id="tm-save">保存</button>${
         term && terms.length > 1 && !(data.courses ?? []).some((c) => c.term_id === term.id)
-          ? '<button class="btn btn--quiet" id="tm-remove" title="授業・フォルダのない学期だけ消せます">この学期を消す</button>'
+          ? '<button class="btn btn--danger btn--quiet" id="tm-remove" title="授業・フォルダのない学期だけ消せます">この学期を消す</button>'
           : ''
       }</div>
     </section>

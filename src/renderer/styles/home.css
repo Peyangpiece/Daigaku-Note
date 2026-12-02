@@ -229,16 +229,7 @@
   top: 30px;
   right: 6px;
   z-index: 2;
-  width: 28px;
-  height: 28px;
-  border: 0;
-  border-radius: 50%;
-  background: transparent;
   color: var(--folder-ink, var(--paper-ink));
-  font: inherit;
-  font-size: 18px;
-  line-height: 1;
-  cursor: pointer;
   opacity: 0;
   transition: opacity var(--motion) ease;
 }
@@ -247,10 +238,8 @@
 .folder__more[aria-expanded='true'] {
   opacity: 1;
 }
-.folder__more:hover,
 .folder__more:focus-visible {
-  background: color-mix(in srgb, var(--paper-ink) 10%, transparent);
-  outline: none;
+  outline: 2px solid var(--focus);
 }
 /* タッチの画面（マウスがない）では、いつも出す */
 @media (hover: none) {
