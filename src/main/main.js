@@ -495,7 +495,16 @@ app.whenReady().then(async () => {
       onIpad: (held) => askIpad(held),
       log: (m) => log.info(m),
       // 行ごとの変更の受け渡し（docs/SYNC.md §16）：iPad で書いたものが、だいたい 15 秒ごとに届く
-      relayDeps: pcRelayDeps({ctx, userData, log: (m) => log.info(m)})
+      relayDeps: {
+        ...pcRelayDeps({ctx, userData, log: (m) => log.info(m)}),
+        // 同じ Wi-Fi の呼び鈴（docs/SYNC.md §17）：LAN の入口。スマホとつなぐがオフでも、呼び鈴のために口を開ける
+        lan: async () => {
+          const server = ctx.mobile?.server;
+          if (!server) return null;
+          if (!server.running) await server.start();
+          return {port: server.port, hosts: lanAddresses()};
+        }
+      }
     });
     ctx.cloud.start();
     // スマホ連携（docs/MOBILE.md）。オンにしてあれば、同じ Wi-Fi のスマホに向けて始める
@@ -511,6 +520,7 @@ app.whenReady().then(async () => {
       const server = createMobileServer({
         devices,
         api,
+        ring: ctx.cloud.ring, // 同じ Wi-Fi の呼び鈴（iPad がドライブに置いたら、すぐ読む）
         // https の証明書（スマホのブラウザでカメラを使う）。秘密の鍵は秘密の保管（secrets.js）に置く
         tls: async () => {
           const old = await ctx.secrets.get('mobile.tls').catch(() => null);

@@ -15,6 +15,9 @@ export const DEFAULT_PORT = 47390;
 export const DEFAULT_TLS_PORT = 47391; // https（スマホのブラウザでカメラを使う。tls-cert.js）
 const BODY_MAX = 48 * 1024 * 1024; // 写真 1 枚（30MB）の base64（4/3 倍）＋余り。スマホは写真を 1 枚ずつ送る
 const HEAD = 26; // 本文の頭：端末の番号（ULID）
+const RING_BODY_MAX = 1024; // 呼び鈴（docs/SYNC.md §17）の本文の上限
+const RING_WAIT_MS = 25_000; // 呼び鈴で待つ長さ
+const RING_WAITS_MAX = 4; // 同時に待つ呼び鈴
 const PENDING_MAX = 4096; // QR を読んだだけの端末のあいさつの大きさの上限
 const INFLIGHT_MAX = 4; // 同時に受ける窓口の要求（端末を確かめたものだけ数える）
 const HEAD_TIMEOUT_MS = 10_000; // 先頭（端末の番号）を待つ時間。過ぎたら切る
@@ -99,7 +102,9 @@ export function createMobileServer({
   log = () => {},
   now = () => Date.now(),
   onMoved = () => {},
-  tls = null
+  tls = null,
+  // 同じ Wi-Fi の呼び鈴（docs/SYNC.md §17）：{check(msg, purpose) → bool, poke(dev), wait(after, ms) → Promise<{v}>}。なければ受けない
+  ring = null
 }) {
   let server = null;
   let port = null;
@@ -248,9 +253,49 @@ export function createMobileServer({
     send(res, 200, Buffer.from(seal(key, result)), 'application/octet-stream');
   }
 
+  /** 呼び鈴：小さい JSON（印つき）を受け、確かめてから知らせる・待つ。中身は運ばない（ドライブで渡す） */
+  let ringWaits = 0;
+  async function onRing(req, res, purpose) {
+    const len = Number(req.headers['content-length']);
+    if (!ring || !Number.isSafeInteger(len) || len <= 0 || len > RING_BODY_MAX)
+      return refuse(req, res, 400, 'bad request');
+    const body = await readExact(req, len, Buffer.alloc(0)).catch(() => null);
+    let msg = null;
+    try {
+      msg = JSON.parse(body?.toString('utf8') ?? '');
+    } catch {
+      msg = null;
+    }
+    const head = {'Content-Type': 'application/json', 'Access-Control-Allow-Origin': '*', 'Cache-Control': 'no-store'};
+    if (!ring.check(msg, purpose)) {
+      res.writeHead(403, head);
+      return res.end('{}');
+    }
+    if (purpose === 'ring') {
+      ring.poke(msg.d);
+      res.writeHead(200, head);
+      return res.end('{"ok":true}');
+    }
+    // 待つ：変わる（パソコンが送る）まで、長くて RING_WAIT_MS。待っている数には上限
+    if (ringWaits >= RING_WAITS_MAX) {
+      res.writeHead(503, head);
+      return res.end('{}');
+    }
+    ringWaits++;
+    try {
+      const r = await ring.wait(Number(msg.after) || 0, RING_WAIT_MS);
+      res.writeHead(200, head);
+      res.end(JSON.stringify({v: r.v}));
+    } finally {
+      ringWaits--;
+    }
+  }
+
   async function onRequest(req, res) {
     const url = new URL(req.url ?? '/', 'http://x');
     if (req.method === 'POST' && url.pathname === '/m/api') return onApi(req, res);
+    if (req.method === 'POST' && url.pathname === '/m/ring') return onRing(req, res, 'ring');
+    if (req.method === 'POST' && url.pathname === '/m/ring/wait') return onRing(req, res, 'wait');
     if (req.method !== 'GET' && req.method !== 'HEAD') return send(res, 405, 'method not allowed');
     if (url.pathname === '/') {
       res.writeHead(302, {Location: '/m/'});

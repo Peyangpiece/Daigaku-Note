@@ -11,11 +11,11 @@ const checkMaster = (master) => {
   if (!(master instanceof Uint8Array) || master.length !== VAULT_KEY_BYTES) throw new Error('鍵が不正です');
 };
 
-/** 用途ごとの鍵：enc（中身を包む）・name（資料の名前を作る） */
+/** 用途ごとの鍵：enc（中身を包む）・name（資料の名前を作る）・ring（同じ Wi-Fi の端末どうしの呼び鈴。docs/SYNC.md §17） */
 export function deriveKeys(master) {
   checkMaster(master);
   const k = (label) => hmac(sha256, master, enc.encode(`palette-note/${label}`));
-  return {enc: k('enc'), name: k('name')};
+  return {enc: k('enc'), name: k('name'), ring: k('ring')};
 }
 
 /** 資料の置き場の名前：中身のハッシュを名前の鍵で HMAC したもの（同じ中身は 1 度だけ送る。Google から中身のハッシュは分からない） */

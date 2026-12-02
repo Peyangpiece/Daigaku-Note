@@ -6,6 +6,8 @@ import {fromB64, toB64} from '../../shared/mobile-wire.js';
 import {createDrive, loginLoopback, refreshAccess, revoke} from './google.js';
 import {deriveKeys, fingerprint, newMasterKey} from './keys.js';
 import {createRelay} from '../../shared/relay.js';
+import {LAN_NAME, verifyRing} from '../../shared/doorbell.js';
+import {sealJson} from '../../shared/vault.js';
 import {createPusher} from './sync.js';
 import {ADOPTED, adoptDrive} from './adopt.js';
 import {loadClientSecret} from './client-secret.js';
@@ -149,6 +151,32 @@ export function createCloud({
   let relaying = null;
   let relayTimer = null;
   let cleaned = 0;
+  // ---- 同じ Wi-Fi の呼び鈴（docs/SYNC.md §17）----
+  let ringKey = null; // 呼び鈴の鍵（合言葉の鍵から作る）
+  let version = 0; // このパソコンが変更を送った回数（iPad が待つ）
+  const waiters = new Set();
+  const rung = new Map(); // 使った呼び鈴の番号
+  let lanSaid = null; // ドライブに置いた入口（変わったら置き直す）
+  let lanAt = 0;
+  const wake = () => {
+    version++;
+    for (const w of waiters) w();
+  };
+  /** この端末の LAN の入口をドライブに置く（暗号化。iPad が読んで、呼び鈴を鳴らす先にする） */
+  async function sayLan(keys) {
+    const lan = await relayDeps.lan?.().catch(() => null);
+    if (!lan?.port || !lan.hosts?.length) return;
+    const text = JSON.stringify({hosts: lan.hosts, port: lan.port});
+    if (text === lanSaid && Date.now() - lanAt < 3600 * 1000) return;
+    const old = (await drive.list()).find((f) => f.name === LAN_NAME);
+    await drive.put(
+      LAN_NAME,
+      sealJson(keys.enc, {...lan, dev: relay.device, at: Date.now()}, LAN_NAME),
+      old?.id ?? null
+    );
+    lanSaid = text;
+    lanAt = Date.now();
+  }
   async function relayOnce({inPush = false} = {}) {
     if (!relayDeps || !account() || !googleReady(config) || (busy && !inPush)) return null;
     if (repo.getSetting('cloud.last', null)?.ok !== true) return null;
@@ -169,6 +197,8 @@ export function createCloud({
         log
       });
       relayKey = k;
+      ringKey = deriveKeys(master).ring;
+      lanSaid = null;
     }
     // この端末で初めて受け渡す（ほかの端末の写しを取り込んだときも）：写しに入っている分は読まない
     const db = relayDeps.db;
@@ -177,9 +207,11 @@ export function createCloud({
       await relay.startFrom();
       db.prepare('INSERT INTO sync_meta (k, v) VALUES (?, ?)').run(startedKey, new Date().toISOString());
     }
-    await relay.send();
+    const sent = await relay.send();
+    if (sent.sent) wake(); // 待っている iPad に、すぐ読んでもらう
     const r = await relay.receive();
     if (r.touched.length) relayDeps.onRemote?.(r);
+    await sayLan(deriveKeys(master)).catch((e) => log(`cloud lan: ${e.message}`));
     if (Date.now() - cleaned > CLEANUP_EVERY_MS) {
       cleaned = Date.now();
       await relay.cleanup().catch(() => 0);
@@ -188,6 +220,27 @@ export function createCloud({
   }
 
   const api = {
+    /** 呼び鈴を受ける（mobile/server.js の ring）。鍵がない・連携していないときは受けない */
+    ring: {
+      check: (msg, purpose) => !!ringKey && verifyRing(ringKey, msg, {purpose, seen: rung}),
+      poke: () => {
+        // iPad が送った：すぐ受ける（いま受け渡していれば、終わってからもう 1 度）
+        Promise.resolve(relaying)
+          .catch(() => null)
+          .then(() => api.relay());
+      },
+      wait: (after, ms) =>
+        new Promise((resolve) => {
+          if (version > after) return resolve({v: version});
+          const done = () => {
+            clearTimeout(t);
+            waiters.delete(done);
+            resolve({v: version});
+          };
+          const t = setTimeout(done, ms);
+          waiters.add(done);
+        })
+    },
     /** 行ごとの変更を、いま受け渡す（重ねて呼ばれても 1 つずつ） */
     relay() {
       relaying ??= relayOnce()
