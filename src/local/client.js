@@ -373,6 +373,12 @@ function iPadCloud({db, repo, from, onPushed}) {
       waiting = false;
     }
   }
+  /**
+   * ほかの端末（パソコン）と行ごとに受け渡している（その端末の変更を見た）。このときは写しを送らない（v0.30.2）：
+   * 写しはパソコンが送る。iPad が送ると、パソコンは「iPad のデータを取り込みますか」で止まっていた
+   */
+  const relayingWithOthers = () =>
+    !!relay && !!relayDeps?.db.prepare("SELECT 1 AS x FROM sync_meta WHERE k LIKE 'cur:%' LIMIT 1").get();
   const relayNow = () =>
     (relaying ??= relayOnce()
       .catch((e) => {
@@ -504,6 +510,10 @@ function iPadCloud({db, repo, from, onPushed}) {
       // 受け渡しの途中なら、終わるのを待ってから新しく始める（途中のものは、いま書いたものを集める前に始まっている）
       if (!force) await relaying?.catch(() => null);
       const moved = force ? null : await relayNow();
+      if (moved && relayingWithOthers()) {
+        record({at: new Date().toISOString(), ok: true, relay: true});
+        return {uploaded: (moved.sent ? 1 : 0) + (moved.received ? 1 : 0), relay: true, skipped: !moved.sent};
+      }
       try {
         return await api.pushSnapshot({force});
       } catch (e) {
@@ -532,7 +542,8 @@ function iPadCloud({db, repo, from, onPushed}) {
             // どの目録から始めたか：パソコンは、自分の中身の印がこれと同じなら何も消さずに取り込める（置き換えるときは今のドライブのもの）
             baseOf: (prev) => {
               const b = force ? prev : from();
-              return b ? {base: b.at, baseContent: b.content ?? null} : null;
+              // replace：この iPad のもので置き換えると決めた（パソコンは、受け渡していても取り込むか聞く）
+              return b ? {base: b.at, baseContent: b.content ?? null, ...(force ? {replace: true} : {})} : null;
             }
           });
           const r = await pusher.push();
@@ -560,7 +571,7 @@ function iPadCloud({db, repo, from, onPushed}) {
       clearTimeout(timer);
       timer = setTimeout(
         () =>
-          api.pushSnapshot().catch((e) => {
+          (relayingWithOthers() ? Promise.resolve() : api.pushSnapshot()).catch((e) => {
             console.warn('ドライブへ写しを送れませんでした', e.message);
             // 行ごとに受け渡していないのに送れないまま書き続けると、どちらかを選ぶときに片方が消える。開いているあいだに 1 度だけ知らせる
             if (e.message === DRIVE_CHANGED && !relay && !warned) {

@@ -632,3 +632,96 @@ test('交代で戻す（§14）：パソコンが送ったものに iPad で書�
   await assert.rejects(pc.push());
   assert.equal((await pc.status()).last.kind, 'safe', 'パソコンがそのあと書いていなければ、何も消えずに取り込める');
 });
+
+test('行ごとに受け渡している iPad が写しを送っても、パソコンは止まらず受け渡しを続ける（v0.30.2）。「置き換える」と決めた写しだけは聞く', async () => {
+  const {toB64} = await import('../src/shared/mobile-wire.js');
+  const {IPAD_HELD} = await import('../src/main/cloud/index.js');
+  const {openDatabase} = await import('../src/main/db/db.js');
+  const {Repo} = await import('../src/main/db/repo.js');
+  const {createRelay} = await import('../src/shared/relay.js');
+  const fake = fakeDrive();
+  const fetch = async (url, init) =>
+    String(url).startsWith('https://oauth2.googleapis.com/token')
+      ? Response.json({access_token: 'A', expires_in: 3600})
+      : fake.fetch(url, init);
+  const drive = createDrive({getToken: async () => 'A', fetch});
+  const userData = mkdtempSync(path.join(tmpdir(), 'dn-cloud-relayheld-'));
+  const master = newMasterKey();
+  const readManifest = () =>
+    openJson(deriveKeys(master).enc, [...fake.files.values()].find((f) => f.name === MANIFEST).bytes, MANIFEST);
+  const settings = new Map([['cloud.account', {email: 'a@example.com'}]]);
+  const store = new Map([
+    ['cloud.google', {refreshToken: 'R'}],
+    ['cloud.key', toB64(master)]
+  ]);
+  const {db: pcDb} = await openDatabase(':memory:');
+  const pcRepo = new Repo(pcDb);
+  const asked = [];
+  const pc = createCloud({
+    repo: {
+      getSetting: (k, d) => settings.get(k) ?? d,
+      setSetting: (k, v) => settings.set(k, v),
+      removeSetting: (k) => settings.delete(k)
+    },
+    secrets: {
+      get: async (k) => store.get(k) ?? null,
+      set: async (k, v) => void store.set(k, v),
+      remove: async (k) => void store.delete(k)
+    },
+    fetch,
+    config: {clientId: 'c', clientSecret: 's'},
+    exportDb: (f) => writeFileSync(f, 'PC'),
+    materials: () => [],
+    readMaterial: async () => new Uint8Array(),
+    userData,
+    openExternal: () => {},
+    contentHash: () => 'C1',
+    onIpad: (h) => asked.push(h.kind),
+    relayDeps: {db: pcDb, device: 'pc-1'}
+  });
+  await pc.push();
+  await pc.relay();
+  // iPad：パソコンの写しから始めて、行ごとに受け渡す
+  const {db: padDb} = await openDatabase(':memory:');
+  const padRepo = new Repo(padDb);
+  const padRelay = createRelay({db: padDb, device: 'iPad-1', drive, keys: deriveKeys(master)});
+  await padRelay.startFrom();
+  const from = readManifest();
+  padRepo.upsertTerm({
+    id: 't1',
+    label: '秋学期',
+    year: 2026,
+    folder: 'f',
+    start_date: '2026-10-01',
+    end_date: '2027-03-31',
+    rounds: 15
+  });
+  await padRelay.send();
+  const ipadSnapshot = (extra = {}) =>
+    createPusher({
+      drive,
+      master,
+      exportDb: (f) => writeFileSync(f, `IPAD-${Math.random()}`),
+      materials: () => [],
+      readMaterial: async () => new Uint8Array(),
+      userData,
+      device: 'iPad-1',
+      origin: 'ipad',
+      baseOf: () => ({base: from.at, baseContent: from.content, ...extra})
+    }).push();
+  await ipadSnapshot();
+  assert.equal(readManifest().origin, 'ipad');
+  // パソコン：止まらずに受けて、写しを送る
+  await pc.push();
+  assert.equal(pcRepo.get('term', 't1')?.label, '秋学期', 'iPad で書いたものが届く');
+  assert.equal(readManifest().origin, 'pc');
+  assert.equal((await pc.status()).last.ok, true);
+  assert.deepEqual(asked, [], '取り込むかは聞かない');
+  // 「この iPad のもので置き換える」と決めた写しは、これまでどおり止めて聞く。止めていても、受け渡しは続ける
+  await ipadSnapshot({replace: true});
+  await assert.rejects(pc.push(), (e) => e.message === IPAD_HELD);
+  padRepo.update('term', 't1', {label: '後期'});
+  await padRelay.send();
+  await pc.relay();
+  assert.equal(pcRepo.get('term', 't1').label, '後期', '止めていても、受け渡している iPad の変更は届く');
+});
