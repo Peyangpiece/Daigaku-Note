@@ -11,7 +11,12 @@ export const NOISY_TABLES = new Set([
   'job',
   'ai_usage',
   'material_text',
-  'schema_migrations'
+  'schema_migrations',
+  // 変更の記録（docs/SYNC.md §16）：書いたものと同じことを別の形で持つだけ。端末の番号なども入る
+  'change_log',
+  'row_clock',
+  'sync_meta',
+  'sqlite_sequence'
 ]);
 
 const deviceKey = (k) => DEVICE_SETTINGS.some((p) => k.startsWith(p));
