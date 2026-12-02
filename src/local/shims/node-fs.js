@@ -8,11 +8,12 @@ const toBytes = (data, enc) =>
   typeof data === 'string'
     ? Buffer.from(data, typeof enc === 'string' ? enc : (enc?.encoding ?? 'utf8'))
     : new Uint8Array(data.buffer ?? data, data.byteOffset ?? 0, data.byteLength ?? data.length);
+// 読んだ中身は写して渡す（v0.30.4）。iPad では画面と同じページで動くので、写さないと vfs が持っている中身そのものを渡してしまう。
+// 画面の PDF の表示（pdf.js）がそれを裏のスレッドへ移す（transfer）と、vfs のファイルが 0 バイトになり、
+// 自分のフォルダの読み直しで「見つからない」として片付けていた（作ったノートが、閉じると消えていた）
 const decode = (b, enc) => {
   const e = typeof enc === 'string' ? enc : enc?.encoding;
-  return e
-    ? Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString(e)
-    : Buffer.from(b.buffer, b.byteOffset, b.byteLength);
+  return e ? Buffer.from(b.buffer, b.byteOffset, b.byteLength).toString(e) : Buffer.from(b);
 };
 const statOf = (p) => {
   const s = vfs.stat(p);
@@ -34,7 +35,7 @@ export const promises = {
     return decode(b, enc);
   },
   async writeFile(p, data, enc) {
-    vfs.write(p, toBytes(data, enc));
+    vfs.write(p, toBytes(data, enc).slice()); // 渡した側があとで中身を移しても（transfer）、ファイルは残る
   },
   async appendFile(p, data, enc) {
     const old = (await vfs.read(p)) ?? new Uint8Array();

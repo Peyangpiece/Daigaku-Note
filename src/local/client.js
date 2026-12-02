@@ -6,7 +6,7 @@
 import {createPadApi, createPadHub} from '../main/mobile/pad.js';
 import {setPadTap, tapPad} from '../main/frames.js';
 import {createRelay} from '../shared/relay.js';
-import {removedNoteFiles} from '../shared/changes.js';
+import {relParts, removedNoteFiles} from '../shared/changes.js';
 import {LAN_NAME, signRing} from '../shared/doorbell.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
@@ -179,10 +179,13 @@ async function boot() {
     db: local_.db,
     device: deviceName(),
     from: () => from,
-    localValues: (t, row) => {
+    localValues: (t, row, change) => {
       if (t === 'course') return row.kind === 'folder' ? {dir: `${local_.ctx.rootDir()}/${row.folder_name}`} : {};
       if (t !== 'material') return {};
       const course = repo.get('course', row.course_id);
+      // 自分のフォルダ：送った端末と同じ付箋（下のフォルダ）に置く
+      const rel = relParts(change?.rel);
+      if (course?.kind === 'folder' && course.dir && rel) return {path: [course.dir, ...rel].join('/')};
       const term = course && repo.get('term', course.term_id);
       const round = row.round_id ? repo.get('round', row.round_id) : null;
       const dir = course && term ? local_.ctx.files.placeDir(term, course, round) : `${local_.ctx.rootDir()}/iPad`;

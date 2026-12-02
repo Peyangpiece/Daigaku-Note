@@ -5,7 +5,7 @@ import {promises as fsp, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {randomUUID, createHash} from 'node:crypto';
 import path from 'node:path';
 import {readBase} from '../pdf-save.js';
-import {removedNoteFiles} from '../../shared/changes.js';
+import {relParts, removedNoteFiles} from '../../shared/changes.js';
 
 /** この端末の番号（初めてなら作って覚える） */
 export function pcDeviceId(userData) {
@@ -33,10 +33,13 @@ export function pcRelayDeps({ctx, userData, log = () => {}}) {
       .then((st) => st.isFile())
       .catch(() => false);
   /** 受けた行の置き場所：資料は授業・回のフォルダ、自分のフォルダ（iPad で作ったもの）は保存先の iPad の下 */
-  const localValues = (t, row) => {
+  const localValues = (t, row, change) => {
     if (t === 'course') return row.kind === 'folder' ? {dir: path.join(ctx.rootDir(), 'iPad', row.folder_name)} : {};
     if (t !== 'material') return {};
     const course = repo.get('course', row.course_id);
+    // 自分のフォルダ：送った端末と同じ付箋（下のフォルダ）に置く
+    const rel = relParts(change?.rel);
+    if (course?.kind === 'folder' && course.dir && rel) return {path: path.join(course.dir, ...rel)};
     const term = course && repo.get('term', course.term_id);
     const round = row.round_id ? repo.get('round', row.round_id) : null;
     const dir = course && term ? ctx.files.placeDir(term, course, round) : path.join(ctx.rootDir(), 'iPad');
