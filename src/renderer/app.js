@@ -273,7 +273,7 @@ function render() {
         course,
         page: Number(jump.get('page')) || 0,
         find: jump.get('find') ?? '',
-        backLabel: jump.get('from') === 'search' ? '← さがすへ' : '',
+        backLabel: jump.get('from') === 'search' ? 'さがす' : '',
         onBack:
           materialId === TRIAL_ID
             ? closeNoteTry // ノートの試し書き：開いてきた画面（ショップ・マイノート）へ戻る
@@ -477,7 +477,7 @@ function showChallenge(c) {
     ${c.code ? '<label class="login-challenge__code">認証コード<input class="input" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="20" spellcheck="false"></label>' : ''}
     ${c.choices?.length ? `<div class="login-challenge__choices">${c.choices.map((l, i) => `<button type="button" class="btn btn--small" data-choice="${i}">${esc(l)}</button>`).join('')}</div>` : ''}
     <p class="muted login-challenge__hint">${c.code ? '認証アプリ・メール・SMS に届いたコードを入れて「送る」を押します。' : ''}スマホのアプリで承認する方法なら、承認してから「承認した」を押します。</p>
-    <div class="confirm-dialog__foot"><button type="button" class="btn" data-cancel>やめる</button><button type="button" class="btn" data-wait>承認した</button>${c.code ? '<button type="submit" class="btn btn--primary" data-send>送る</button>' : ''}</div>
+    <div class="confirm-dialog__foot"><button type="button" class="btn" data-cancel>キャンセル</button><button type="button" class="btn" data-wait>承認した</button>${c.code ? '<button type="submit" class="btn btn--primary" data-send>送る</button>' : ''}</div>
   </form>`;
   let answered = false;
   const reply = async (a) => {

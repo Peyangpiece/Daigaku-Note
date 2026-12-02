@@ -41,7 +41,7 @@ const FUDE = `
       ${eraserArt()}
       <span>消しゴム</span>
     </button>
-    <div class="desk__clear"><button type="button" class="btn btn--small" data-desk-clear title="下書きの線・貼ったものを全部消す">下書きを全部消す</button></div>
+    <div class="desk__clear"><button type="button" class="btn btn--small btn--danger btn--quiet" data-desk-clear title="下書きの線・貼ったものを全部消す">下書きを全部消す</button></div>
   </aside>`;
 
 class Desk extends DeskTools {
@@ -329,7 +329,7 @@ class Desk extends DeskTools {
     }
     el.insertAdjacentHTML(
       'beforeend',
-      '<button type="button" class="desk-stamp__remove" aria-label="外す" title="外す">×</button><span class="desk-stamp__grip" title="ドラッグで大きさを変える" aria-hidden="true"></span>'
+      '<button type="button" class="desk-stamp__remove" aria-label="外す" title="外す"><span class="ico ico--close" aria-hidden="true"></span></button><span class="desk-stamp__grip" title="ドラッグで大きさを変える" aria-hidden="true"></span>'
     );
     el.querySelector('.desk-stamp__remove').addEventListener('click', () => {
       this.figEditor?.close();

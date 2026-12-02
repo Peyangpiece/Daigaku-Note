@@ -173,7 +173,7 @@ function galleryCard(data, t, course, current) {
     </button>
     <div class="ks-card__tools">
       <button type="button" class="btn btn--small" data-ks="edit" data-id="${esc(t.id)}">${isBuiltin(t.id) ? 'これをもとに作る' : '直す'}</button>
-      ${isBuiltin(t.id) ? '' : `<button type="button" class="btn btn--small" data-ks="dup" data-id="${esc(t.id)}">複製</button><button type="button" class="btn btn--small btn--danger" data-ks="remove" data-id="${esc(t.id)}">消す</button>`}
+      ${isBuiltin(t.id) ? '' : `<button type="button" class="btn btn--small" data-ks="dup" data-id="${esc(t.id)}">複製</button><button type="button" class="btn btn--small btn--quiet btn--danger" data-ks="remove" data-id="${esc(t.id)}">消す</button>`}
     </div>
   </div>`;
 }
@@ -321,7 +321,7 @@ function stickerControls(data) {
     <div class="actions">
       ${FIXED_PLACES.includes(sel.place) ? (sel.moved ? '<button type="button" class="btn btn--small" data-ks="unmove">位置を戻す</button>' : '') : '<button type="button" class="btn btn--small" data-ks="z" data-dir="1">手前へ</button><button type="button" class="btn btn--small" data-ks="z" data-dir="-1">奥へ</button>'}
       <button type="button" class="btn btn--small" data-ks="straight">傾きを戻す</button>
-      <button type="button" class="btn btn--small btn--danger" data-ks="peel">はがす</button>
+      <button type="button" class="btn btn--small btn--quiet btn--danger" data-ks="peel">はがす</button>
     </div>`;
 }
 
@@ -505,7 +505,7 @@ function courseScene(data, {first, note, skin1}) {
     `ks-stage ks-stage--course${isOn('note')}`,
     `
     <div class="ks-place ks-place--heading" data-drop-place="heading" title="シールをここへドラッグすると見出しに貼れます">${stageLayer(data, sk.stickers, 'heading')}
-      <span class="btn">← ホーム</span><h2>${esc(first.name)}</h2></div>
+      <span class="btn-back">ホーム</span><h2>${esc(first.name)}</h2></div>
     <div class="ks-notes">${POP.map((_, i) => roundNote(i + 1, SCENE_FILES.slice(i * 2, i * 2 + 2))).join('')}</div>`
   );
 }
@@ -606,7 +606,7 @@ function editor(data) {
           <label>名前<input class="input" id="ks-name" data-keep="off" maxlength="40" value="${esc(ui.draft.name)}" /></label>
           <button type="button" class="btn btn--primary" data-ks="save">保存</button>
           <button type="button" class="btn" data-ks="save-new">別名で保存</button>
-          <button type="button" class="btn" data-ks="discard">やめる</button>
+          <button type="button" class="btn" data-ks="discard">キャンセル</button>
         </div>
       </div>
       ${inspector(data)}
@@ -669,7 +669,7 @@ function editPage(data) {
   return `
     <div class="kisekae kisekae--edit">
       <div class="ks-editbar">
-        <button type="button" class="btn" data-ks="back">← 着せ替えへ</button>
+        <button type="button" class="btn-back" data-ks="back">着せ替え</button>
         <h2>着せ替えを作る</h2>${ui.history.length ? '<span class="ks-dirty" title="保存していない変更があります">● 未保存</span>' : ''}
         <span class="muted">${ui.draft.baseId ? `「${esc(ui.draft.from)}」を編集中` : `「${esc(ui.draft.from)}」をもとに作成中`}</span>
       </div>

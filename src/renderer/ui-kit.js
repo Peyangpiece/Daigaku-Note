@@ -19,11 +19,11 @@ export const progressText = (p) => (p ? `同期中 ${p.current}/${p.total}（${p
  * 確認の窓（OS の confirm の代わり。アプリの見た目にそろえる）。戻りは「進む」を押したら true。
  * danger を付けると「進む」のボタンを危険の色にする。Esc・「やめる」で false
  */
-export function confirmDialog(message, {ok = 'OK', cancel = 'やめる', danger = false} = {}) {
+export function confirmDialog(message, {ok = 'OK', cancel = 'キャンセル', danger = false} = {}) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
     d.className = 'confirm-dialog';
-    // 危ない操作（danger）は「やめる」に最初のフォーカス（Enter を続けて押しても消えないように）
+    // 危ない操作（danger）は「キャンセル」に最初のフォーカス（Enter を続けて押しても消えないように）
     d.innerHTML = `<form method="dialog"><p></p><div class="confirm-dialog__foot"><button type="submit" class="btn" value="cancel"${danger ? ' autofocus' : ''}></button><button type="submit" class="btn ${danger ? 'btn--danger' : 'btn--primary'}" value="ok"${danger ? '' : ' autofocus'}></button></div></form>`;
     d.querySelector('p').textContent = message;
     d.querySelector('[value="cancel"]').textContent = cancel;
@@ -38,12 +38,12 @@ export function confirmDialog(message, {ok = 'OK', cancel = 'やめる', danger 
 }
 
 /**
- * 文字を 1 行入れる窓（OS の prompt の代わり。アプリの見た目にそろえる）。戻りは入れた文字。Esc・「やめる」なら null。
- * 入力欄で Enter を押したら「OK」（form の既定のボタンは「やめる」なので、自分で閉じる）
+ * 文字を 1 行入れる窓（OS の prompt の代わり。アプリの見た目にそろえる）。戻りは入れた文字。Esc・「キャンセル」なら null。
+ * 入力欄で Enter を押したら「OK」（form の既定のボタンは「キャンセル」なので、自分で閉じる）
  */
 export function promptDialog(
   message,
-  {value = '', ok = 'OK', cancel = 'やめる', placeholder = '', maxlength = 60, type = 'text'} = {}
+  {value = '', ok = 'OK', cancel = 'キャンセル', placeholder = '', maxlength = 60, type = 'text'} = {}
 ) {
   return new Promise((resolve) => {
     const d = document.createElement('dialog');
@@ -136,6 +136,7 @@ export function toast(message, {error = false, action = null, detail = '', until
     b.setAttribute('aria-expanded', 'false');
   }
   const close = button('×', () => el.remove(), 'toast__close');
+  close.innerHTML = '<span class="ico ico--close" aria-hidden="true"></span>';
   close.setAttribute('aria-label', '閉じる');
   if (detail) el.append(el.querySelector('.toast__detail')); // 本文は × より後ろ（2 段目いっぱい）に置く
   box.append(el);

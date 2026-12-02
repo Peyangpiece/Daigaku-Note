@@ -80,7 +80,7 @@ function quizSection(q) {
   const engine = q.key?.engine ?? 'api';
   const consentOk = q.consent?.version === AI_CONSENT_VERSION && (q.consent.engine ?? 'api') === engine;
   const apiKey = q.key?.apiKey
-    ? `<p>API キー <code>••••${esc(q.key.last4)}</code> <button class="btn btn--small btn--quiet" data-quiz-removekey>削除</button></p>`
+    ? `<p>API キー <code>••••${esc(q.key.last4)}</code> <button class="btn btn--small btn--danger btn--quiet" data-quiz-removekey>削除</button></p>`
     : `<div class="qz-apikey" style="display:flex; gap: var(--space-1); align-items:end"><label style="flex:1">API キー（<button type="button" class="link" data-action="open-external" data-url="https://console.anthropic.com/settings/keys">取得</button>）<input class="input" id="qz-key" type="password" placeholder="sk-ant-…" autocomplete="off" data-keep="off"></label><button class="btn btn--primary" data-quiz-setkey>保存して使う</button></div>`;
   // 同意：済んでいれば 1 行。まだなら送る内容（畳む）とチェック
   const consent = `${consentOk ? `<p class="muted" data-qz-agreed>${consentLine(q.consent)}</p>` : ''}
@@ -241,7 +241,7 @@ export function renderSettings({data}, route = '/settings') {
                   ) => `<li style="margin-bottom: 6px"><span data-rename-box><span data-rename-target>${esc(c.label)}</span> <button type="button" class="rename-btn" data-action="rename" data-what="conn" data-id="${esc(c.id)}" data-value="${esc(c.label)}" title="名前を変える" aria-label="${esc(c.label)}の名前を変える">✎</button></span> <span class="muted">前回の同期 ${esc(fmtDate(c.last_sync_at))}${c.status !== 'ok' ? ` ・ <strong>${c.status === 'login-required' ? 'ログインが必要' : esc(c.status)}</strong>` : ''}</span>
                     <span style="display:inline-flex; gap: 6px; margin-left: 8px">
                       ${c.kind !== 'manual' ? `<button class="btn btn--small${c.status === 'login-required' ? ' btn--primary' : ''}" data-login="${esc(c.id)}"${c.connector_id === 'canvas' ? ' data-in-app="1"' : ''}>ログイン</button>` : ''}
-                      <button class="btn btn--small btn--quiet" data-remove-conn="${esc(c.id)}">削除</button>
+                      <button class="btn btn--small btn--danger btn--quiet" data-remove-conn="${esc(c.id)}">削除</button>
                     </span>${c.kind === 'recipe' ? autoLogin(c) : ''}</li>`
                 )
                 .join('')}</ul>`
@@ -315,7 +315,7 @@ export function renderSettings({data}, route = '/settings') {
   };
   return `
     <nav class="page-nav">
-      <button class="btn" data-action="nav" data-route="/">← ホーム</button><h2>設定</h2>
+      <h2>設定</h2>
     </nav>
     <div class="settings">
       ${tabs}
@@ -490,7 +490,7 @@ async function renderCloud(box, st = null) {
           ? '<p>ドライブには、このパソコンが送ったのではないデータがあります（ほかのパソコン・入れ直す前のデータ）。上書きして消さないように、このパソコンからは送っていません。どちらかを選んでください。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptDrive">ドライブのデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
           : ''
       }
-      <div class="about__row"><button type="button" class="btn btn--small" data-cloud="push" ${s.busy ? 'disabled' : ''}>いま送る</button>${s.locked ? '' : `<button type="button" class="btn btn--small" data-cloud="passphrase">${s.passphrase ? '合言葉を変える…' : '合言葉を決める…'}</button>`}<button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">連携を外す</button><button type="button" class="btn btn--small btn--quiet" data-cloud="wipe">ドライブのデータを消す…</button></div>`
+      <div class="about__row"><button type="button" class="btn btn--small" data-cloud="push" ${s.busy ? 'disabled' : ''}>いま送る</button>${s.locked ? '' : `<button type="button" class="btn btn--small" data-cloud="passphrase">${s.passphrase ? '合言葉を変える…' : '合言葉を決める…'}</button>`}<button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">連携を外す</button><button type="button" class="btn btn--small btn--danger btn--quiet" data-cloud="wipe">ドライブのデータを消す…</button></div>`
     : `${intro}<div class="about__row"><button type="button" class="btn btn--small" data-cloud="link">Google と連携する…</button></div>`;
   if (s.busy) setTimeout(() => renderCloud(box), 2000); // 送り終わるまで見直す
   for (const b of box.querySelectorAll('[data-cloud]'))

@@ -69,7 +69,7 @@ export function notesPage() {
         <div class="nb-card__act">
           <button type="button" class="btn btn--small" data-action="nav" data-route="${NOTES}&edit=${encodeURIComponent(n.id)}">調節する</button>
           ${defaultButton(s, n.id)}
-          <button type="button" class="btn btn--small btn--quiet" data-nb="remove" data-id="${esc(n.id)}" aria-label="${esc(n.name)}を消す">消す</button>
+          <button type="button" class="btn btn--small btn--danger btn--quiet" data-nb="remove" data-id="${esc(n.id)}" aria-label="${esc(n.name)}を消す">消す</button>
         </div>
       </div>`;
     })
@@ -210,9 +210,9 @@ function controls() {
 export function noteEditor(params) {
   const s = st();
   if (!startDraft(s, params))
-    return `<p class="muted">そのノートはありません。</p><p><button type="button" class="btn" data-action="nav" data-route="${NOTES}">← ノート</button></p>`;
+    return `<p class="muted">そのノートはありません。</p><p><button type="button" class="btn-back" data-action="nav" data-route="${NOTES}">ノート</button></p>`;
   const base = itemOf(draft.base);
-  return `<p><button type="button" class="btn btn--small" data-action="nav" data-route="${NOTES}">← ノート</button></p>
+  return `<p><button type="button" class="btn-back" data-action="nav" data-route="${NOTES}">ノート</button></p>
     <div class="nb-editor">
       <div class="nb-editor__preview">
         <div id="nb-preview" class="nb-editor__page" role="img" aria-label="ページの見本">${pageSvg(draft.design, {width: previewWidth()})}</div>

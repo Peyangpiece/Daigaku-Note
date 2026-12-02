@@ -34,6 +34,13 @@
   font-weight: 600;
   cursor: pointer;
 }
+/* 絵と字を並べる（絵の線の絵は icons.css）。ほかの決まり（隠す・狭いときに隠す）に勝たないよう、強さは 0 にする */
+:where(.viewer-bar, .viewer-sub) button:where(:not([hidden])) {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+}
 :is(.viewer-bar, .viewer-sub) button:not(.btn):hover {
   background: color-mix(in srgb, var(--paper-ink) 8%, transparent);
 }
@@ -1318,7 +1325,8 @@
     font-size: var(--fs-small);
   }
 }
-/* 写真・片開き／見開き・ノート・資料・横に並べる・戻る：窓が狭いとき（横に並べると画面の半分）は記号だけにする */
+/* 写真・片開き／見開き・ノート・資料・横に並べる・回す・戻る：窓が狭いとき（横に並べると画面の半分）は絵だけにする。
+   絵はどれも同じ線の絵（icons.css）。字（.lbl）だけを隠す（v0.31.0。前は字の記号 ▯ ◫ ↻ に置き換えていた） */
 @media (max-width: 1180px) {
   .viewer-bar
     :is(
@@ -1327,67 +1335,25 @@
       button[data-v='notebook'],
       button[data-v='note-side'],
       button[data-v='note-pdfs'],
-      button[data-v='rotate'],
-      button[data-v='back'],
-      button[data-v='note-back']
-    ) {
+      button[data-v='rotate']
+    )
+    .lbl {
+    display: none;
+  }
+  /* 戻る：狭いときは ‹ だけ（.btn-back の ::before）。並べた画面では「閉じる」なので × */
+  .viewer-bar button[data-v='back'] {
     font-size: 0;
   }
-  .viewer-bar button[data-v='photo']::after {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-camera) center / contain no-repeat;
-    mask: var(--ico-camera) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='spread']::after {
-    content: '▯';
-    font-size: 16px;
-  }
-  .viewer-bar button[data-v='spread'][aria-pressed='true']::after {
-    content: '▯▯';
-  }
-  .viewer-bar button[data-v='notebook']::after {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-notebook) center / contain no-repeat;
-    mask: var(--ico-notebook) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='note-side']::after {
-    content: '◫';
-    font-size: 16px;
-  }
-  .viewer-bar button[data-v='note-pdfs']::after {
-    content: '';
-    display: inline-block;
-    width: 16px;
-    height: 16px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-document) center / contain no-repeat;
-    mask: var(--ico-document) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='rotate']::after {
-    content: '↻';
-    font-size: 16px;
-  }
-  .viewer-bar button[data-v='back']::after {
-    content: '←';
-    font-size: 15px;
-  }
-  .viewer-bar button[data-v='note-back']::after {
-    content: '← 資料';
-    font-size: var(--fs-small);
+  :root[data-pane='embed'] .viewer-bar button[data-v='back']::before {
+    display: none;
   }
   :root[data-pane='embed'] .viewer-bar button[data-v='back']::after {
-    content: '×';
+    content: '';
+    width: 16px;
+    height: 16px;
+    background-color: currentColor;
+    -webkit-mask: var(--ico-close) center / contain no-repeat;
+    mask: var(--ico-close) center / contain no-repeat;
   }
 }
 @media (max-width: 1000px) {
@@ -1412,31 +1378,8 @@
   .viewer-bar :is(button[data-v='notebook'], button[data-v='note-side'], button[data-v='note-pdfs']) {
     padding: 2px 6px;
   }
-  .viewer-bar button[data-v='find'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='find']::after {
-    content: '';
-    display: inline-block;
-    width: 15px;
-    height: 15px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-search) center / contain no-repeat;
-    mask: var(--ico-search) center / contain no-repeat;
-  }
-  .viewer-bar button[data-v='delete'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='delete']::after {
-    content: '';
-    display: inline-block;
-    width: 15px;
-    height: 15px;
-    vertical-align: middle;
-    background-color: currentColor;
-    -webkit-mask: var(--ico-trash) center / contain no-repeat;
-    mask: var(--ico-trash) center / contain no-repeat;
+  .viewer-bar :is(button[data-v='find'], button[data-v='delete']) .lbl {
+    display: none;
   }
   .viewer-bar .seg button {
     padding-inline: 8px;
@@ -1452,12 +1395,8 @@
   .viewer-sub {
     padding: 6px 16px;
   }
-  .viewer-bar button[data-v='fit'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='fit']::after {
-    content: '↔';
-    font-size: 16px;
+  .viewer-bar button[data-v='fit'] .lbl {
+    display: none;
   }
 }
 /* 検索 */

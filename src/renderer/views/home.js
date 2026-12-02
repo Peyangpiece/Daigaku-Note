@@ -110,7 +110,7 @@ function reviewEntry(data) {
   return `<button type="button" class="home-review" data-action="nav" data-route="/review">
       <span class="home-review__mark" aria-hidden="true">✓</span>
       <span class="home-review__text"><strong>今日の復習 ${due} 問</strong></span>
-      <span class="home-review__go">始める →</span>
+      <span class="home-review__go">始める</span>
     </button>`;
 }
 

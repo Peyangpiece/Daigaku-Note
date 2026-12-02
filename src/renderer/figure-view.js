@@ -83,7 +83,7 @@ export function openFigureEditor({host, el, style, onChange, onClose, onResize =
       .map((s) => fieldHtml(s, cur.params[s.key]))
       .join('');
     const fx = formula();
-    panel.innerHTML = `<div class="float-tool__head"><strong>${esc(f.name)}</strong><button type="button" class="float-tool__close" data-fe="done" aria-label="閉じる" title="閉じる（Esc）">×</button></div>
+    panel.innerHTML = `<div class="float-tool__head"><strong>${esc(f.name)}</strong><button type="button" class="float-tool__close" data-fe="done" aria-label="閉じる" title="閉じる（Esc）"><span class="ico ico--close" aria-hidden="true"></span></button></div>
       ${fields ? `<div class="fig-ed__fields">${fields}</div>` : ''}
       ${fx ? `<p class="fig-ed__formula">${esc(fx)}</p>` : ''}
       <p class="fig-ed__hint">図の何もない所を押すと文字を足せます。空にすると消えます</p>

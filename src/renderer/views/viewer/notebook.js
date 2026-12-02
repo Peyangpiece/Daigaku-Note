@@ -65,8 +65,10 @@ export const methods = {
       this.$('back').textContent = '閉じる';
       this.$('back').title = '並べるのをやめる（もう片方を窓いっぱいに出す）';
     }
-    // ノートの試し書き（views/notebook-try.js）：戻るボタンは開いてきた画面へ
-    if (material.trial) this.$('back').textContent = '← 戻る';
+    // 戻るボタンの文字は戻る先の画面の名前（授業・自分のフォルダの名前）。ノートの試し書き（views/notebook-try.js）は開いてきた画面へ
+    const course = state.data?.courses?.find((c) => c.id === material.course_id);
+    if (!side && course?.name) this.$('back').textContent = course.name;
+    if (material.trial) this.$('back').textContent = '戻る';
     else if (this.backLabel) this.$('back').textContent = this.backLabel; // さがす画面から開いた
     const from = this.isNote && !side && !material.trial ? noteFrom(this.materialId) : null;
     const back = this.$('note-back');
@@ -202,7 +204,7 @@ export const methods = {
         (x) =>
           `<div class="viewer-pdfmenu__row"><span class="viewer-pdfmenu__name" title="${esc(x.name)}">${esc(x.name)}</span>` +
           `<button type="button" role="menuitem" data-pdf-open="${x.id}">開く</button>` +
-          `<button type="button" role="menuitem" data-pdf-side="${x.id}" title="PDF を左・このノートを右に並べて開く">◫ 横に並べる</button></div>`
+          `<button type="button" role="menuitem" data-pdf-side="${x.id}" title="PDF を左・このノートを右に並べて開く"><span class="ico ico--side" aria-hidden="true"></span><span class="lbl">横に並べる</span></button></div>`
       )
       .join('');
     this.openBarMenu(btn, '同じ回の資料', html, async (b) => {
@@ -249,12 +251,12 @@ export const methods = {
       '<button type="button" class="btn btn--small btn--quiet viewer-addpage__paper" data-v="note-paper" aria-haspopup="menu" title="書いたものはそのまま残ります">紙を変える…</button>' +
       (this.material?.trial // 試し書きは保存しないので、削除はない
         ? ''
-        : '<button type="button" class="btn btn--small btn--quiet viewer-addpage__delete" data-v="delete-note" title="ファイルはパソコンのゴミ箱へ">ノートを削除…</button>') +
-      '<button type="button" class="btn btn--small btn--quiet" data-v="remove-page" title="何も書いていない白紙のときだけ。↶ で戻せます">− 最後のページを消す</button>' +
+        : '<button type="button" class="btn btn--small btn--danger btn--quiet viewer-addpage__delete" data-v="delete-note" title="ファイルはパソコンのゴミ箱へ">ノートを削除…</button>') +
+      '<button type="button" class="btn btn--small btn--danger btn--quiet" data-v="remove-page" title="何も書いていない白紙のときだけ。↶ で戻せます">最後のページを消す</button>' +
       (this.material?.trial
         ? ''
         : '<button type="button" class="btn btn--small btn--quiet" data-v="scan-pages" title="Palette スキャンノートを撮って、このノートにページを足す">アナログノート…</button>') +
-      `<button type="button" class="btn btn--small" data-v="add-page" title="${key(SHIFT, MOD, 'N')}。最後のページの下のほうまで書くと自動でも足します">＋ ページを追加</button>`;
+      `<button type="button" class="btn btn--small" data-v="add-page" title="${key(SHIFT, MOD, 'N')}。最後のページの下のほうまで書くと自動でも足します"><span class="ico ico--plus" aria-hidden="true"></span><span class="lbl">ページを追加</span></button>`;
     this.pagesEl.append(box);
     this.addPageBox = box;
     this.on(box, 'click', (e) => {
@@ -542,7 +544,7 @@ export const methods = {
     this.pagesEl.classList.toggle('is-spread', this.spread);
     const sp = this.$('spread');
     sp.setAttribute('aria-pressed', String(this.spread));
-    sp.textContent = this.spread ? '▯▯ 見開き' : '▯ 片開き';
+    sp.innerHTML = `<span class="ico ico--${this.spread ? 'pages' : 'page'}" aria-hidden="true"></span><span class="lbl">${this.spread ? '見開き' : '片開き'}</span>`;
     sp.title = this.spread
       ? 'いまは見開き（2 ページずつ横に並べる）。押すと片開き（1 ページずつ）'
       : 'いまは片開き（1 ページずつ）。押すと見開き（2 ページずつ横に並べる）';

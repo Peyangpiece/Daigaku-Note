@@ -50,7 +50,7 @@ export function renderFolderNew({data}, route) {
   const useTerms = features(data.settings).terms;
   return `
     <nav class="page-nav">
-      <button class="btn" data-action="nav" data-route="/">← ホーム</button>
+      <button class="btn-back" data-action="nav" data-route="/">ホーム</button>
       <h2>${mode === 'new' ? 'フォルダを作る' : 'パソコンのフォルダを登録'}</h2>
     </nav>
     <section class="card folder-new" data-form="folder-new-${mode}">
@@ -134,7 +134,7 @@ export function renderFolder({data}, course) {
         hasNote(ms) || !round
           ? ''
           : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" data-sub="${esc(sub)}" aria-haspopup="menu" title="この付箋のノートを作る">＋ ノート</button>`
-      }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）">＋ ファイル</button><button type="button" class="btn btn--small btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>
+      }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）">＋ ファイル</button><button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>
     </section>`;
     })
     .join('');
@@ -147,7 +147,7 @@ export function renderFolder({data}, course) {
   return `
     <nav class="page-nav page-nav--stickers">
       ${stickerLayer(sk.stickers, 'heading', data)}
-      <button class="btn" data-action="nav" data-route="/">← ホーム</button>
+      <button class="btn-back" data-action="nav" data-route="/">ホーム</button>
       <h2 class="ja-wrap">${jaWrap(course.name)} <span class="muted">${esc(scopeLabel(course))}</span></h2>
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（フォルダを開く・読み直す・置き場所・削除）" title="ほかの操作">⋯</button>
     </nav>
