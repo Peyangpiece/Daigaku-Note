@@ -53,14 +53,9 @@
   outline: 2px solid var(--focus);
   outline-offset: 1px;
 }
+/* 資料・ノートの名前は上の並びに出さない（v0.31.1。戻るボタンが授業・フォルダの名前を出し、ページの上に名前がある。並びを短くする） */
 .viewer-bar__name {
-  min-width: 0;
-  flex: 0 1 auto;
-  max-width: 150px;
-  overflow: hidden;
-  white-space: nowrap;
-  text-overflow: ellipsis;
-  font-weight: 600;
+  display: none;
 }
 .viewer-bar .seg {
   display: inline-flex;
@@ -1309,9 +1304,6 @@
    字まで並べて 1 段に収まるのは 1366px 以上だけ（v0.31.0 で測った。前は 960〜1280px で右端が最大 169px はみ出していた）。
    絵はどれも同じ線の絵（icons.css）。前は字の記号 ▯ ◫ ↻ や「印」「?」に置き換えていた */
 @media (max-width: 1365px) {
-  .viewer-bar__name {
-    display: none;
-  }
   .viewer-bar
     :is(
       button[data-v='photo'],

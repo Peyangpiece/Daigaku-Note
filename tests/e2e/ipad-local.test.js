@@ -739,6 +739,20 @@ test(
         });
         if (px > 0) over.push([w, px]);
       }
+      // 資料（PDF）を開いたとき：ノートから来たときだけの「‹ 資料」と、資料の名前は出さない（v0.31.1）
+      await pg.setViewportSize({width: 1366, height: 800});
+      await pg.evaluate((h) => (location.hash = h), `#/viewer/${made.id}`);
+      await pg.waitForSelector('.pdf-page canvas', {timeout: 60000});
+      assert.deepEqual(
+        await pg.evaluate(() =>
+          ['[data-v="note-back"]', '.viewer-bar__name'].map((q) => {
+            const el = document.querySelector(q);
+            return !!el && el.getClientRects().length > 0;
+          })
+        ),
+        [false, false],
+        '資料の画面に「‹ 資料」と資料の名前を出さない'
+      );
       assert.deepEqual(over, [], `編集画面の上の並びがはみ出す幅（幅, はみ出した px）：${JSON.stringify(over)}`);
       await pg.setViewportSize({width: 1280, height: 800});
       await pg.evaluate((h) => (location.hash = h), `#/course/${ui.courseId}`);
