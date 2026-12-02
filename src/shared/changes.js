@@ -86,13 +86,39 @@ export function collect(db, since = 0, {limit = 5000} = {}) {
     const clock = db.prepare('SELECT at, dev FROM row_clock WHERE tbl = ? AND pk = ?').get(r.tbl, r.pk);
     const row = db.prepare(`SELECT * FROM ${r.tbl} WHERE ${pk} = ?`).get(r.pk);
     const at = clock?.at ?? r.at;
-    if (row) changes.push({t: r.tbl, k: r.pk, op: 'u', at, dev: clock?.dev ?? dev, row: strip(r.tbl, row)});
-    else changes.push({t: r.tbl, k: r.pk, op: 'd', at, dev: clock?.dev ?? dev});
+    if (row) {
+      const c = {t: r.tbl, k: r.pk, op: 'u', at, dev: clock?.dev ?? dev, row: strip(r.tbl, row)};
+      const rel = r.tbl === 'material' ? folderRel(db, row) : null;
+      if (rel) c.rel = rel;
+      changes.push(c);
+    } else changes.push({t: r.tbl, k: r.pk, op: 'd', at, dev: clock?.dev ?? dev});
   }
   // 親を先に（当てる側が外部キーを満たしやすい順）
   const order = Object.keys(SYNC_TABLES);
   changes.sort((a, b) => order.indexOf(a.t) - order.indexOf(b.t));
   return {upto, changes};
+}
+
+/**
+ * 自分のフォルダの資料の、フォルダの中での場所（「付箋/ノート.pdf」。区切りは /）。置き場所そのもの（path）は端末ごとなので送らず、
+ * これを送る。受けた端末は、自分のフォルダの場所の下の同じ所に置く（v0.30.4。前はフォルダの直下に置き、付箋が変わっていた）
+ */
+function folderRel(db, row) {
+  if (!row.path || !row.course_id) return null;
+  const c = db.prepare('SELECT kind, dir FROM course WHERE id = ?').get(row.course_id);
+  if (c?.kind !== 'folder' || !c.dir) return null;
+  const norm = (x) => String(x).replace(/\\/g, '/').replace(/\/+$/, '');
+  const dir = norm(c.dir);
+  const p = norm(row.path);
+  return p.startsWith(`${dir}/`) ? p.slice(dir.length + 1) : null;
+}
+
+/** 受けた場所（folderRel）を、フォルダの中の安全な道の区切りにする（.. や空の区切りは捨てる）。戻り：区切りの配列か null */
+export function relParts(rel) {
+  const parts = String(rel ?? '')
+    .split('/')
+    .filter((x) => x && x !== '.' && x !== '..');
+  return parts.length ? parts : null;
 }
 
 /** 送り終えた記録を消す（番号 upto まで） */
@@ -177,7 +203,7 @@ export function apply(db, changes, {localValues = () => ({})} = {}) {
                   c.k
                 );
             } else {
-              const full = {...localValues(c.t, row), ...row};
+              const full = {...localValues(c.t, row, c), ...row};
               const cols = Object.keys(full).filter((k) => known.has(k));
               db.prepare(`INSERT INTO ${c.t} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).run(
                 ...cols.map((k) => full[k])

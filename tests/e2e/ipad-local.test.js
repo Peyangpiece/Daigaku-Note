@@ -15,6 +15,7 @@ import {createPusher} from '../../src/main/cloud/sync.js';
 import {createRelay} from '../../src/shared/relay.js';
 import {pcRelayDeps} from '../../src/main/cloud/relay-pc.js';
 import {FileManager} from '../../src/main/sync/files.js';
+import {createFolders} from '../../src/main/folders.js';
 import {deriveKeys, newMasterKey} from '../../src/main/cloud/keys.js';
 import {KEYRING, keyringBytes, makeKeyring} from '../../src/shared/keyring.js';
 import {openJson} from '../../src/shared/vault.js';
@@ -380,6 +381,69 @@ test(
         ['ok'],
         `iPad のノートが残る（パソコン：${JSON.stringify(pcRow && {status: pcRow.status, path: pcRow.path})}）`
       );
+      // 自分のフォルダ：iPad で作ったフォルダに付箋を足し、そこにノートを作って書く。パソコンが受けてフォルダを読み直しても、
+      // どちらの端末でもノートは消えない（パソコンでも同じ付箋の下に置く）
+      const fnote = await pg.evaluate(async () => {
+        const d = window.daigaku;
+        const f = await d['folder.create']({name: 'minimarium', scope: 'always', mode: 'new'});
+        const s = await d['folder.addSub']({courseId: f.courseId});
+        const r = await d['note.open']({courseId: f.courseId, roundId: null, sub: s.sub, paper: 'lined'});
+        const opened = await d['pdf.open']({materialId: r.materialId});
+        await d['annotation.save']({
+          materialId: r.materialId,
+          sha256: opened.sha256,
+          annotation: {
+            page: 1,
+            kind: 'ink',
+            rect: {x: 0, y: 0, w: 1, h: 1},
+            body: (await import('/m/p/src/shared/ink.js')).encodePoints([
+              [100, 200, 0.5],
+              [140, 190, 0.5],
+              [180, 205, 0.5]
+            ]),
+            style: {color: '#222222', width: 2, pressure: false}
+          }
+        });
+        const saved = await d['pdf.save']({materialId: r.materialId, texts: []});
+        await d['folder.scan']({courseId: f.courseId});
+        return {courseId: f.courseId, sub: s.sub, id: r.materialId, saved};
+      });
+      assert.equal(fnote.saved.changed, true);
+      const pcFolders = createFolders({repo, rootDir: () => path.join(tmp, 'root')});
+      for (let i = 0; i < 3; i++) {
+        await pg.evaluate(() => window.daigaku['cloud.push']());
+        await pcRelay.receive();
+        if (repo.get('course', fnote.courseId)) await pcFolders.scan(fnote.courseId);
+        await pcRelay.send();
+      }
+      await pg.evaluate(async (cid) => {
+        await window.daigaku['cloud.push']();
+        await window.daigaku['folder.scan']({courseId: cid});
+      }, fnote.courseId);
+      const fkept = await pg.evaluate(async (id) => {
+        const st = await window.daigaku['state.get']();
+        const m = Object.values(st.materials ?? {})
+          .flat()
+          .find((x) => x.id === id);
+        return m ? {status: m.status, sub: m.sub} : null;
+      }, fnote.id);
+      const pcNote = repo.get('material', fnote.id);
+      const pcCourse = repo.get('course', fnote.courseId);
+      const pcInfo = pcNote && {
+        status: pcNote.status,
+        rel: path.relative(pcCourse.dir, pcNote.path),
+        has: fs.existsSync(pcNote.path)
+      };
+      assert.deepEqual(
+        fkept,
+        {status: 'ok', sub: fnote.sub},
+        `iPad：足した付箋のノートが残る（パソコン：${JSON.stringify(pcInfo)}）`
+      );
+      assert.deepEqual(
+        pcInfo,
+        {status: 'ok', rel: path.join(fnote.sub, 'ノート.pdf'), has: true},
+        'パソコン：同じ付箋の下に置く'
+      );
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();
@@ -574,6 +638,87 @@ test(
         {course: note.course, id: note.r.materialId}
       );
       assert.equal(back, 'ok', '片付けてしまったノートも戻る');
+      // 足した付箋（下のフォルダ）にノートを作る：作ってフォルダを読み直しても、その付箋に残る
+      const subNote = await pg.evaluate(async (course) => {
+        const d = window.daigaku;
+        const s = await d['folder.addSub']({courseId: course});
+        const r = await d['note.open']({courseId: course, roundId: null, sub: s.sub, paper: 'lined'});
+        const opened = await d['pdf.open']({materialId: r.materialId});
+        const a = await d['annotation.save']({
+          materialId: r.materialId,
+          sha256: opened.sha256,
+          annotation: {
+            page: 1,
+            kind: 'ink',
+            rect: {x: 0, y: 0, w: 1, h: 1},
+            body: (await import('/m/p/src/shared/ink.js')).encodePoints([
+              [100, 200, 0.5],
+              [140, 190, 0.5],
+              [180, 205, 0.5]
+            ]),
+            style: {color: '#222222', width: 2, pressure: false}
+          }
+        });
+        const saved = await d['pdf.save']({materialId: r.materialId, texts: []});
+        const scan = await d['folder.scan']({courseId: course});
+        const st = await d['state.get']();
+        const m = Object.values(st.materials ?? {})
+          .flat()
+          .find((x) => x.id === r.materialId);
+        const notes = Object.values(st.materials ?? {})
+          .flat()
+          .filter((x) => x.source === 'note')
+          .map((x) => [x.id, x.status, x.sub ?? null]);
+        return {s, r, a: !!a?.annotation, saved, scan, m: m ? {status: m.status, sub: m.sub ?? null} : null, notes};
+      }, note.course);
+      assert.equal(subNote.saved.changed, true, '書いた線をノートに描き込んだ');
+      assert.deepEqual(
+        subNote.m,
+        {status: 'ok', sub: subNote.s.sub},
+        `足した付箋のノートが残る：${JSON.stringify(subNote)}`
+      );
+      // 画面で（動画と同じ手順）：足した付箋の「＋ ノート」→ 方眼 → 書く →「保存しました」→ 授業へ戻る。ノートが付箋に出る
+      const ui = await pg.evaluate(async () => {
+        const d = window.daigaku;
+        const at = new Date().toISOString();
+        const f = await d['folder.create']({name: 'UI のフォルダ', scope: 'always', mode: 'new'});
+        const s = await d['folder.addSub']({courseId: f.courseId});
+        return {courseId: f.courseId, sub: s.sub, at};
+      });
+      await pg.waitForFunction((at) => JSON.parse(localStorage.getItem('palette.localdb') ?? 'null')?.at > at, ui.at, {
+        timeout: 30000
+      });
+      await pg.waitForTimeout(1500);
+      await pg.reload();
+      await pg.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      await pg.evaluate((cid) => (location.hash = `#/course/${cid}`), ui.courseId);
+      const plus = pg.locator(`[data-action="round-notebook"][data-sub="${ui.sub}"]`);
+      await plus.waitFor({timeout: 30000});
+      await plus.click();
+      await pg.locator('[role="menuitem"]', {hasText: '方眼'}).first().click();
+      await pg.waitForSelector('.pdf-page canvas', {timeout: 60000});
+      const box = await pg.locator('.pdf-page').first().boundingBox();
+      await pg.mouse.move(box.x + 120, box.y + 200);
+      await pg.mouse.down();
+      for (let i = 1; i <= 10; i++) await pg.mouse.move(box.x + 120 + i * 15, box.y + 200 + (i % 2) * 10);
+      await pg.mouse.up();
+      await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
+      await pg.locator('[data-v="back"]').click();
+      await pg.waitForTimeout(3000);
+      const uiState = await pg.evaluate(async (cid) => {
+        const st = await window.daigaku['state.get']();
+        const notes = (st.materials?.[cid] ?? []).filter((m) => m.source === 'note');
+        return {
+          hash: location.hash,
+          notes: notes.map((m) => ({status: m.status, sub: m.sub})),
+          shown: document.querySelectorAll('.file[data-material]').length
+        };
+      }, ui.courseId);
+      assert.deepEqual(
+        uiState,
+        {hash: `#/course/${ui.courseId}`, notes: [{status: 'ok', sub: ui.sub}], shown: 1},
+        '書いて閉じたノートが付箋に出る（v0.30.4。前は 0 バイトになって片付けられていた）'
+      );
       // iPad でノートを消せる（v0.30.3。前は「パソコンのゴミ箱へ」ができず失敗した）。フォルダを読み直しても戻らない
       const gone = await pg.evaluate(
         async ({course, id}) => {
@@ -588,7 +733,7 @@ test(
         },
         {course: note.course, id: note.r.materialId}
       );
-      assert.deepEqual(gone, {removed: {ok: true}, left: 0}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
+      assert.deepEqual(gone, {removed: {ok: true}, left: 2}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);

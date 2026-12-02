@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
-import {apply, collect, deviceId, lastSeq, prune, removedNoteFiles} from '../src/shared/changes.js';
+import {apply, collect, deviceId, lastSeq, prune, relParts, removedNoteFiles} from '../src/shared/changes.js';
 
 async function device(name) {
   const {db} = await openDatabase(':memory:');
@@ -199,4 +199,32 @@ test('ほかの端末で消したノート：受けた端末の置き場所を�
     downloaded_at: '2026-10-01T00:00:00Z'
   });
   assert.deepEqual(removedNoteFiles(pad.db, r.touched), []);
+});
+
+test('自分のフォルダの資料：フォルダの中の場所（rel）を送り、受けた端末は同じ付箋の下に置ける。外へ出る道は捨てる', async () => {
+  const pad = await device('ipad');
+  const pc = await device('pc');
+  pad.repo.upsertTerm(term);
+  const c = pad.repo.createCourse({term_id: term.id, name: 'minimarium', folder_name: 'minimarium', kind: 'folder'});
+  pad.repo.updateCourse(c.id, {dir: '/app/root/minimarium'});
+  const m = pad.repo.createMaterial({
+    course_id: c.id,
+    name: 'ノート.pdf',
+    path: '/app/root/minimarium/新しい付箋/ノート.pdf',
+    sha256: 'h',
+    size: 1,
+    source: 'note',
+    downloaded_at: '2026-10-01T00:00:00Z'
+  });
+  const ch = collect(pad.db).changes.find((x) => x.t === 'material' && x.k === m.id);
+  assert.equal(ch.rel, '新しい付箋/ノート.pdf');
+  assert.equal(ch.row.path, undefined, '置き場所そのものは送らない');
+  const seen = [];
+  apply(pc.db, collect(pad.db).changes, {
+    localValues: (t, row, change) => (t === 'material' ? (seen.push(change.rel), {path: `/pc/${change.rel}`}) : {})
+  });
+  assert.deepEqual(seen, ['新しい付箋/ノート.pdf']);
+  assert.equal(pc.repo.get('material', m.id).path, '/pc/新しい付箋/ノート.pdf');
+  assert.deepEqual(relParts('../../etc/x/./ノート.pdf'), ['etc', 'x', 'ノート.pdf']);
+  assert.equal(relParts(''), null);
 });
