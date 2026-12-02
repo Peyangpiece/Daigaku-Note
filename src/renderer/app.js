@@ -793,16 +793,16 @@ document.addEventListener('click', async (e) => {
         renameFrom(btn);
       }
     } else if (action === 'sub-remove') {
-      if (
-        !(await confirmDialog(
-          `付箋「${el.dataset.name}」を消しますか？\nパソコンのフォルダ「${el.dataset.sub}」を中のファイルごとゴミ箱へ移します。`,
-          {ok: '消す', danger: true}
-        ))
-      )
-        return;
+      // iPad（api.pad）にはゴミ箱がないので消す。名前のない付箋（最初の付箋）は名前を出さない
+      const where = api.pad ? 'この iPad から消します（元に戻せません）' : 'パソコンのゴミ箱へ移します';
+      const named = el.dataset.name && el.dataset.name !== 'この付箋' ? `付箋「${el.dataset.name}」` : 'この付箋';
+      const what = el.dataset.sub
+        ? `中のファイルも、フォルダ「${el.dataset.sub}」ごと${where}。`
+        : `この付箋のファイル（フォルダの直下のファイル）を${where}。ほかの付箋はそのままです。`;
+      if (!(await confirmDialog(`${named}を消しますか？\n${what}`, {ok: '消す', danger: true}))) return;
       const r = await api['folder.removeSub']({courseId: el.dataset.courseId, sub: el.dataset.sub});
       if (r?.error) return toast(r.error, {error: true});
-      toast('付箋を消しました（フォルダはパソコンのゴミ箱にあります）');
+      toast(api.pad ? '付箋を消しました' : '付箋を消しました（パソコンのゴミ箱にあります）');
       await reload();
     } else if (action === 'upload') {
       // 付箋の「＋ ファイル」は、その回（自分のフォルダは、その下のフォルダ）へ入れる

@@ -474,14 +474,18 @@ button.fb-card {
   gap: 8px;
   padding: 6px 14px;
   border-radius: var(--radius-pill);
-  border: 1.5px solid var(--paper-ink);
-  background: var(--card);
+  border: 0; /* ふつうのボタン（.btn）と同じ形：枠なし・薄い面（v0.31.0） */
+  background: var(--btn-fill);
   color: var(--paper-ink);
   font: inherit;
   font-size: var(--fs-small);
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+  transition: background-color var(--motion);
+}
+.shop-cart:hover {
+  background: var(--btn-fill-hover);
 }
 .shop-cart svg,
 .shop-search svg,
@@ -633,20 +637,24 @@ button.fb-card {
   margin: 0 4px;
   background: color-mix(in srgb, var(--paper-ink) 20%, transparent);
 }
+/* 絞り込み：どれか 1 つを選ぶので、設定のタブと同じ形（選んだものは白い面・太字。v0.31.0。前は枠の丸で、選ぶと黒く塗った） */
 .shop-chip {
   padding: 5px 13px;
+  border: 0;
   border-radius: var(--radius-pill);
-  border: 1.5px solid color-mix(in srgb, var(--paper-ink) 22%, transparent);
-  background: var(--card);
+  background: color-mix(in srgb, var(--paper-ink) 6%, transparent);
   color: var(--paper-ink);
   font: inherit;
   font-size: 14px;
   cursor: pointer;
 }
+.shop-chip:hover {
+  background: color-mix(in srgb, var(--paper-ink) 11%, transparent);
+}
 .shop-chip.is-on {
-  background: var(--paper-ink);
-  border-color: var(--paper-ink);
-  color: var(--paper);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  font-weight: 700;
 }
 .shop-chip:focus-visible,
 .shop-dot:focus-visible,
@@ -1257,12 +1265,13 @@ button.fb-card {
   gap: 6px;
   margin-top: auto;
 }
+/* 選んである印（ボタンではない）：✓ と字だけ。押せるボタンと見分けがつくように、面も枠も付けない（v0.31.0） */
 .nb-badge {
-  display: inline-block;
-  padding: 2px 8px;
-  border-radius: var(--radius-pill);
-  background: var(--paper-ink);
-  color: var(--card);
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 0;
+  color: var(--paper-ink);
   font-size: var(--fs-small);
   font-weight: 700;
 }

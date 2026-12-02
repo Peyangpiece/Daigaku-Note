@@ -668,24 +668,35 @@
 }
 .ks-stagebar__undo,
 .ks-inspector__parts {
+  /* どれか 1 つを選ぶ：設定のタブと同じ形（灰色の帯の上で、選んだものは白い面・太字。v0.31.0） */
   display: flex;
   flex-wrap: wrap;
   gap: 4px;
+  padding: 4px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--paper-ink) 6%, transparent);
 }
 .ks-chipbtn {
-  padding: 4px 12px;
-  border: 1.5px solid transparent;
+  padding: 5px 12px;
+  border: 0;
   border-radius: var(--radius-pill);
-  background: var(--card);
-  box-shadow: var(--card-shadow);
+  background: transparent;
   color: var(--paper-ink);
   font: inherit;
   font-size: var(--fs-small);
   cursor: pointer;
 }
+.ks-chipbtn:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--paper-ink) 8%, transparent);
+}
 .ks-chipbtn[aria-pressed='true'] {
-  border-color: var(--paper-ink);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
   font-weight: 700;
+}
+.ks-iconbtn {
+  min-width: 32px;
+  padding-inline: 6px;
 }
 .ks-chipbtn:disabled {
   opacity: 0.4;
@@ -1079,4 +1090,27 @@
 .ks-sw-del:hover {
   background: color-mix(in srgb, var(--paper-ink) 10%, transparent);
   color: var(--paper-ink);
+}
+/* 字だけの選ぶもの（線の間隔の「狭い・ふつう・広い」など）：設定のタブと同じ形（v0.31.0）。絵のあるもの（ノートの種類）は絵を囲む */
+.ks-choices:not(:has(.ks-choice__swatch)) {
+  gap: 4px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 4px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--paper-ink) 6%, transparent);
+}
+.ks-choices:not(:has(.ks-choice__swatch)) .ks-choice {
+  padding: 5px 14px;
+  border: 0;
+  border-radius: var(--radius-pill);
+  background: transparent;
+  box-shadow: none;
+}
+.ks-choices:not(:has(.ks-choice__swatch)) .ks-choice:hover {
+  background: color-mix(in srgb, var(--paper-ink) 8%, transparent);
+}
+.ks-choices:not(:has(.ks-choice__swatch)) .ks-choice[aria-pressed='true'] {
+  background: var(--card);
+  box-shadow: var(--card-shadow);
 }

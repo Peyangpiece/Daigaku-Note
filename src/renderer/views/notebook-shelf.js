@@ -50,7 +50,7 @@ export function formatSpec(design) {
 /** 最初に選ぶ紙の印・ボタン */
 function defaultButton(s, key) {
   return s.noteDefault === key
-    ? '<span class="nb-badge">最初に選ぶ紙</span>'
+    ? '<span class="nb-badge"><span class="ico ico--check" aria-hidden="true"></span>最初に選ぶ紙</span>'
     : `<button type="button" class="btn btn--small btn--quiet" data-nb="default" data-key="${esc(key)}">最初に選ぶ紙にする</button>`;
 }
 

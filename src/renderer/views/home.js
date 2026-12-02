@@ -235,7 +235,7 @@ export function renderHome({data, progress}) {
     order['home:folders']
   );
   const past = mine.filter((c) => !folderShown(c, data.currentTermId));
-  const addCard = `<button type="button" class="folder folder--add" data-action="folder-add" aria-haspopup="menu"><span class="folder__add-plus" aria-hidden="true">＋</span><span class="folder__name">フォルダを追加</span></button>`;
+  const addCard = `<button type="button" class="folder folder--add" data-action="folder-add" aria-haspopup="menu"><span class="folder__add-plus" aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span><span class="folder__name">フォルダを追加</span></button>`;
   const myFolders = `<section class="my-folders" aria-labelledby="my-folders-title">
       <h2 class="home-sec" id="my-folders-title">自分のフォルダ</h2>
       ${starter}

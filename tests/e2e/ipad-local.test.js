@@ -719,6 +719,30 @@ test(
         {hash: `#/course/${ui.courseId}`, notes: [{status: 'ok', sub: ui.sub}], shown: 1},
         '書いて閉じたノートが付箋に出る（v0.30.4。前は 0 バイトになって片付けられていた）'
       );
+      // 編集画面の上の並びは、どの幅でも 1 段に収まる（v0.31.0。前は 960〜1280px で右端がはみ出し、「操作」などが切れていた）。
+      // iPad の横（1366・1194・1180・1133・1024）・縦（820・744）・2 つ並べた半分（590 ほど）を含む
+      const barNote = await pg.evaluate(
+        async (cid) => (await window.daigaku['state.get']()).materials[cid].find((m) => m.source === 'note').id,
+        ui.courseId
+      );
+      const over = [];
+      for (const w of [
+        1366, 1280, 1194, 1180, 1133, 1100, 1060, 1024, 1000, 960, 920, 900, 820, 744, 700, 640, 600, 590, 560
+      ]) {
+        await pg.setViewportSize({width: w, height: 800});
+        await pg.evaluate((h) => (location.hash = h), `#/viewer/${barNote}`);
+        await pg.waitForSelector('.viewer-bar');
+        await pg.waitForTimeout(w === 1366 ? 2500 : 600);
+        const px = await pg.evaluate(() => {
+          const b = document.querySelector('.viewer-bar');
+          return b.scrollWidth - b.clientWidth;
+        });
+        if (px > 0) over.push([w, px]);
+      }
+      assert.deepEqual(over, [], `編集画面の上の並びがはみ出す幅（幅, はみ出した px）：${JSON.stringify(over)}`);
+      await pg.setViewportSize({width: 1280, height: 800});
+      await pg.evaluate((h) => (location.hash = h), `#/course/${ui.courseId}`);
+      await pg.waitForTimeout(1500);
       // iPad でノートを消せる（v0.30.3。前は「パソコンのゴミ箱へ」ができず失敗した）。フォルダを読み直しても戻らない
       const gone = await pg.evaluate(
         async ({course, id}) => {

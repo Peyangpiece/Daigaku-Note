@@ -189,9 +189,9 @@ export function quizLine(round, list, course, quiz, gen, hasKey, _where = 'こ�
 function notebookLine(round, list, course) {
   const note = list.some((m) => m.source === 'note' && m.status === 'ok')
     ? ''
-    : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="この回のノートを作る" aria-haspopup="menu">＋ ノート</button>`;
+    : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="この回のノートを作る" aria-haspopup="menu"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`;
   // 付箋にファイルを入れる（パソコンのファイルを選ぶ。元のファイルは残る）。ドラッグでも入れられる
-  const file = `<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="コピーして入れます（元のファイルは残ります）">＋ ファイル</button>`;
+  const file = `<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button>`;
   // 自分で足した付箋だけ消せる（LMS の回は次の同期でまた出るため消さない）
   const del = round.user_made
     ? `<button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="round-remove" data-round-id="${esc(round.id)}" data-name="${esc(round.title_user || '名前のない付箋')}" data-files="${list.length}" title="中の資料は「振り分け前」へ移します">付箋を消す</button>`
@@ -339,7 +339,7 @@ export function renderCourse({data, progress}, courseId) {
       ${order.other.map(note).join('')}
       ${mine.map(note).join('')}`
       }
-      <button type="button" class="round-note-add" data-action="round-add" data-course-id="${esc(course.id)}"><span aria-hidden="true">＋</span>付箋を足す</button>
+      <button type="button" class="round-note-add" data-action="round-add" data-course-id="${esc(course.id)}"><span aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span>付箋を足す</button>
     </div>
     ${shown.length || !syncable ? '' : '<div class="empty"><p>まだ回がありません（「⋯」の「この授業を同期」で並びます）</p></div>'}`;
 }

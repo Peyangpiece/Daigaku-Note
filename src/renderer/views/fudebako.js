@@ -215,7 +215,7 @@ function mine(s) {
         <button type="button" class="fb-slot__pick" data-fb="slot" data-i="${i}" aria-pressed="${on}" title="${i + 1} 本目${it ? `：${esc(it.name)}` : '（空き）'}">
           <span class="fb-slot__num">${i + 1}</span>${it ? toolArt(it, {label: false, flat: true}) : '<span class="muted">空き</span>'}
         </button>
-        ${it ? `<button type="button" class="fb-slot__out" data-fb="out" data-i="${i}" title="筆箱から出す" aria-label="${i + 1} 本目を筆箱から出す">×</button>` : ''}
+        ${it ? `<button type="button" class="fb-slot__out" data-fb="out" data-i="${i}" title="筆箱から出す" aria-label="${i + 1} 本目を筆箱から出す"><span class="ico ico--close" aria-hidden="true"></span></button>` : ''}
       </div>`;
     })
     .join('');

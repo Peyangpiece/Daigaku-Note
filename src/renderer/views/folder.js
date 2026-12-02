@@ -133,8 +133,8 @@ export function renderFolder({data}, course) {
       <div class="round-notebook">${
         hasNote(ms) || !round
           ? ''
-          : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" data-sub="${esc(sub)}" aria-haspopup="menu" title="この付箋のノートを作る">＋ ノート</button>`
-      }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）">＋ ファイル</button><button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>
+          : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" data-sub="${esc(sub)}" aria-haspopup="menu" title="この付箋のノートを作る"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`
+      }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button><button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>
     </section>`;
     })
     .join('');
@@ -152,5 +152,5 @@ export function renderFolder({data}, course) {
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（フォルダを開く・読み直す・置き場所・削除）" title="ほかの操作">⋯</button>
     </nav>
     ${quizArea ? `<section class="test-panel test-panel--folder" aria-label="このフォルダのクイズ">${quizArea}</section>` : ''}
-    <div class="round-notes round-notes--folder" data-sort-scope="course:${esc(course.id)}">${notes}<button type="button" class="round-note-add" data-action="sub-add" data-course-id="${esc(course.id)}" title="パソコンのフォルダの中にフォルダを作ります"><span aria-hidden="true">＋</span>付箋を足す</button></div>`;
+    <div class="round-notes round-notes--folder" data-sort-scope="course:${esc(course.id)}">${notes}<button type="button" class="round-note-add" data-action="sub-add" data-course-id="${esc(course.id)}" title="パソコンのフォルダの中にフォルダを作ります"><span aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span>付箋を足す</button></div>`;
 }

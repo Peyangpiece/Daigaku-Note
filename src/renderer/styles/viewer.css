@@ -1305,20 +1305,13 @@
 .viewer-bar button.viewer-bar__export {
   color: var(--paper-ink-weak);
 }
-/* 窓が狭いとき：ファイル名 → 印刷・操作の字（絵は残す） → ページ幅の字と左右の余白、の順に外して 1 段に収める（押す所と説明の title は残す） */
-@media (max-width: 1180px) {
+/* 窓が 1366px より狭いとき：ファイル名を外し、ボタンは絵だけにする（字 .lbl を隠す。押す所と説明の title は残す）。
+   字まで並べて 1 段に収まるのは 1366px 以上だけ（v0.31.0 で測った。前は 960〜1280px で右端が最大 169px はみ出していた）。
+   絵はどれも同じ線の絵（icons.css）。前は字の記号 ▯ ◫ ↻ や「印」「?」に置き換えていた */
+@media (max-width: 1365px) {
   .viewer-bar__name {
     display: none;
   }
-}
-@media (max-width: 1100px) {
-  .viewer-bar :is(button[data-v='export'], button[data-v='help']) .lbl {
-    display: none;
-  }
-}
-/* 写真・片開き／見開き・ノート・資料・横に並べる・回す・戻る：窓が狭いとき（横に並べると画面の半分）は絵だけにする。
-   絵はどれも同じ線の絵（icons.css）。字（.lbl）だけを隠す（v0.31.0。前は字の記号 ▯ ◫ ↻ に置き換えていた） */
-@media (max-width: 1180px) {
   .viewer-bar
     :is(
       button[data-v='photo'],
@@ -1326,7 +1319,12 @@
       button[data-v='notebook'],
       button[data-v='note-side'],
       button[data-v='note-pdfs'],
-      button[data-v='rotate']
+      button[data-v='rotate'],
+      button[data-v='find'],
+      button[data-v='delete'],
+      button[data-v='fit'],
+      button[data-v='export'],
+      button[data-v='help']
     )
     .lbl {
     display: none;
@@ -1351,6 +1349,12 @@
   .viewer-bar {
     gap: 6px;
     padding: 10px 16px;
+  }
+}
+/* 1060px 以下：拡大・縮小のボタンも外す（ピンチ・⌘＋・⌘− で。「ページ幅」は残す）。外さないと 960〜1024px で 1 段に収まらない */
+@media (max-width: 1060px) {
+  .viewer-bar :is([data-v='zoom-label'], [data-v='zoom-in'], [data-v='zoom-out']) {
+    display: none;
   }
 }
 /* 横に並べたとき（画面の半分）：すき間と字をさらに詰める */
@@ -1540,7 +1544,7 @@ svg[data-flat] > ellipse {
     display: none;
   }
 }
-@media (max-width: 580px) {
+@media (max-width: 640px) {
   .viewer-bar :is(button[data-v='photo'], button[data-v='export']) {
     display: none;
   }

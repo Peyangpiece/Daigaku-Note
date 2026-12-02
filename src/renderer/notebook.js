@@ -160,7 +160,9 @@ export function openSplit(leftId, rightId) {
 export async function removeNote(id, name) {
   const label = String(name ?? 'ノート').replace(/\.pdf$/i, '');
   const ok = await confirmDialog(
-    `「${label}」を削除しますか？ ファイルはパソコンのゴミ箱へ移します（書いたものはファイルに描き込まれたまま残ります）。アプリの中の書き込み・付箋は元に戻せません。`,
+    api.pad
+      ? `「${label}」を削除しますか？ この iPad からファイルも消します。元に戻せません。`
+      : `「${label}」を削除しますか？ ファイルはパソコンのゴミ箱へ移します（書いたものはファイルに描き込まれたまま残ります）。アプリの中の書き込み・付箋は元に戻せません。`,
     {ok: '削除する', danger: true}
   );
   if (!ok) return false;
@@ -169,7 +171,7 @@ export async function removeNote(id, name) {
     toast(r.error, {error: true});
     return false;
   }
-  toast('ノートを削除しました（ファイルはパソコンのゴミ箱にあります）');
+  toast(api.pad ? 'ノートを削除しました' : 'ノートを削除しました（ファイルはパソコンのゴミ箱にあります）');
   await reload();
   return true;
 }

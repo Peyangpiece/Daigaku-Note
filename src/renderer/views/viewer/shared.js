@@ -138,7 +138,7 @@ export const BAR = `
       <button type="button" data-tool="text" title="文字入れ（${key(MOD, 'T')}）。箱のふち（すぐ外側）を押して動かす">文字</button>
       <button type="button" data-tool="note" title="コメント（${key(MOD, 'M')}）">コメント</button>
     </div>
-    <button type="button" class="viewer-bar__held" data-v="held" hidden title="選択に戻る（Esc）"><span class="viewer-bar__held-dot" aria-hidden="true"></span><span data-v="held-name"></span><span aria-hidden="true">×</span></button>
+    <button type="button" class="viewer-bar__held" data-v="held" hidden title="選択に戻る（Esc）"><span class="viewer-bar__held-dot" aria-hidden="true"></span><span data-v="held-name"></span><span class="ico ico--close" aria-hidden="true"></span></button>
     <div class="viewer-bar__toggles" role="group" aria-label="出す・しまう">
     <div class="viewer-bar__bookmarks">
       <button type="button" data-v="bookmarks" aria-expanded="false" aria-haspopup="true" title="付箋の一覧（${key(SHIFT, MOD, 'D')} で今の場所に貼る）">付箋</button>
