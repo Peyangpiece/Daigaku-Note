@@ -103,6 +103,7 @@ export function createCloud({
    */
   const ipadKind = (prev) => (prev.baseContent && prev.baseContent === content() ? 'safe' : 'both');
   let held = null; // 止めた iPad の目録 {kind, device, at}
+  let relayedNow = false; // この送り出しの前に、行ごとの変更を受けられた
   const pusher = async ({force = false} = {}) => {
     const master = await masterKey();
     if (!master) throw new Error('暗号化の鍵がありません。連携し直してください');
@@ -125,6 +126,9 @@ export function createCloud({
         if (!prev) return null;
         if (prev.origin === 'ipad') {
           if (force || repo.getSetting(ADOPTED, null) === prev.at) return null;
+          // 行ごとに受け渡している iPad の写しで、いまその iPad の変更を受けた：上書きしても何も消えない
+          // （iPad で「この iPad のもので置き換える」と決めたものは除く）
+          if (!prev.replace && relayedNow && relayingWith(prev.device)) return null;
           held = {kind: ipadKind(prev), device: prev.device ?? null, at: prev.at};
           return IPAD_HELD;
         }
@@ -145,7 +149,17 @@ export function createCloud({
 
   // ---- 行ごとの変更の受け渡し（docs/SYNC.md §16）----
   // 目録とデータベースの写しを送れた（ドライブのデータがこのパソコンのもの・取り込んだあと）ときだけ受け渡す。
-  // iPad・ほかのパソコンのデータを取り込むまで止めている間は、受け渡さない（混ぜない）
+  // iPad・ほかのパソコンのデータを取り込むまで止めている間は、受け渡さない（混ぜない）。
+  // ただし、止めた写しが、このパソコンと行ごとに受け渡している iPad のものなら止めない（v0.30.2。その iPad で書いたものは
+  // 行ごとに届いている。止めると、送るを押すまで何も届かなくなっていた）
+  /** この iPad（端末の番号）から、行ごとの変更を受けたことがあるか */
+  const relayingWith = (dev) =>
+    !!dev && !!relayDeps?.db.prepare('SELECT 1 AS x FROM sync_meta WHERE k = ?').get(`cur:${dev}`);
+  /** 止めずに受け渡してよいか（最後に送れた・止めたのが受け渡している iPad の写し） */
+  const relayAllowed = () => {
+    const last = repo.getSetting('cloud.last', null);
+    return last?.ok === true || (last?.ipad === true && relayingWith(last.device));
+  };
   let relay = null;
   let relayKey = null;
   let relaying = null;
@@ -179,7 +193,7 @@ export function createCloud({
   }
   async function relayOnce({inPush = false} = {}) {
     if (!relayDeps || !account() || !googleReady(config) || (busy && !inPush)) return null;
-    if (repo.getSetting('cloud.last', null)?.ok !== true) return null;
+    if (!relayAllowed()) return null;
     const master = await masterKey();
     if (!master) return null;
     const k = toB64(master);
@@ -343,7 +357,8 @@ export function createCloud({
         try {
           // 先に行ごとの変更を受ける：iPad で入れた資料の中身を、写しの目録に入れてから送る（目録にない中身は消すため）
           if (!force) await relaying?.catch(() => null);
-          if (!force) await relayOnce({inPush: true}).catch((e) => log(`cloud relay: ${e.message}`));
+          relayedNow = false;
+          if (!force) relayedNow = !!(await relayOnce({inPush: true}).catch((e) => log(`cloud relay: ${e.message}`)));
           const r = await (await pusher({force})).push();
           repo.setSetting(BASE, r.at);
           record({at, ok: true, uploaded: r.uploaded, bytes: r.bytes, removed: r.removed});
