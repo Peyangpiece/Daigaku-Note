@@ -178,7 +178,7 @@ export const BAR = `
     </div>
     </div>
     <button type="button" class="muted viewer-bar__status" data-v="status" aria-live="polite" title="変更は自動で上書き保存します（${key(MOD, 'S')} ですぐに保存）"></button>
-    <button type="button" class="viewer-bar__export" data-v="export" title="注釈を描き込んで印刷する（${key(MOD, 'P')}）。文字隠しのマーカーは水色のまま刷るので、赤シートで隠れます">印刷…</button>
+    <button type="button" class="viewer-bar__export" data-v="export" title="注釈を描き込んで印刷する（${key(MOD, 'P')}）。文字隠しのマーカーは水色のまま刷るので、赤シートで隠れます"><span class="ico ico--print" aria-hidden="true"></span><span class="lbl">印刷…</span></button>
     <div class="viewer-bar__help">
       <button type="button" data-v="help" aria-expanded="false" aria-haspopup="true" title="キーボードの操作（${key(MOD, '/')}）" aria-label="キーボードの操作"><span class="ico ico--help" aria-hidden="true"></span><span class="lbl">操作</span></button>
       <div class="help-panel" data-v="help-panel" hidden>

@@ -1305,24 +1305,15 @@
 .viewer-bar button.viewer-bar__export {
   color: var(--paper-ink-weak);
 }
-/* 窓が狭いとき：ファイル名 → 印刷・操作の字 → ページ幅の字と左右の余白、の順に外して 1 段に収める（押す所と説明の title は残す） */
+/* 窓が狭いとき：ファイル名 → 印刷・操作の字（絵は残す） → ページ幅の字と左右の余白、の順に外して 1 段に収める（押す所と説明の title は残す） */
 @media (max-width: 1180px) {
   .viewer-bar__name {
     display: none;
   }
 }
 @media (max-width: 1100px) {
-  .viewer-bar button[data-v='export'],
-  .viewer-bar button[data-v='help'] {
-    font-size: 0;
-  }
-  .viewer-bar button[data-v='export']::after {
-    content: '印';
-    font-size: var(--fs-small);
-  }
-  .viewer-bar button[data-v='help']::after {
-    content: '?';
-    font-size: var(--fs-small);
+  .viewer-bar :is(button[data-v='export'], button[data-v='help']) .lbl {
+    display: none;
   }
 }
 /* 写真・片開き／見開き・ノート・資料・横に並べる・回す・戻る：窓が狭いとき（横に並べると画面の半分）は絵だけにする。
@@ -1624,18 +1615,10 @@ svg[data-flat] > ellipse {
 :is(.viewer-bar, .viewer-sub) button.viewer-anki__ng {
   border-color: color-mix(in srgb, var(--c2) 80%, var(--paper-ink));
 }
-/* 「暗記」のボタンが出ている（マーカーがある）ときは、その分だけ早めに「印刷」「操作」を記号にする（ツールバーを 1 段に収める） */
+/* 「暗記」のボタンが出ている（マーカーがある）ときは、その分だけ早めに「印刷」「操作」を絵だけにする（ツールバーを 1 段に収める） */
 @media (max-width: 1400px) {
-  .viewer-bar:has([data-v='anki']:not([hidden])) :is(button[data-v='export'], button[data-v='help']) {
-    font-size: 0;
-  }
-  .viewer-bar:has([data-v='anki']:not([hidden])) button[data-v='export']::after {
-    content: '印';
-    font-size: var(--fs-small);
-  }
-  .viewer-bar:has([data-v='anki']:not([hidden])) button[data-v='help']::after {
-    content: '?';
-    font-size: var(--fs-small);
+  .viewer-bar:has([data-v='anki']:not([hidden])) :is(button[data-v='export'], button[data-v='help']) .lbl {
+    display: none;
   }
 }
 
