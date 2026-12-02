@@ -7,6 +7,7 @@ import {createHash} from 'node:crypto';
 import {openJson, sealBlob, sealJson} from '../../shared/vault.js';
 import {blobName, deriveKeys} from './keys.js';
 import {KEYRING} from '../../shared/keyring.js';
+import {CHANGE_PREFIX} from '../../shared/relay.js';
 
 export const MANIFEST = 'manifest';
 export const DB_NAME = 'db';
@@ -177,8 +178,9 @@ export function createPusher({
         ...Object.values(files).map((x) => x.name)
       ]);
       let removed = 0;
+      // 行ごとの変更のかたまり（c-。docs/SYNC.md §16）は、それぞれの端末が片付ける
       for (const f of byName.values())
-        if (!keep.has(f.name)) {
+        if (!keep.has(f.name) && !f.name.startsWith(CHANGE_PREFIX)) {
           await drive.remove(f.id).catch((e) => log(`cloud: 消せませんでした（${f.name}）：${e.message}`));
           removed++;
         }

@@ -475,7 +475,7 @@ async function renderCloud(box, st = null) {
         s.locked
           ? '<p class="error-text">このアカウントのドライブには、合言葉で守った鍵があります（iPad などで決めたもの）。合言葉を入れると、このパソコンでも使えます。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="unlock">合言葉を入れる…</button></div>'
           : s.passphrase
-            ? '<p class="muted">合言葉を決めてあります。iPad は 設定 → データ で Google と連携して合言葉を入れると使えます。</p>'
+            ? '<p class="muted">合言葉を決めてあります。iPad は 設定 → データ で Google と連携して合言葉を入れると使えます。このパソコンと iPad で書いたものは、開いているあいだ 15 秒ほどでお互いに届きます。</p>'
             : '<p class="muted">合言葉を決めると、iPad は 設定 → データ で Google と連携して合言葉を入れるだけで、同じデータを使えます。</p>'
       }
       ${
@@ -578,7 +578,7 @@ function renderIpadCloud(box, s) {
     box.innerHTML = `${intro}${who}<span class="muted">${last}${s.busy ? '（送っています…）' : ''}</span></p>
       ${s.fingerprint ? `<p class="muted">鍵の印：<code>${esc(s.fingerprint)}</code>（パソコンと同じ鍵か確かめるときに使います）</p>` : ''}
       <div class="about__row">${btn('push', 'いま送る')}${btn('pull', 'ドライブから読み込む…')}${unlink}</div>
-      <p class="muted">この iPad で書いたものは、暗号化してドライブへ送ります（変えてから 1 分ほどで自動でも送ります）。パソコンで書いたものは「ドライブから読み込む…」でこの iPad に入ります。</p>
+      <p class="muted">この iPad で書いたものと、パソコン（ほかの iPad）で書いたものは、暗号化してドライブを通し、開いているあいだ 15 秒ほどでお互いに届きます。「ドライブから読み込む…」は、この iPad のデータをドライブのものに置き換えたいときだけ使います。</p>
       ${
         s.last?.conflict
           ? `<p>この iPad で読み込んだあとに、パソコン（またはほかの iPad）でもドライブのデータが変わっています。どちらを残すか選んでください。</p><div class="about__row">${btn('pull', 'パソコンのものを読み込む…')}${btn('replace', 'この iPad のもので置き換える…', true)}</div>`

@@ -4,13 +4,17 @@ import os from 'node:os';
 import {GOOGLE_DESKTOP, googleReady} from '../../shared/google-client.js';
 import {fromB64, toB64} from '../../shared/mobile-wire.js';
 import {createDrive, loginLoopback, refreshAccess, revoke} from './google.js';
-import {fingerprint, newMasterKey} from './keys.js';
+import {deriveKeys, fingerprint, newMasterKey} from './keys.js';
+import {createRelay} from '../../shared/relay.js';
 import {createPusher} from './sync.js';
 import {ADOPTED, adoptDrive} from './adopt.js';
 import {loadClientSecret} from './client-secret.js';
 import {KEYRING, keyringBytes, makeKeyring, openKeyring, readKeyringBytes} from '../../shared/keyring.js';
 
 export const PUSH_EVERY_MS = 30 * 60 * 1000;
+/** 行ごとの変更を受け渡す間隔（docs/SYNC.md §16）。iPad で書いたものが、だいたいこの間隔で届く */
+export const RELAY_EVERY_MS = 15 * 1000;
+const CLEANUP_EVERY_MS = 6 * 3600 * 1000;
 
 /**
  * @param {{repo, secrets, exportDb, materials, readMaterial, userData, openExternal, rootDir?, openDb?, maxVersion?,
@@ -52,7 +56,9 @@ export function createCloud({
   fetch = globalThis.fetch,
   config = {...GOOGLE_DESKTOP, clientSecret: GOOGLE_DESKTOP.clientSecret || loadClientSecret()},
   onChange = () => {},
-  now = () => new Date()
+  now = () => new Date(),
+  // 行ごとの変更の受け渡し（docs/SYNC.md §16）：{db, device, readFile, hasFile, placeFile, localValues, onRemote}。なければしない
+  relayDeps = null
 }) {
   let access = null; // {accessToken, expiresAt}
   let busy = null; // 送っている最中の Promise
@@ -135,7 +141,65 @@ export function createCloud({
     onChange();
   };
 
+  // ---- 行ごとの変更の受け渡し（docs/SYNC.md §16）----
+  // 目録とデータベースの写しを送れた（ドライブのデータがこのパソコンのもの・取り込んだあと）ときだけ受け渡す。
+  // iPad・ほかのパソコンのデータを取り込むまで止めている間は、受け渡さない（混ぜない）
+  let relay = null;
+  let relayKey = null;
+  let relaying = null;
+  let relayTimer = null;
+  let cleaned = 0;
+  async function relayOnce({inPush = false} = {}) {
+    if (!relayDeps || !account() || !googleReady(config) || (busy && !inPush)) return null;
+    if (repo.getSetting('cloud.last', null)?.ok !== true) return null;
+    const master = await masterKey();
+    if (!master) return null;
+    const k = toB64(master);
+    if (!relay || relayKey !== k) {
+      const {db, device, readFile, hasFile, placeFile, localValues} = relayDeps;
+      relay = createRelay({
+        db,
+        device,
+        drive,
+        keys: deriveKeys(master),
+        readFile,
+        hasFile,
+        placeFile,
+        localValues,
+        log
+      });
+      relayKey = k;
+    }
+    // この端末で初めて受け渡す（ほかの端末の写しを取り込んだときも）：写しに入っている分は読まない
+    const db = relayDeps.db;
+    const startedKey = `started:${relay.device}`;
+    if (!db.prepare('SELECT v FROM sync_meta WHERE k = ?').get(startedKey)) {
+      await relay.startFrom();
+      db.prepare('INSERT INTO sync_meta (k, v) VALUES (?, ?)').run(startedKey, new Date().toISOString());
+    }
+    await relay.send();
+    const r = await relay.receive();
+    if (r.touched.length) relayDeps.onRemote?.(r);
+    if (Date.now() - cleaned > CLEANUP_EVERY_MS) {
+      cleaned = Date.now();
+      await relay.cleanup().catch(() => 0);
+    }
+    return r;
+  }
+
   const api = {
+    /** 行ごとの変更を、いま受け渡す（重ねて呼ばれても 1 つずつ） */
+    relay() {
+      relaying ??= relayOnce()
+        .catch((e) => {
+          log(`cloud relay: ${e.message}`);
+          return null;
+        })
+        .finally(() => {
+          relaying = null;
+        });
+      return relaying;
+    },
     async status() {
       const master = await masterKey().catch(() => null);
       return {
@@ -224,6 +288,9 @@ export function createCloud({
         onChange();
         const at = now().toISOString();
         try {
+          // 先に行ごとの変更を受ける：iPad で入れた資料の中身を、写しの目録に入れてから送る（目録にない中身は消すため）
+          if (!force) await relaying?.catch(() => null);
+          if (!force) await relayOnce({inPush: true}).catch((e) => log(`cloud relay: ${e.message}`));
           const r = await (await pusher({force})).push();
           repo.setSetting(BASE, r.at);
           record({at, ok: true, uploaded: r.uploaded, bytes: r.bytes, removed: r.removed});
@@ -314,10 +381,16 @@ export function createCloud({
         if (account() && googleReady(config)) api.push().catch(() => {});
       }, everyMs);
       timer.unref?.();
+      clearInterval(relayTimer);
+      if (relayDeps) {
+        relayTimer = setInterval(() => api.relay(), RELAY_EVERY_MS);
+        relayTimer.unref?.();
+      }
     },
     stop() {
       clearTimeout(first);
       clearInterval(timer);
+      clearInterval(relayTimer);
       timer = null;
     }
   };

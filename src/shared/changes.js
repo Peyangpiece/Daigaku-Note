@@ -23,8 +23,8 @@ export const SYNC_TABLES = {
   sticker: 'id',
   settings: 'key'
 };
-/** 端末ごとの列（送らない。当てるときは、この端末の値を残す） */
-export const LOCAL_COLUMNS = {material: ['path'], connection: ['session_json']};
+/** 端末ごとの列（送らない。当てるときは、この端末の値を残す）：資料の置き場所・自分のフォルダの場所・LMS のログインの状態 */
+export const LOCAL_COLUMNS = {material: ['path'], course: ['dir'], connection: ['session_json']};
 /** この端末だけの設定（送らない。docs/SYNC.md §12 と同じ） */
 export const DEVICE_SETTINGS = [
   'storage.',
@@ -150,8 +150,11 @@ export function apply(db, changes, {localValues = () => ({})} = {}) {
         }
         db.exec('SAVEPOINT one');
         try {
-          if (c.op === 'd') db.prepare(`DELETE FROM ${c.t} WHERE ${pk} = ?`).run(c.k);
-          else {
+          let touchedRow = null; // 画面に知らせるための行（消したものは消す前の行）
+          if (c.op === 'd') {
+            touchedRow = db.prepare(`SELECT * FROM ${c.t} WHERE ${pk} = ?`).get(c.k) ?? null;
+            db.prepare(`DELETE FROM ${c.t} WHERE ${pk} = ?`).run(c.k);
+          } else {
             const known = columnsOf(db, c.t);
             const local = LOCAL_COLUMNS[c.t] ?? [];
             const row = Object.fromEntries(
@@ -179,7 +182,8 @@ export function apply(db, changes, {localValues = () => ({})} = {}) {
           ).run(c.t, c.k, c.at, c.dev ?? null);
           db.exec('RELEASE one');
           result.applied++;
-          result.touched.push({t: c.t, k: c.k, op: c.op});
+          if (c.op !== 'd') touchedRow = db.prepare(`SELECT * FROM ${c.t} WHERE ${pk} = ?`).get(c.k) ?? null;
+          result.touched.push({t: c.t, k: c.k, op: c.op, row: touchedRow});
         } catch (e) {
           db.exec('ROLLBACK TO one');
           db.exec('RELEASE one');

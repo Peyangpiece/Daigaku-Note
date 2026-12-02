@@ -12,6 +12,7 @@ import {spawnSync} from 'node:child_process';
 import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {createPusher} from '../../src/main/cloud/sync.js';
+import {createRelay} from '../../src/shared/relay.js';
 import {deriveKeys, newMasterKey} from '../../src/main/cloud/keys.js';
 import {KEYRING, keyringBytes, makeKeyring} from '../../src/shared/keyring.js';
 import {openJson} from '../../src/shared/vault.js';
@@ -302,6 +303,35 @@ test(
       assert.equal(sent.origin, 'ipad');
       assert.equal(sent.base, pcManifest.at);
       assert.equal(sent.baseContent, 'C1');
+      // 行ごとの変更の受け渡し（docs/SYNC.md §16）：パソコンで書いた授業が iPad に届き、iPad で書いた注釈がパソコンに届く
+      const pcRelay = createRelay({db, drive, keys: deriveKeys(master), device: 'pc'});
+      await pcRelay.startFrom();
+      const c2 = repo.createCourse({term_id: term.id, name: '統計学', folder_name: '統計学'});
+      assert.ok((await pcRelay.send()).sent >= 1);
+      const pushedR = await pg.evaluate(() => window.daigaku['cloud.push']()); // 受け渡しをすぐ（ふだんは 15 秒ごと）
+      assert.ok(!pushedR?.error, JSON.stringify(pushedR));
+      const names = await pg.evaluate(async () =>
+        Object.values((await window.daigaku['state.get']()).courses ?? {})
+          .flat()
+          .map((c) => c.name)
+      );
+      assert.ok(names.includes('統計学'), `パソコンで作った授業が iPad に届く：${names}`);
+      const note = await pg.evaluate(async (id) => {
+        const opened = await window.daigaku['pdf.open']({materialId: id});
+        return window.daigaku['annotation.save']({
+          materialId: id,
+          sha256: opened.sha256,
+          annotation: {page: 1, kind: 'text', rect: {x: 10, y: 10, w: 100, h: 20}, body: 'iPad のメモ'}
+        });
+      }, mat.id);
+      assert.ok(!note?.error, JSON.stringify(note));
+      await pg.evaluate(() => window.daigaku['cloud.push']());
+      await pcRelay.receive();
+      assert.ok(
+        db.prepare("SELECT body FROM annotation WHERE body = 'iPad のメモ'").get(),
+        'iPad の注釈がパソコンに届く'
+      );
+      assert.ok(repo.get('course', c2.id));
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

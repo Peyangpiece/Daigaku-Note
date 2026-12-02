@@ -242,10 +242,13 @@ test('送り出し：変わっていなければ読まずに何も送らない�
   // 資料を 1 つ外し、データベースを変える
   mats.splice(1, 1);
   setDb('DB-2');
+  // 行ごとの変更のかたまり（c-。docs/SYNC.md §16）は目録になくても消さない
+  fake.files.set('cx', {name: 'c-ipad-001700000000000-0000000001', bytes: new Uint8Array([1])});
   r = await pusher().push();
   assert.equal(r.uploaded, 2); // データベース・目録
   assert.equal(r.removed, 1); // 外した資料
-  assert.equal(fake.files.size, 4);
+  assert.equal(fake.files.size, 5);
+  assert.ok([...fake.files.values()].some((f) => f.name.startsWith('c-ipad-')));
 });
 
 test('送り出し：ほかの鍵で作ったものがドライブにあれば止まり、消さない', async () => {
