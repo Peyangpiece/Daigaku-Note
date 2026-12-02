@@ -417,6 +417,8 @@ function iPadCloud({db, repo, from, onPushed}) {
      * 変わっていれば送らない（変更は行ごとに届いているので、知らせない）。force：この iPad のもので置き換える
      */
     async push({force = false} = {}) {
+      // 受け渡しの途中なら、終わるのを待ってから新しく始める（途中のものは、いま書いたものを集める前に始まっている）
+      if (!force) await relaying?.catch(() => null);
       const moved = force ? null : await relayNow();
       try {
         return await api.pushSnapshot({force});
