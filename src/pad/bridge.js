@@ -1,12 +1,11 @@
-// パソコンと同じ画面（iPad。docs/MOBILE.md §8）：パソコンの画面（src/renderer）が使う window.daigaku を、iPad のブラウザで作る。
-// - 窓口（daigaku['state.get'] など）は、スマホと同じ暗号化した窓口（/m/api の pad.call）でパソコンへ送り、答えをそのまま返す
-// - 知らせ（daigaku.on('state.changed') など）は、pad.poll で長く待って受け取り、画面（並べた左右の iframe も）へ配る
+// iPad のアプリ（docs/SYNC.md §8・§15）：パソコンの画面（src/renderer）が使う window.daigaku を、iPad のアプリの中で作る。
+// - 窓口（daigaku['state.get'] など）は、この iPad の中で動かすパソコンの窓口（/m/app/client.js → src/local/client.js の pad.call）へ渡す
+// - 知らせ（daigaku.on('state.changed') など）は、pad.poll で受け取り、画面（並べた左右の iframe も）へ配る
 // - パソコンの選ぶ・保存する窓を出す窓口（PAD_LOCAL）は、iPad でファイルを選ぶ・保存する・開くに置き換える
 // - 指で長押ししたら右クリック（contextmenu）にする（パソコンの画面は右クリックのメニューを使う）
-import {Busy, NotPaired, Unreachable, call, initPairing, paired} from '/m/app/client.js';
+import {Busy, NotPaired, Unreachable, call} from '/m/app/client.js';
 import {PAD_DENY, PAD_FILE_MAX, PAD_POLL_MS, PALM_SIZE, contactSize} from '/m/p/src/shared/pad-channels.js';
 
-const PHONE_VIEW = 'daigaku-note.view'; // 'phone'：スマホの画面を選んだ（/m/ から自分で /m/p/ へ移らない）
 const CONCURRENCY = 3; // 同時に送る窓口の要求（パソコンは 4 件まで受ける。1 つは知らせの待ちに）
 const FILE_MAX_MB = Math.round(PAD_FILE_MAX / 1024 / 1024);
 
@@ -45,15 +44,6 @@ function gate(title, text, buttons) {
   }
   document.body.append(box);
 }
-const toPhone = () => {
-  try {
-    localStorage.setItem(PHONE_VIEW, 'phone');
-  } catch {
-    // 覚えられなくても移る
-  }
-  location.href = '/m/';
-};
-
 /** 上の帯：パソコンとつながっていない間 */
 let banner = null;
 function offline(on) {
@@ -357,10 +347,6 @@ async function pollLoop(client) {
       if (e instanceof Unreachable) {
         wasOffline = true;
         offline(true);
-      } else if (/パソコンと同じ画面/.test(e.message)) {
-        // パソコンでオフにされた
-        gone = true;
-        return gate('パソコンと同じ画面は、オフになりました', e.message, [['スマホの画面で開く', toPhone, true]]);
       }
       await sleep(3000);
     }
@@ -396,7 +382,7 @@ function makeApi(client, win) {
       } else zoom(cmd === 'reset' ? 1 : Math.max(0.5, Math.min(2.5, cur + (cmd === 'in' ? 0.1 : -0.1))));
     },
     /** iPad で開いている（パソコンの画面が、iPad だけの案内を出すのに使う） */
-    pad: {toPhone}
+    pad: {}
   };
   return new Proxy(base, {
     get(t, ch) {
@@ -612,61 +598,15 @@ export async function installBridge() {
     guard(window);
     return true;
   }
-  const state = initPairing();
-  if (state !== 'stored' || !paired()) {
-    gate(
-      'この iPad はまだパソコンとつながっていません',
-      'パソコンの 設定 → スマホ の「スマホを追加」で QR を出し、ホーム画面に追加した「パレットノート」から読んでつないでください。つないだあと、パソコンでこの iPad の「パソコンと同じ画面を使う」をオンにします。',
-      [['つなぐ画面へ', () => (location.href = '/m/'), true]]
-    );
-    return false;
-  }
+  // この iPad の中のデータを開く（src/local/client.js）。開けなければ、わけを出してやり直せるようにする
   for (;;) {
-    let st;
     try {
-      st = await call('pad.status');
+      await call('pad.status');
+      break;
     } catch (e) {
-      if (e instanceof NotPaired) {
-        lost();
-        return false;
-      }
-      const retry = new Promise((r) =>
-        gate(
-          'パソコンとつながっていません',
-          e instanceof Unreachable
-            ? 'パソコンのパレットノートが開いていて、「スマホとつなぐ」がオンで、同じ Wi-Fi にあるか確かめてください。'
-            : e.message,
-          [
-            ['もう一度試す', r, true],
-            ['スマホの画面で開く', toPhone]
-          ]
-        )
-      );
-      await retry;
+      await new Promise((r) => gate('データを開けませんでした', e.message, [['もう一度試す', r, true]]));
       document.querySelector('.pad-gate')?.remove();
-      continue;
     }
-    if (!st?.full) {
-      const retry = new Promise((r) =>
-        gate(
-          'パソコンと同じ画面は、まだ使えません',
-          'パソコンの 設定 → スマホ で、この端末の「パソコンと同じ画面を使う」をオンにしてから、もう一度試してください。',
-          [
-            ['もう一度試す', r, true],
-            ['スマホの画面で開く', toPhone]
-          ]
-        )
-      );
-      await retry;
-      document.querySelector('.pad-gate')?.remove();
-      continue;
-    }
-    break;
-  }
-  try {
-    localStorage.removeItem(PHONE_VIEW); // この画面を選んだ（次から /m/ を開いてもここへ来る）
-  } catch {
-    // 覚えられなくてもよい
   }
   const client = tagOf();
   client0 = client;

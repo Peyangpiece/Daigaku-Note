@@ -346,7 +346,7 @@ async function renderMobile(box, st = null, pair = null) {
     ? `<ul class="mobile-devices">${s.devices
         .map(
           (d) =>
-            `<li><strong>${esc(d.name)}</strong> <span class="muted">つないだ日 ${esc(fmtDate(d.created))}・最後に使った日 ${esc(fmtDate(d.lastSeen))}${d.ip ? `（${esc(d.ip)} から）` : ''}</span> <button type="button" class="btn btn--small btn--quiet" data-mobile-rename="${esc(d.id)}" data-name="${esc(d.name)}">名前</button><button type="button" class="btn btn--small btn--quiet" data-mobile-remove="${esc(d.id)}">外す</button><label class="mobile-full"><input type="checkbox" data-mobile-full="${esc(d.id)}" ${d.full ? 'checked' : ''}> パソコンと同じ画面を使う（iPad 向け）</label></li>`
+            `<li><strong>${esc(d.name)}</strong> <span class="muted">つないだ日 ${esc(fmtDate(d.created))}・最後に使った日 ${esc(fmtDate(d.lastSeen))}${d.ip ? `（${esc(d.ip)} から）` : ''}</span> <button type="button" class="btn btn--small btn--quiet" data-mobile-rename="${esc(d.id)}" data-name="${esc(d.name)}">名前</button><button type="button" class="btn btn--small btn--quiet" data-mobile-remove="${esc(d.id)}">外す</button></li>`
         )
         .join('')}</ul>`
     : '<p class="muted">つないだスマホはまだありません。</p>';
@@ -363,14 +363,8 @@ async function renderMobile(box, st = null, pair = null) {
           : ''
       }
       ${devices}
-      <p class="muted">つながらないときは、家の Wi-Fi で試してください（大学の Wi-Fi は端末どうしがつながらないことが多い）。</p>
-      <p class="muted">「パソコンと同じ画面を使う」をオンにした端末（iPad など）では、このパソコンの画面とまったく同じ画面で、同じ操作ができます（パソコンのパレットノートが開いていて、同じ Wi-Fi にあるあいだ）。</p>`
+      <p class="muted">つながらないときは、家の Wi-Fi で試してください（大学の Wi-Fi は端末どうしがつながらないことが多い）。</p>`
         : devices
-    }
-    ${
-      api.pad
-        ? `<div class="about__row"><span class="muted">いまこの画面は iPad で開いています。</span> <button type="button" class="btn btn--small btn--quiet" data-pad-phone>スマホの画面に切り替える</button></div>`
-        : ''
     }`;
   box.querySelector('[data-mobile-on]').onchange = async (e) => {
     const r = await api['mobile.enable']({on: e.target.checked});
@@ -397,27 +391,6 @@ async function renderMobile(box, st = null, pair = null) {
         }
       }, 2000);
     };
-  for (const c of box.querySelectorAll('[data-mobile-full]'))
-    c.onchange = async () => {
-      if (
-        c.checked &&
-        !(await confirmDialog(
-          'この端末で、パソコンと同じ画面を使えるようにしますか？ 資料・ノート・クイズだけでなく、設定（LMS の接続・AI のキー・バックアップなど）も、この端末から変えられるようになります。自分の iPad だけオンにしてください。',
-          {ok: 'オンにする'}
-        ))
-      ) {
-        c.checked = false;
-        return;
-      }
-      const r = await api['mobile.setFull']({deviceId: c.dataset.mobileFull, on: c.checked});
-      if (r?.error) {
-        c.checked = !c.checked;
-        return toast(r.error, {error: true});
-      }
-      renderMobile(box, r);
-    };
-  const toPhone = box.querySelector('[data-pad-phone]');
-  if (toPhone) toPhone.onclick = () => api.pad.toPhone();
   for (const b of box.querySelectorAll('[data-mobile-remove]'))
     b.onclick = async () => {
       const ok = await confirmDialog(
@@ -488,11 +461,12 @@ async function renderCloud(box, st = null) {
       : `<span class="error-text">送れませんでした（${esc(when(s.last.at))}）：${esc(s.last.message)}</span>`
     : 'まだ送っていません';
   const intro =
-    '<p class="muted">データと資料を暗号化して、あなたの Google ドライブ（このアプリだけの見えない領域）に置きます。鍵はこのパソコンと、つないだ iPad だけが持ちます（Google からも中身は読めません）。パソコンが閉じていても iPad のアプリで使えるようにします（「iPad に鍵を渡す」で iPad とつなぎます）。</p>';
+    '<p class="muted">データと資料を暗号化して、あなたの Google ドライブ（このアプリだけの見えない領域）に置きます。鍵はこのパソコンと、同じ合言葉を入れた iPad だけが持ちます（Google からも中身は読めません）。パソコンが閉じていても iPad のアプリで使えるようにします（合言葉を決めて、iPad の 設定 → データ で同じアカウントと合言葉を入れます）。</p>';
   if (!s.ready) {
     box.innerHTML = `${intro}<p class="muted">Google との連携は準備中です。</p>`;
     return;
   }
+  if (s.ipad) return renderIpadCloud(box, s);
   box.innerHTML = s.linked
     ? `${intro}
       <p><strong>${esc(s.email ?? 'Google アカウント')}</strong> と連携しています。<span class="muted">${last}${s.busy ? '（送っています…）' : ''}</span></p>
@@ -501,26 +475,22 @@ async function renderCloud(box, st = null) {
         s.locked
           ? '<p class="error-text">このアカウントのドライブには、合言葉で守った鍵があります（iPad などで決めたもの）。合言葉を入れると、このパソコンでも使えます。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="unlock">合言葉を入れる…</button></div>'
           : s.passphrase
-            ? '<p class="muted">合言葉を決めてあります。iPad は Google にログインして合言葉を入れると使えます。</p>'
-            : '<p class="muted">合言葉を決めると、iPad は Google にログインして合言葉を入れるだけで使えます（「iPad に鍵を渡す」の QR は要りません）。</p>'
+            ? '<p class="muted">合言葉を決めてあります。iPad は 設定 → データ で Google と連携して合言葉を入れると使えます。</p>'
+            : '<p class="muted">合言葉を決めると、iPad は 設定 → データ で Google と連携して合言葉を入れるだけで、同じデータを使えます。</p>'
       }
       ${
-        s.last?.ipad && !s.ipad
+        s.last?.ipad
           ? s.last.kind === 'safe'
             ? '<p>iPad で書いたものが届いています。このパソコンが最後に送ったものに iPad で書き足したもので、このパソコンではそのあと何も書いていないので、取り込んでも消えるものはありません。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptIpad">iPad で書いたものを取り込む…</button></div>'
             : '<p>ドライブには、iPad で書いたデータがあります。このパソコンでも書いていたら、どちらかを選んでください（iPad のものを取り込むと、このパソコンのいまのデータは iPad のデータに置き換わります。このパソコンのものを送ると、iPad で書いたものは消えます）。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptIpad">iPad のデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
           : ''
       }
       ${
-        s.last?.other && !s.ipad
+        s.last?.other
           ? '<p>ドライブには、このパソコンが送ったのではないデータがあります（ほかのパソコン・入れ直す前のデータ）。上書きして消さないように、このパソコンからは送っていません。どちらかを選んでください。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptDrive">ドライブのデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
           : ''
       }
-      <div class="about__row"><button type="button" class="btn btn--small" data-cloud="push" ${s.busy ? 'disabled' : ''}>いま送る</button>${s.locked || s.ipad ? '' : `<button type="button" class="btn btn--small" data-cloud="passphrase">${s.passphrase ? '合言葉を変える…' : '合言葉を決める…'}</button><button type="button" class="btn btn--small" data-cloud="keyQr">iPad に鍵を渡す…</button>`}${s.ipad ? '' : '<button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">連携を外す</button><button type="button" class="btn btn--small btn--quiet" data-cloud="wipe">ドライブのデータを消す…</button>'}</div>${s.ipad ? '<p class="muted">この iPad で書いたものを暗号化してドライブへ送ります（変えてから 1 分ほどで自動でも送ります）。パソコンでは、届いたものを取り込むか聞かれます（パソコンで何も書いていなければ、何も消えません）。ほかの iPad で同じ Google アカウントと合言葉を入れると、同じデータを使えます。</p>' : ''}${
-        s.ipad && s.last?.conflict
-          ? '<p>この iPad で読み込んだあとに、パソコン（またはほかの iPad）でもドライブのデータが変わっています。どちらを残すか選んでください。パソコンのものを残すときは、最初の画面の「ドライブから読み込む」を押します（この iPad で書いたものは消えます）。</p><div class="about__row"><button type="button" class="btn btn--small btn--quiet" data-cloud="replace" data-ipad="1">この iPad のもので置き換える…</button></div>'
-          : ''
-      }`
+      <div class="about__row"><button type="button" class="btn btn--small" data-cloud="push" ${s.busy ? 'disabled' : ''}>いま送る</button>${s.locked ? '' : `<button type="button" class="btn btn--small" data-cloud="passphrase">${s.passphrase ? '合言葉を変える…' : '合言葉を決める…'}</button>`}<button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">連携を外す</button><button type="button" class="btn btn--small btn--quiet" data-cloud="wipe">ドライブのデータを消す…</button></div>`
     : `${intro}<div class="about__row"><button type="button" class="btn btn--small" data-cloud="link">Google と連携する…</button></div>`;
   if (s.busy) setTimeout(() => renderCloud(box), 2000); // 送り終わるまで見直す
   for (const b of box.querySelectorAll('[data-cloud]'))
@@ -542,23 +512,12 @@ async function renderCloud(box, st = null) {
         ))
       )
         return;
-      if (what === 'keyQr') return showKeyQr(box);
       if (what === 'passphrase') return setPassphrase(box);
       if (what === 'unlock') return unlockCloud(box);
       if (what === 'adoptIpad') return adoptIpad(box);
       if (what === 'adoptDrive') return adoptIpad(box, {pc: true});
       if (
         what === 'replace' &&
-        b.dataset.ipad &&
-        !(await confirmDialog(
-          'ドライブのデータを、この iPad のデータで置き換えますか？ この iPad で読み込んだあとにパソコン（またはほかの iPad）で書いたものは消えます（パソコンでは、いまのデータを before-restore として残します）。',
-          {ok: '置き換える', danger: true}
-        ))
-      )
-        return;
-      if (
-        what === 'replace' &&
-        !b.dataset.ipad &&
         !(await confirmDialog(
           'ドライブのデータを、このパソコンのいまのデータで置き換えますか？ ドライブにあって、このパソコンにない資料・書き込み（iPad で書いたものも）は消えます（元に戻せません）。ドライブのデータを残したいときは、先に「取り込む」を選んでください。',
           {ok: '置き換える', danger: true}
@@ -591,6 +550,144 @@ async function renderCloud(box, st = null) {
     };
 }
 
+/**
+ * iPad のアプリの 設定 → データ（docs/SYNC.md §15）：Google と連携する → 合言葉を入れる（決める）→ 送る・読み込む。
+ * 連携しなくても、この iPad だけで使える
+ */
+function renderIpadCloud(box, s) {
+  const when = (iso) => (iso ? new Date(iso).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'}) : '');
+  const intro =
+    '<p class="muted">Google ドライブ（このアプリだけの見えない領域）を通して、パソコンのパレットノートや、ほかの iPad と同じデータを使えます。データは暗号化して置き、鍵はあなたの端末だけが持ちます（Google からも中身は読めません）。連携しなくても、この iPad だけで使えます。</p>';
+  const btn = (what, label, quiet = false) =>
+    `<button type="button" class="btn btn--small${quiet ? ' btn--quiet' : ''}" data-icloud="${what}">${label}</button>`;
+  const unlink = btn('unlink', '連携を外す', true);
+  const who = `<p><strong>${esc(s.email ?? 'Google アカウント')}</strong> と連携しています。`;
+  if (!s.linked) box.innerHTML = `${intro}<div class="about__row">${btn('link', 'Google と連携する…')}</div>`;
+  else if (s.locked)
+    box.innerHTML = `${intro}${who}</p><p>このアカウントのドライブには、合言葉で守ったデータがあります（パソコン・ほかの iPad で決めたもの）。同じ合言葉を入れると、この iPad でも使えます。</p><div class="about__row">${btn('unlock', '合言葉を入れる…')}${unlink}</div>`;
+  else if (s.empty)
+    box.innerHTML = `${intro}${who}</p><p>このアカウントのドライブは、まだ空です。合言葉を決めると、この iPad のデータを送り始めます。パソコンのパレットノートでも、同じアカウントと合言葉で同じデータを使えます。</p><div class="about__row">${btn('create', '合言葉を決める…')}${unlink}</div>`;
+  else if (s.pcNoRing)
+    box.innerHTML = `${intro}${who}</p><p>このアカウントのドライブには、パソコンのデータがありますが、合言葉がまだ決まっていません。パソコンの 設定 → データ で「合言葉を決める…」を押してから、もう一度確かめてください。</p><div class="about__row">${btn('recheck', 'もう一度確かめる')}${unlink}</div>`;
+  else {
+    const last = s.last
+      ? s.last.ok
+        ? `最後に送った日時 ${esc(when(s.last.at))}`
+        : `<span class="error-text">送れませんでした（${esc(when(s.last.at))}）：${esc(s.last.message)}</span>`
+      : 'まだ送っていません';
+    box.innerHTML = `${intro}${who}<span class="muted">${last}${s.busy ? '（送っています…）' : ''}</span></p>
+      ${s.fingerprint ? `<p class="muted">鍵の印：<code>${esc(s.fingerprint)}</code>（パソコンと同じ鍵か確かめるときに使います）</p>` : ''}
+      <div class="about__row">${btn('push', 'いま送る')}${btn('pull', 'ドライブから読み込む…')}${unlink}</div>
+      <p class="muted">この iPad で書いたものは、暗号化してドライブへ送ります（変えてから 1 分ほどで自動でも送ります）。パソコンで書いたものは「ドライブから読み込む…」でこの iPad に入ります。</p>
+      ${
+        s.last?.conflict
+          ? `<p>この iPad で読み込んだあとに、パソコン（またはほかの iPad）でもドライブのデータが変わっています。どちらを残すか選んでください。</p><div class="about__row">${btn('pull', 'パソコンのものを読み込む…')}${btn('replace', 'この iPad のもので置き換える…', true)}</div>`
+          : ''
+      }`;
+  }
+  if (s.busy) setTimeout(() => renderCloud(box), 2000);
+  const passphrase = async (label) => {
+    const p = await promptDialog(label, {type: 'password', maxlength: 200});
+    return p == null ? null : p;
+  };
+  const pull = async ({ask = true} = {}) => {
+    if (
+      ask &&
+      !(await confirmDialog(
+        'ドライブのデータ（パソコン・ほかの iPad で書いたもの）を、この iPad に読み込みますか？ この iPad のいまのデータは、読み込んだデータに置き換わります（この iPad で書いて、まだ送っていないものは消えます）。',
+        {ok: '読み込む', danger: true}
+      ))
+    )
+      return renderCloud(box);
+    toast('ドライブから読み込んでいます…（資料が多いと時間がかかります）');
+    const r = await api['cloud.pull']();
+    if (r?.error) {
+      toast(r.error, {error: true});
+      return renderCloud(box);
+    }
+    location.reload(); // 読み込んだデータで開き直す
+  };
+  for (const b of box.querySelectorAll('[data-icloud]'))
+    b.onclick = async () => {
+      const what = b.dataset.icloud;
+      b.disabled = true;
+      let r = null;
+      if (what === 'link') {
+        toast('Safari の画面で Google にログインしてください');
+        r = await api['cloud.link']();
+        if (!r?.error && r.needPassphrase) return unlockIpad();
+        if (!r?.error && r.createPassphrase) return createIpad();
+      } else if (what === 'unlock') return unlockIpad();
+      else if (what === 'create') return createIpad();
+      else if (what === 'recheck') return renderCloud(box);
+      else if (what === 'pull') return pull();
+      else if (what === 'unlink') {
+        if (
+          !(await confirmDialog(
+            'Google との連携を外しますか？ この iPad のデータはそのまま残り、この iPad だけで使えます（同じアカウントで連携し直すと続きから送れます）。',
+            {ok: '外す'}
+          ))
+        )
+          return renderCloud(box);
+        r = await api['cloud.unlink']();
+      } else if (what === 'replace') {
+        if (
+          !(await confirmDialog(
+            'ドライブのデータを、この iPad のデータで置き換えますか？ この iPad で読み込んだあとにパソコン（またはほかの iPad）で書いたものは消えます（パソコンでは、いまのデータを before-restore として残します）。',
+            {ok: '置き換える', danger: true}
+          ))
+        )
+          return renderCloud(box);
+        r = await api['cloud.replace']();
+      } else if (what === 'push') r = await api['cloud.push']();
+      if (r?.error) toast(r.error, {error: true});
+      else if (what === 'push' || what === 'replace')
+        toast(r.skipped ? '変わったものはありませんでした' : `送りました（${r.uploaded} 件）`);
+      renderCloud(box, r?.status ?? null);
+    };
+  // 合言葉を入れる → まだ読み込んでいなければ、ドライブのデータを読み込むか聞く
+  async function unlockIpad() {
+    const p = await passphrase('合言葉を入れてください（パソコン・ほかの iPad で決めたもの）');
+    if (p == null) return renderCloud(box);
+    toast('合言葉を確かめています…（少しかかります）');
+    const r = await api['cloud.unlock']({passphrase: p});
+    if (r?.error) {
+      toast(r.error, {error: true});
+      return renderCloud(box);
+    }
+    if (
+      await confirmDialog(
+        '合言葉が合いました。ドライブのデータ（パソコン・ほかの iPad で書いたもの）を、この iPad に読み込みますか？ この iPad のいまのデータは、読み込んだデータに置き換わります。',
+        {ok: '読み込む', cancel: 'あとで'}
+      )
+    )
+      return pull({ask: false});
+    renderCloud(box, r.status);
+  }
+  // 合言葉を決める（ドライブが空：この iPad から始める）。忘れるとドライブのデータを開けないことを先に知らせる
+  async function createIpad() {
+    if (
+      !(await confirmDialog(
+        '合言葉を決めると、この iPad のデータを暗号化してドライブへ送り始めます。パソコンのパレットノートでは、同じ Google アカウントで連携して同じ合言葉を入れると、同じデータを使えます。合言葉はどこにも保存しません。忘れると、ドライブのデータは誰にも開けなくなります（この iPad のデータはそのまま使えます）。',
+        {ok: '決める'}
+      ))
+    )
+      return renderCloud(box);
+    const p1 = await passphrase('合言葉（10 文字以上。長く、ほかで使っていないもの）');
+    if (p1 == null) return renderCloud(box);
+    const p2 = await passphrase('もう一度入れてください');
+    if (p2 == null) return renderCloud(box);
+    if (p1 !== p2) {
+      toast('2 回入れた合言葉が違います', {error: true});
+      return renderCloud(box);
+    }
+    toast('合言葉で鍵を包んでいます…（少しかかります）');
+    const r = await api['cloud.setPassphrase']({passphrase: p1});
+    if (r?.error) toast(r.error, {error: true});
+    renderCloud(box, r?.status ?? null);
+  }
+}
+
 /** iPad のデータを、このパソコンに取り込む（docs/SYNC.md §12）。データベースは開き直したときに入れ替わる */
 async function adoptIpad(box, {pc = false} = {}) {
   const ok = await confirmDialog(
@@ -619,7 +716,7 @@ async function adoptIpad(box, {pc = false} = {}) {
 /** 合言葉を決める・変える（2 回入れる）。忘れるとドライブのデータを開けないことを先に知らせる */
 async function setPassphrase(box) {
   const ok = await confirmDialog(
-    '合言葉を決めると、iPad は Google にログインして合言葉を入れるだけで使えます。合言葉はどこにも保存しません。忘れると、ドライブのデータは誰にも開けなくなります（このパソコンのデータはそのまま使えます）。',
+    '合言葉を決めると、iPad は 設定 → データ で Google と連携して合言葉を入れるだけで、同じデータを使えます。合言葉はどこにも保存しません。忘れると、ドライブのデータは誰にも開けなくなります（このパソコンのデータはそのまま使えます）。',
     {ok: '決める'}
   );
   if (!ok) return;
@@ -634,7 +731,7 @@ async function setPassphrase(box) {
   toast('合言葉で鍵を包んでいます…');
   const r = await api['cloud.setPassphrase']({passphrase: p1});
   if (r?.error) return toast(r.error, {error: true});
-  toast('合言葉を決めました。iPad で Google にログインして、同じ合言葉を入れてください');
+  toast('合言葉を決めました。iPad の 設定 → データ で Google と連携して、同じ合言葉を入れてください');
   renderCloud(box, r.status);
 }
 
@@ -650,18 +747,6 @@ async function unlockCloud(box) {
   }
   toast('合言葉が合いました。このパソコンからも送ります');
   renderCloud(box, r.status);
-}
-
-/** iPad に鍵を渡す QR：iPad のパレットノートで「パソコンなしで使う」を選び、この QR を読む。閉じるまで出す */
-async function showKeyQr(box) {
-  const r = await api['cloud.keyQr']();
-  if (r?.error) return toast(r.error, {error: true});
-  box.querySelector('.cloud-key')?.remove();
-  const el = document.createElement('div');
-  el.className = 'mobile-qr cloud-key';
-  el.innerHTML = `<div class="mobile-qr__code">${r.svg}</div><p>iPad のパレットノートで「パソコンなしで使う（Google ドライブ）」を選び、この QR を読んでください。鍵の印 <code>${esc(r.fingerprint ?? '')}</code> が iPad にも出れば、同じ鍵です。<br><strong>QR は人に見せないでください</strong>（この QR とあなたの Google アカウントがあれば、ドライブの中身を読めます）。</p><div class="about__row"><button type="button" class="btn btn--small btn--quiet" data-cloud-key-close>閉じる</button></div>`;
-  box.append(el);
-  el.querySelector('[data-cloud-key-close]').onclick = () => el.remove();
 }
 
 function bind() {

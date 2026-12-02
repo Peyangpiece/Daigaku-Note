@@ -1,14 +1,10 @@
-// パソコンと同じ画面（iPad。docs/MOBILE.md §8）：知らせの受け渡し・窓口の通し方・配る index.html・サーバーの入口
+// iPad のアプリの中の窓口（src/local/client.js が使う main/mobile/pad.js）：知らせの受け渡し・窓口の通し方
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
 import {mkdtempSync, readFileSync, readdirSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {open, seal} from '../src/shared/mobile-wire.js';
-import {createDevices} from '../src/main/mobile/devices.js';
 import {createPadApi, createPadHub} from '../src/main/mobile/pad.js';
-import {PAD_INDEX, createMobileServer, padIndexHtml, staticFile} from '../src/main/mobile/server.js';
 import {PAD_DENY, PAD_EXTRA, PAD_LOCAL, PAD_QUIET, PALM_SIZE, contactSize} from '../src/shared/pad-channels.js';
 
 const ULID = '01JABCDEFGHJKMNPQRSTVWXYZ0';
@@ -24,11 +20,6 @@ function fakeRepo(rows = {}) {
     updateMaterial: (id, patch) => Object.assign(rows[id], patch)
   };
 }
-function fakeSecrets() {
-  const m = new Map();
-  return {get: async (k) => m.get(k) ?? null, set: async (k, v) => m.set(k, v), remove: async (k) => m.delete(k)};
-}
-
 // ---- 知らせ ----
 test('hub：知らせは画面ごとに貯め、受け取り済み（after）までは消す。待っていればすぐ返す', async () => {
   const hub = createPadHub();
@@ -230,120 +221,6 @@ test('窓口の一覧：断る・iPad で受ける窓口は、パソコンの画
 });
 
 // ---- 配るページ ----
-test('padIndexHtml：app.js の前に boot.js、暗号の部品を import の対応表に足し、CSP のハッシュも直す', () => {
-  const html = readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8');
-  const out = padIndexHtml(html);
-  const map = out.match(/<script type="importmap">([\s\S]*?)<\/script>/)[1];
-  assert.equal(JSON.parse(map).imports['@noble/ciphers/'], '/m/vendor/noble/');
-  assert.equal(JSON.parse(map).imports.three, '../../node_modules/three/build/three.module.js');
-  const hash = createHash('sha256').update(map).digest('base64');
-  assert.ok(out.includes(`'sha256-${hash}'`), 'CSP のハッシュが新しい対応表のもの');
-  assert.ok(out.includes('<script type="module" src="/m/p/pad/boot.js"></script>'));
-  assert.ok(!out.includes('src="app.js"'));
-  assert.match(out, /name="viewport"/);
-  assert.match(out, /\/p\/pad\/pad\.css/);
-  // Windows で取り出したファイル（改行が CRLF）でも同じ
-  assert.equal(padIndexHtml(html.replace(/\r\n/g, '\n').replace(/\n/g, '\r\n')), out);
-});
-
-test('staticFile：パソコンの画面のファイル・pdf.js・three.js・iPad の部品を配る。外は配らない', () => {
-  for (const p of [
-    '/m/p/src/renderer/app.js',
-    '/m/p/src/renderer/styles/base.css',
-    '/m/p/src/shared/pad-channels.js',
-    '/m/p/node_modules/pdfjs-dist/legacy/build/pdf.min.mjs',
-    '/m/p/node_modules/three/build/three.module.js',
-    '/m/p/pad/boot.js',
-    '/m/p/pad/bridge.js',
-    '/m/p/pad/pad.css'
-  ])
-    assert.ok(staticFile(p), p);
-  assert.equal(staticFile(PAD_INDEX), null, 'index.html は直して配る');
-  assert.equal(staticFile('/m/p/src/main/main.js'), null);
-  assert.equal(staticFile('/m/p/node_modules/electron/index.js'), null);
-  assert.equal(staticFile('/m/p/src/renderer/../main/secrets.js'), null);
-});
-
-// ---- サーバー ----
-async function startServer() {
-  const repo = fakeRepo();
-  const devices = createDevices({repo, secrets: fakeSecrets()});
-  const hub = createPadHub();
-  const handlers = new Map([['state.get', async () => ({courses: [1]})]]);
-  const pad = createPadApi({handlers, ctx: {}, repo, hub});
-  const server = createMobileServer({devices, api: {}, pad});
-  const port = await server.start(0);
-  const base = `http://127.0.0.1:${port}`;
-  const {id} = await devices.create();
-  const key = (await devices.activate(id, 'iPad')) ?? null;
-  const post = async (ch, arg = {}) => {
-    const res = await fetch(`${base}/m/api`, {
-      method: 'POST',
-      body: Buffer.concat([Buffer.from(id), Buffer.from(seal(key, {ch, arg, t: Date.now()}))])
-    });
-    return open(key, new Uint8Array(await res.arrayBuffer())).value;
-  };
-  return {server, devices, hub, id, post, base};
-}
-
-test('サーバー：「パソコンと同じ画面」をオンにした端末だけ通す', async () => {
-  const {server, devices, id, post} = await startServer();
-  try {
-    assert.deepEqual(await post('pad.status'), {full: false});
-    const r = await post('pad.call', {ch: 'state.get', client: C1, frame: 'frame-top1'});
-    assert.match(r.error, /パソコンと同じ画面/);
-    devices.setFull(id, true);
-    assert.deepEqual(await post('pad.status'), {full: true});
-    assert.deepEqual(await post('pad.call', {ch: 'state.get', client: C1, frame: 'frame-top1'}), {r: {courses: [1]}});
-    assert.equal((await devices.list())[0].full, true);
-  } finally {
-    await server.stop();
-  }
-});
-
-test('サーバー：知らせの待ちは、同時に受ける窓口の数に数えない', async () => {
-  const {server, devices, hub, id, post} = await startServer();
-  try {
-    devices.setFull(id, true);
-    // 6 つの画面が待っていても、窓口は呼べる
-    const polls = Array.from({length: 6}, (_, i) => post('pad.poll', {client: `client-${i}xxxxxxx`, wait: 3000}));
-    await new Promise((r) => setTimeout(r, 100));
-    assert.deepEqual(await post('pad.call', {ch: 'state.get', client: C1, frame: 'frame-top1'}), {r: {courses: [1]}});
-    hub.push('state.changed', {});
-    const out = await Promise.all(polls);
-    for (const r of out) assert.equal(r.events[0].ch, 'state.changed');
-  } finally {
-    await server.stop();
-  }
-});
-
-test('サーバー：/p/・/m/p/ はパソコンの画面の入口へ。index.html は iPad 用に直して配る', async () => {
-  const {server, base} = await startServer();
-  try {
-    let res = await fetch(`${base}/p/`, {redirect: 'manual'});
-    assert.equal(res.status, 302);
-    assert.equal(res.headers.get('location'), PAD_INDEX);
-    res = await fetch(`${base}${PAD_INDEX}?pane=embed&side=left`);
-    assert.equal(res.status, 200);
-    assert.match(await res.text(), /\/p\/pad\/boot\.js/);
-    res = await fetch(`${base}/m/p/`, {redirect: 'manual'});
-    assert.equal(res.headers.get('location'), PAD_INDEX);
-    res = await fetch(`${base}/m/p/src/renderer/fonts/noto-sans-jp.css`);
-    assert.equal(res.status, 200);
-    // 変わっていなければ送り直さない（304）
-    const etag = res.headers.get('etag');
-    assert.ok(etag);
-    res = await fetch(`${base}/m/p/src/renderer/fonts/noto-sans-jp.css`, {headers: {'If-None-Match': etag}});
-    assert.equal(res.status, 304);
-    // 3D モデル（iPad はブラウザで直接読む）
-    res = await fetch(`${base}/m/p/src/renderer/assets/stationery/eraser.glb`);
-    assert.equal(res.status, 200);
-    assert.equal(res.headers.get('content-type'), 'model/gltf-binary');
-  } finally {
-    await server.stop();
-  }
-});
-
 test('変わった知らせ：iPad で変えたらほかの画面へ（書いた画面には返さない）。読むだけ・書き込みのたびのものは知らせない', async () => {
   const {pad, hub} = padWith();
   await hub.poll('d1', C1, 0, 0);
@@ -362,18 +239,6 @@ test('PAD_QUIET：名前はパソコンの画面の窓口か iPad だけの窓�
   const invoke = preload.slice(preload.indexOf('INVOKE'), preload.indexOf('ON ='));
   const allowed = new Set([...[...invoke.matchAll(/'([a-zA-Z.]+)'/g)].map((m) => m[1]), ...PAD_EXTRA]);
   for (const ch of PAD_QUIET) assert.ok(allowed.has(ch), ch);
-});
-
-test('ホーム画面に追加したアプリ：範囲（scope）は / で、iPad の画面（/p/）もアプリの中（Safari のバーを出さない）', () => {
-  const m = JSON.parse(readFileSync(new URL('../src/mobile/manifest.webmanifest', import.meta.url), 'utf8'));
-  assert.equal(m.scope, '/');
-  assert.ok(PAD_INDEX.startsWith(m.scope) && m.start_url.startsWith(m.scope));
-  // 範囲が /m/ のままの古いアイコンでも、iPad の画面はアプリの中（/m/ の下に置く）
-  assert.ok(PAD_INDEX.startsWith('/m/'));
-  assert.equal(m.display, 'standalone');
-  // iPad の画面からホーム画面に追加しても、同じアプリになる
-  const out = padIndexHtml(readFileSync(new URL('../src/renderer/index.html', import.meta.url), 'utf8'));
-  assert.match(out, /<link rel="manifest" href="\/m\/app\/manifest\.webmanifest" \/>/);
 });
 
 test('窓口：iPad の書き込みは、ファイルへの上書きをパソコンで次に開いたときに回す（pdf.stale）', async () => {
