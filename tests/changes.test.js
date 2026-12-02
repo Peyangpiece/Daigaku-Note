@@ -97,7 +97,14 @@ test('消したもの：ほかの端末からも消える。消したあとに�
   pad.repo.removeAnnotation('h1', a.id);
   sendTo(pad, pc, s);
   assert.equal(pc.repo.get('annotation', a.id), null);
-  assert.equal(apply(pc.db, old).applied, 0, '古い書き込みでは戻らない');
+  assert.equal(
+    apply(
+      pc.db,
+      old.filter((x) => x.t === 'annotation')
+    ).applied,
+    0,
+    '古い書き込みでは戻らない'
+  );
   assert.equal(pc.repo.get('annotation', a.id), null);
   assert.ok(pc.repo.get('course', c.id));
 });
@@ -132,4 +139,26 @@ test('端末ごとの列：資料の置き場所は送らず、新しく入れ�
   const res = sendTo(pc, pad, s2);
   assert.equal(res.conflicts.length, 1);
   assert.equal(pad.db.prepare("SELECT name FROM course WHERE folder_name = '統計'").get().name, '統計');
+});
+
+test('同じ端末で続けて書いた変更は、時刻が同じでも当てる（時計の刻みが粗い Windows）。ほかの端末とは番号で決める', async () => {
+  const pad = await device('ipad');
+  const at = '2026-12-01T00:00:00.000Z';
+  const row = (name) => ({
+    id: 'T1',
+    label: name,
+    year: 2026,
+    folder: 'f',
+    start_date: '2026-10-01',
+    end_date: '2027-03-31',
+    rounds: 15,
+    source: 'user'
+  });
+  apply(pad.db, [{t: 'term', k: 'T1', op: 'u', at, dev: 'pc', row: row('前期')}]);
+  apply(pad.db, [{t: 'term', k: 'T1', op: 'u', at, dev: 'pc', row: row('後期')}]);
+  assert.equal(pad.repo.get('term', 'T1').label, '後期', '同じ端末の後の変更');
+  apply(pad.db, [{t: 'term', k: 'T1', op: 'u', at, dev: 'a-older', row: row('古い端末')}]);
+  assert.equal(pad.repo.get('term', 'T1').label, '後期', '番号の小さい端末の同じ時刻の変更は当てない');
+  apply(pad.db, [{t: 'term', k: 'T1', op: 'u', at, dev: 'z-newer', row: row('新しい端末')}]);
+  assert.equal(pad.repo.get('term', 'T1').label, '新しい端末');
 });

@@ -100,8 +100,15 @@ export function prune(db, upto) {
   db.prepare('DELETE FROM change_log WHERE seq <= ?').run(upto);
 }
 
-/** a が b より新しいか（時刻、同じなら端末の番号で決める） */
-const newer = (a, b) => a.at > b.at || (a.at === b.at && String(a.dev ?? '') > String(b.dev ?? ''));
+/**
+ * a が b より新しいか（時刻、同じなら端末の番号で決める）。同じ端末の変更は書いた順に届くので、時刻が同じなら新しいとみなす
+ * （Windows は時計の刻みが粗く、続けて書いた変更が同じ時刻になる）
+ */
+const newer = (a, b) => {
+  const da = String(a.dev ?? '');
+  const db = String(b.dev ?? '');
+  return a.at > b.at || (a.at === b.at && (da === db || da > db));
+};
 
 const COLS = new Map(); // 表 → 列の名前（1 回だけ読む）
 function columnsOf(db, tbl) {
