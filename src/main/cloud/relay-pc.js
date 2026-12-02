@@ -5,6 +5,7 @@ import {promises as fsp, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {randomUUID, createHash} from 'node:crypto';
 import path from 'node:path';
 import {readBase} from '../pdf-save.js';
+import {removedNoteFiles} from '../../shared/changes.js';
 
 /** この端末の番号（初めてなら作って覚える） */
 export function pcDeviceId(userData) {
@@ -60,6 +61,11 @@ export function pcRelayDeps({ctx, userData, log = () => {}}) {
     },
     /** 受けたものを画面に知らせる（授業・資料などは読み直し、開いている PDF は書き込みを読み直す） */
     onRemote: (r) => {
+      // ほかの端末で消したノート：このパソコンのファイルもゴミ箱へ（ゴミ箱から戻せる）
+      for (const file of removedNoteFiles(ctx.db, r.touched))
+        exists(file)
+          .then((has) => has && ctx.files.trash(file))
+          .catch((e) => log(`cloud relay: ノートのファイルを片付けられませんでした：${e.message}`));
       const shas = new Set();
       let state = false;
       for (const x of r.touched) {

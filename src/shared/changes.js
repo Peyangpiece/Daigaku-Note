@@ -208,3 +208,17 @@ export function apply(db, changes, {localValues = () => ({})} = {}) {
   }
   return result;
 }
+
+/**
+ * ほかの端末で消したノートの、この端末のファイル（v0.30.3）：当てた変更（apply の touched）のうち、消したノートの置き場所。
+ * ほかの資料が同じ場所を使っていれば除く。受けた端末は、これをゴミ箱へ移す（残すと、自分のフォルダの読み直しでまた出てくる）
+ */
+export function removedNoteFiles(db, touched) {
+  const out = [];
+  for (const x of touched ?? []) {
+    if (x.t !== 'material' || x.op !== 'd' || x.row?.source !== 'note' || !x.row.path) continue;
+    if (db.prepare('SELECT 1 AS x FROM material WHERE path = ?').get(x.row.path)) continue;
+    out.push(x.row.path);
+  }
+  return out;
+}

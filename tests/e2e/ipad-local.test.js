@@ -574,6 +574,21 @@ test(
         {course: note.course, id: note.r.materialId}
       );
       assert.equal(back, 'ok', '片付けてしまったノートも戻る');
+      // iPad でノートを消せる（v0.30.3。前は「パソコンのゴミ箱へ」ができず失敗した）。フォルダを読み直しても戻らない
+      const gone = await pg.evaluate(
+        async ({course, id}) => {
+          const d = window.daigaku;
+          const removed = await d['material.remove']({materialId: id});
+          await d['folder.scan']({courseId: course});
+          const st = await d['state.get']();
+          const left = Object.values(st.materials ?? {})
+            .flat()
+            .filter((x) => x.source === 'note' && x.status === 'ok').length;
+          return {removed, left};
+        },
+        {course: note.course, id: note.r.materialId}
+      );
+      assert.deepEqual(gone, {removed: {ok: true}, left: 0}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);

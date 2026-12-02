@@ -6,6 +6,7 @@
 import {createPadApi, createPadHub} from '../main/mobile/pad.js';
 import {setPadTap, tapPad} from '../main/frames.js';
 import {createRelay} from '../shared/relay.js';
+import {removedNoteFiles} from '../shared/changes.js';
 import {LAN_NAME, signRing} from '../shared/doorbell.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
@@ -192,6 +193,8 @@ async function boot() {
     hasFile: async (m) => !!vfs.stat(m.path),
     placeFile: async (m, bytes) => vfs.write(m.path, bytes), // 書いたものは keepLocalFiles が iPad に残す
     onRemote: (r) => {
+      // ほかの端末で消したノート：この iPad のファイルも消す（残すと、自分のフォルダの読み直しでまた出てくる）
+      for (const file of removedNoteFiles(local_.db, r.touched)) fsp.rm(file, {force: true}).catch(() => {});
       save();
       let state = false;
       const shas = new Set();

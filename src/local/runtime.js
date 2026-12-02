@@ -7,6 +7,7 @@ import {registerIpc} from '../main/ipc/index.js';
 import {FileManager} from '../main/sync/files.js';
 import {createFolders} from '../main/folders.js';
 import {SqlJsDatabase} from '../shared/sqljs-db.js';
+import {promises as fsp} from 'node:fs';
 
 const NOT_HERE = 'この操作は iPad ではできません（パソコンで開いてください）';
 const notHere = () => {
@@ -25,7 +26,8 @@ export function startLocal({SQL, bytes, db = null, log = console, onChange = () 
   ctx.files = new FileManager({
     repo,
     root: ctx.rootDir,
-    trash: async () => notHere(),
+    // iPad にはゴミ箱がないので消す（ノートを消す・付箋を消すときに使う。v0.30.3。前は使えず、iPad でノートを消せなかった）
+    trash: async (p) => fsp.rm(p, {recursive: true, force: true}),
     quarantine: async () => {},
     log: (m) => logger.info(m)
   });
