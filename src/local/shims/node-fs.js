@@ -144,7 +144,45 @@ export const watch = () => ({close() {}, on() {}});
 const noStream = () => {
   throw new Error('この操作は iPad ではできません');
 };
-export const createReadStream = noStream;
+/**
+ * 読むだけの流れ（v0.30.1）：中身をまとめて 1 回で渡す。on('data'・'end'・'error') と for await の両方で読める。
+ * 自分のフォルダを読み直すとき（folders.js の hashFile）に使う。前は「iPad ではできません」で失敗し、
+ * フォルダの中のファイル（作ったノート・取り込んだ PDF）を見つからないものとして片付けていた
+ */
+export function createReadStream(p) {
+  const handlers = {data: [], end: [], error: []};
+  const read = (async () => {
+    const bytes = await vfs.read(p);
+    if (!bytes) throw enoent(p, 'open');
+    return Buffer.from(bytes);
+  })();
+  const stream = {
+    on(ev, fn) {
+      (handlers[ev] ??= []).push(fn);
+      return stream;
+    },
+    once(ev, fn) {
+      return stream.on(ev, fn);
+    },
+    async *[Symbol.asyncIterator]() {
+      yield await read;
+    }
+  };
+  // 呼んだ側が on を付け終えてから渡す
+  queueMicrotask(() =>
+    read.then(
+      (b) => {
+        for (const fn of handlers.data) fn(b);
+        for (const fn of handlers.end) fn();
+      },
+      (e) => {
+        for (const fn of handlers.error) fn(e);
+      }
+    )
+  );
+  read.catch(() => {}); // for await だけで読むときに、拾われない失敗を出さない
+  return stream;
+}
 export const createWriteStream = noStream;
 
 export default {

@@ -13,6 +13,8 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {createPusher} from '../../src/main/cloud/sync.js';
 import {createRelay} from '../../src/shared/relay.js';
+import {pcRelayDeps} from '../../src/main/cloud/relay-pc.js';
+import {FileManager} from '../../src/main/sync/files.js';
 import {deriveKeys, newMasterKey} from '../../src/main/cloud/keys.js';
 import {KEYRING, keyringBytes, makeKeyring} from '../../src/shared/keyring.js';
 import {openJson} from '../../src/shared/vault.js';
@@ -304,7 +306,11 @@ test(
       assert.equal(sent.base, pcManifest.at);
       assert.equal(sent.baseContent, 'C1');
       // 行ごとの変更の受け渡し（docs/SYNC.md §16）：パソコンで書いた授業が iPad に届き、iPad で書いた注釈がパソコンに届く
-      const pcRelay = createRelay({db, drive, keys: deriveKeys(master), device: 'pc'});
+      // パソコンの側は、本物の受け渡しの部品（資料の置き場所・置く・画面への知らせ）で動かす
+      const pcFiles = new FileManager({repo, root: path.join(tmp, 'root')});
+      const pcCtx = {db, repo, files: pcFiles, rootDir: () => path.join(tmp, 'root'), notifyOthers: () => {}};
+      const pcDeps = pcRelayDeps({ctx: pcCtx, userData: tmp});
+      const pcRelay = createRelay({...pcDeps, drive, keys: deriveKeys(master), device: 'pc'});
       await pcRelay.startFrom();
       const c2 = repo.createCourse({term_id: term.id, name: '統計学', folder_name: '統計学'});
       assert.ok((await pcRelay.send()).sent >= 1);
@@ -332,6 +338,48 @@ test(
         'iPad の注釈がパソコンに届く'
       );
       assert.ok(repo.get('course', c2.id));
+      // iPad でノートを作って書き、ノートの画面を閉じる。パソコンと受け渡しても、iPad のノートは残る
+      const made = await pg.evaluate(
+        async ({courseId, roundId}) => {
+          const d = window.daigaku;
+          const r = await d['note.open']({courseId, roundId, sub: '', paper: 'lined'});
+          location.hash = `#/viewer/${r.materialId}`;
+          return r;
+        },
+        {courseId: c1.id, roundId: r3.id}
+      );
+      assert.ok(made.materialId, JSON.stringify(made));
+      await pg.waitForSelector('.pdf-page canvas', {timeout: 60000});
+      await pg.evaluate(
+        (id) =>
+          window.daigaku['annotation.save']({
+            materialId: id,
+            annotation: {page: 1, kind: 'text', rect: {x: 10, y: 10, w: 100, h: 20}, body: 'ノートのメモ'}
+          }),
+        made.materialId
+      );
+      await pg.evaluate((cid) => (location.hash = `#/course/${cid}`), c1.id); // ノートの画面を閉じる
+      await pg.waitForTimeout(4000);
+      for (let i = 0; i < 3; i++) {
+        await pg.evaluate(() => window.daigaku['cloud.push']());
+        await pcRelay.send();
+        await pcRelay.receive();
+        await pcRelay.send();
+      }
+      await pg.evaluate(() => window.daigaku['cloud.push']());
+      const kept = await pg.evaluate(async (id) => {
+        const st = await window.daigaku['state.get']();
+        return Object.values(st.materials ?? {})
+          .flat()
+          .filter((m) => m.id === id)
+          .map((m) => m.status ?? 'ok');
+      }, made.materialId);
+      const pcRow = repo.get('material', made.materialId);
+      assert.deepEqual(
+        kept,
+        ['ok'],
+        `iPad のノートが残る（パソコン：${JSON.stringify(pcRow && {status: pcRow.status, path: pcRow.path})}）`
+      );
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();
@@ -499,6 +547,33 @@ test(
         return {bytes: r.bytes?.length ?? 0, error: r.error ?? null};
       }, note.r.materialId);
       assert.ok(noteAgain.bytes > 0, `作ったノートが残る：${JSON.stringify(noteAgain)}`);
+      // 自分のフォルダの画面に戻る（フォルダを読み直す）：ノートは消えない
+      const scanned = await pg.evaluate(
+        async ({course, id}) => {
+          const r = await window.daigaku['folder.scan']({courseId: course});
+          const st = await window.daigaku['state.get']();
+          const m = Object.values(st.materials ?? {})
+            .flat()
+            .find((x) => x.id === id);
+          return {r, status: m?.status ?? null};
+        },
+        {course: note.course, id: note.r.materialId}
+      );
+      assert.equal(scanned.status, 'ok', `フォルダを読み直してもノートが残る：${JSON.stringify(scanned)}`);
+      // 前の版で片付けてしまったノート（trashed。ファイルは iPad に残っている）も、読み直すと戻る
+      const back = await pg.evaluate(
+        async ({course, id}) => {
+          const {localApp} = await import('/m/p/src/local/client.js');
+          (await localApp()).local.repo.updateMaterial(id, {status: 'trashed'});
+          await window.daigaku['folder.scan']({courseId: course});
+          const st = await window.daigaku['state.get']();
+          return Object.values(st.materials ?? {})
+            .flat()
+            .find((x) => x.id === id)?.status;
+        },
+        {course: note.course, id: note.r.materialId}
+      );
+      assert.equal(back, 'ok', '片付けてしまったノートも戻る');
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);
