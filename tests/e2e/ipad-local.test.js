@@ -574,6 +574,45 @@ test(
         {course: note.course, id: note.r.materialId}
       );
       assert.equal(back, 'ok', '片付けてしまったノートも戻る');
+      // 足した付箋（下のフォルダ）にノートを作る：作ってフォルダを読み直しても、その付箋に残る
+      const subNote = await pg.evaluate(async (course) => {
+        const d = window.daigaku;
+        const s = await d['folder.addSub']({courseId: course});
+        const r = await d['note.open']({courseId: course, roundId: null, sub: s.sub, paper: 'lined'});
+        const opened = await d['pdf.open']({materialId: r.materialId});
+        const a = await d['annotation.save']({
+          materialId: r.materialId,
+          sha256: opened.sha256,
+          annotation: {
+            page: 1,
+            kind: 'ink',
+            rect: {x: 0, y: 0, w: 1, h: 1},
+            body: (await import('/m/p/src/shared/ink.js')).encodePoints([
+              [100, 200, 0.5],
+              [140, 190, 0.5],
+              [180, 205, 0.5]
+            ]),
+            style: {color: '#222222', width: 2, pressure: false}
+          }
+        });
+        const saved = await d['pdf.save']({materialId: r.materialId, texts: []});
+        const scan = await d['folder.scan']({courseId: course});
+        const st = await d['state.get']();
+        const m = Object.values(st.materials ?? {})
+          .flat()
+          .find((x) => x.id === r.materialId);
+        const notes = Object.values(st.materials ?? {})
+          .flat()
+          .filter((x) => x.source === 'note')
+          .map((x) => [x.id, x.status, x.sub ?? null]);
+        return {s, r, a: !!a?.annotation, saved, scan, m: m ? {status: m.status, sub: m.sub ?? null} : null, notes};
+      }, note.course);
+      assert.equal(subNote.saved.changed, true, '書いた線をノートに描き込んだ');
+      assert.deepEqual(
+        subNote.m,
+        {status: 'ok', sub: subNote.s.sub},
+        `足した付箋のノートが残る：${JSON.stringify(subNote)}`
+      );
       // iPad でノートを消せる（v0.30.3。前は「パソコンのゴミ箱へ」ができず失敗した）。フォルダを読み直しても戻らない
       const gone = await pg.evaluate(
         async ({course, id}) => {
@@ -588,7 +627,7 @@ test(
         },
         {course: note.course, id: note.r.materialId}
       );
-      assert.deepEqual(gone, {removed: {ok: true}, left: 0}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
+      assert.deepEqual(gone, {removed: {ok: true}, left: 1}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);
