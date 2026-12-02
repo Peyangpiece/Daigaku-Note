@@ -3,7 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
-import {apply, collect, deviceId, lastSeq, prune} from '../src/shared/changes.js';
+import {apply, collect, deviceId, lastSeq, prune, removedNoteFiles} from '../src/shared/changes.js';
 
 async function device(name) {
   const {db} = await openDatabase(':memory:');
@@ -161,4 +161,42 @@ test('同じ端末で続けて書いた変更は、時刻が同じでも当て�
   assert.equal(pad.repo.get('term', 'T1').label, '後期', '番号の小さい端末の同じ時刻の変更は当てない');
   apply(pad.db, [{t: 'term', k: 'T1', op: 'u', at, dev: 'z-newer', row: row('新しい端末')}]);
   assert.equal(pad.repo.get('term', 'T1').label, '新しい端末');
+});
+
+test('ほかの端末で消したノート：受けた端末の置き場所を返す（ほかの資料が同じ場所を使っていれば返さない。消したのがノートでなければ返さない）', async () => {
+  const pc = await device('pc');
+  const pad = await device('ipad');
+  pc.repo.upsertTerm(term);
+  const c = pc.repo.createCourse({term_id: term.id, name: '管理会計', folder_name: '管理会計'});
+  const mk = (name, source) =>
+    pc.repo.createMaterial({
+      course_id: c.id,
+      name,
+      path: `/pc/${name}`,
+      sha256: name,
+      size: 1,
+      source,
+      downloaded_at: '2026-10-01T00:00:00Z'
+    });
+  const note = mk('ノート.pdf', 'note');
+  const pdf = mk('資料.pdf', 'lms');
+  apply(pad.db, collect(pc.db).changes, {
+    localValues: (t, row) => (t === 'material' ? {path: `/pad/${row.name}`} : {})
+  });
+  const s = lastSeq(pc.db);
+  pc.db.prepare('DELETE FROM material WHERE id IN (?, ?)').run(note.id, pdf.id);
+  const r = sendTo(pc, pad, s);
+  assert.equal(pad.repo.get('material', note.id), null);
+  assert.deepEqual(removedNoteFiles(pad.db, r.touched), ['/pad/ノート.pdf'], 'iPad の置き場所。ノートだけ');
+  // 同じ場所をほかの資料が使っている：消さない
+  pad.repo.createMaterial({
+    course_id: c.id,
+    name: 'べつ.pdf',
+    path: '/pad/ノート.pdf',
+    sha256: 'x',
+    size: 1,
+    source: 'note',
+    downloaded_at: '2026-10-01T00:00:00Z'
+  });
+  assert.deepEqual(removedNoteFiles(pad.db, r.touched), []);
 });
