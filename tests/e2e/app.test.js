@@ -208,16 +208,17 @@ test(
       // ⌘A で全部 → Shift＋クリックで Beta を外す → 切り取り → 貼る
       await win.keyboard.press('Control+A');
       assert.equal(await picked(), 2, '⌘A で全部を選ぶ');
-      const beta = await win.evaluate(() => {
-        const r = [...document.querySelectorAll('.anno-text')]
-          .find((el) => el.textContent.includes('Beta'))
-          .getBoundingClientRect();
-        return {x: r.left + r.width / 2, y: r.top + r.height / 2};
-      });
-      await win.keyboard.down('Shift');
-      await win.mouse.click(beta.x, beta.y);
-      await win.keyboard.up('Shift');
-      assert.equal(await picked(), 1, 'Shift＋クリックで外す');
+      // Beta の要素そのものを Shift＋クリック（見える所へ送り、動きが止まってから押す。座標で押すと、遅い CI では位置がずれることがある）
+      const beta = win.locator('.anno-text', {hasText: 'Beta'});
+      await beta.click({modifiers: ['Shift']});
+      await win
+        .waitForFunction(() => document.querySelectorAll('.anno-text.is-selected').length === 1, null, {timeout: 5000})
+        .catch(() => {});
+      assert.equal(
+        await picked(),
+        1,
+        `Shift＋クリックで外す（${await win.evaluate(() => [...document.querySelectorAll('.anno-text')].map((el) => `${el.textContent.trim()}:${el.className}`).join(' / '))}）`
+      );
       await win.keyboard.press('Control+X');
       await win.waitForFunction(() => document.querySelectorAll('.anno-text').length === 1, null, {timeout: 5000});
       assert.deepEqual(await texts(), ['Beta'], '切り取ると消える');

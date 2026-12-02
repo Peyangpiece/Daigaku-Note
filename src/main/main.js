@@ -33,6 +33,7 @@ import {runSelfTest, selfTestPath} from './self-check.js';
 import {applyStagedRestore, dropUntrustedSettings, exportBackup, runBackup} from './backup.js';
 import {readBase} from './pdf-save.js';
 import {createCloud} from './cloud/index.js';
+import {pcRelayDeps} from './cloud/relay-pc.js';
 import {contentHash} from './cloud/content.js';
 import {createNotifier} from './notify.js';
 import {createImporter} from './import-watch.js';
@@ -492,7 +493,9 @@ app.whenReady().then(async () => {
       // iPad で書いたものを、交代で取り込む（docs/SYNC.md §14）：中身の印と、届いたときに聞く
       contentHash: () => contentHash(ctx.db),
       onIpad: (held) => askIpad(held),
-      log: (m) => log.info(m)
+      log: (m) => log.info(m),
+      // 行ごとの変更の受け渡し（docs/SYNC.md §16）：iPad で書いたものが、だいたい 15 秒ごとに届く
+      relayDeps: pcRelayDeps({ctx, userData, log: (m) => log.info(m)})
     });
     ctx.cloud.start();
     // スマホ連携（docs/MOBILE.md）。オンにしてあれば、同じ Wi-Fi のスマホに向けて始める

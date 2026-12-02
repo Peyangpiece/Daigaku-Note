@@ -4,7 +4,8 @@
 // - データ：この iPad で書いたデータベース（local-db）と、ドライブから読み込んで暗号化したまま置いたもの（pull.js）
 // - Google との連携・合言葉・ドライブから読み込む・送るは、設定 → データ から（iPadCloud）
 import {createPadApi, createPadHub} from '../main/mobile/pad.js';
-import {setPadTap} from '../main/frames.js';
+import {setPadTap, tapPad} from '../main/frames.js';
+import {createRelay} from '../shared/relay.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
 import {openBlob, openJson, sealBlob, sealJson} from '../shared/vault.js';
@@ -114,7 +115,7 @@ async function boot() {
     try {
       await store.put(LOCAL_DB, sealBlob(keys.enc, local_.db.export(), LOCAL_DB));
       localStorage.setItem(LOCAL_META, JSON.stringify({base, at: new Date().toISOString()}));
-      cloudApi.later(); // しばらくしたらドライブへ送る
+      cloudApi.later(); // しばらくしたらドライブへ送る（行ごとの変更はすぐ、写しは 1 分ほどして）
     } catch (e) {
       console.warn('iPad のデータを保存できませんでした', e);
     }
@@ -158,6 +159,39 @@ async function boot() {
     vfs.mount(`/app/userData/${rel}`, () => readBlob(f.name), f.size);
   // iPad で書いたファイル（取り込んだ資料・ノート・写真など）：前に残したものを置き、書いたら残す
   await keepLocalFiles(keys);
+  // ---- 行ごとの変更の受け渡し（docs/SYNC.md §16）：パソコンで書いたものが、だいたい 15 秒ごとに届く ----
+  cloudApi.attachRelay({
+    db: local_.db,
+    device: deviceName(),
+    from: () => from,
+    localValues: (t, row) => {
+      if (t === 'course') return row.kind === 'folder' ? {dir: `${local_.ctx.rootDir()}/${row.folder_name}`} : {};
+      if (t !== 'material') return {};
+      const course = repo.get('course', row.course_id);
+      const term = course && repo.get('term', course.term_id);
+      const round = row.round_id ? repo.get('round', row.round_id) : null;
+      const dir = course && term ? local_.ctx.files.placeDir(term, course, round) : `${local_.ctx.rootDir()}/iPad`;
+      return {path: `${dir}/${row.name}`};
+    },
+    readFile: async (m) =>
+      /\.pdf$/i.test(m.path) ? (await readBase(m, '/app/userData/originals')).bytes : fsp.readFile(m.path),
+    hasFile: async (m) => !!vfs.stat(m.path),
+    placeFile: async (m, bytes) => vfs.write(m.path, bytes), // 書いたものは keepLocalFiles が iPad に残す
+    onRemote: (r) => {
+      save();
+      let state = false;
+      const shas = new Set();
+      for (const x of r.touched)
+        if (x.t === 'annotation' || x.t === 'bookmark') {
+          if (x.row?.sha256) shas.add(x.row.sha256);
+        } else state = true;
+      if (state) tapPad('state.changed', {});
+      for (const sha of shas)
+        for (const m of local_.db.prepare('SELECT id FROM material WHERE sha256 = ? OR base_sha256 = ?').all(sha, sha))
+          tapPad('annotations.changed', {materialId: m.id, all: true});
+    },
+    onSent: () => save()
+  });
   // 画面への知らせ（パソコンと同じ画面の知らせの待ち）
   const hub = createPadHub();
   setPadTap((ch, payload, except) => hub.push(ch, payload, except));
@@ -174,6 +208,8 @@ async function boot() {
 
 // ---- ドライブへ送る（iPad の設定 → データ の「いま送る」・変えてからしばらくして自動で）----
 const PUSH_DELAY = 60_000;
+const RELAY_EVERY_MS = 15_000; // 行ごとの変更を受け渡す間隔
+const RELAY_NUDGE_MS = 3000; // 書いてから送るまで
 const DEVICE_KEY = 'palette.device';
 const deviceName = () => {
   let id = localStorage.getItem(DEVICE_KEY);
@@ -213,6 +249,56 @@ function iPadCloud({db, repo, from, onPushed}) {
     return fromB64(key);
   };
   const record = (last) => localStorage.setItem(LAST, JSON.stringify(last));
+  // ---- 行ごとの変更の受け渡し（docs/SYNC.md §16）----
+  // 連携して合言葉を入れ、この iPad のデータがドライブの写しから始まっている（読み込んだ・送った）ときだけ受け渡す
+  let relayDeps = null;
+  let relay = null;
+  let relayKey = null;
+  let relaying = null;
+  let nudge = null;
+  let cleaned = 0;
+  async function relayOnce() {
+    const c = cloudState();
+    if (!relayDeps || !c.refreshToken || !c.key || !relayDeps.from()) return null;
+    if (!relay || relayKey !== c.key) {
+      const {db: rdb, device, readFile, hasFile, placeFile, localValues} = relayDeps;
+      relay = createRelay({
+        db: rdb,
+        device,
+        drive: drive(),
+        keys: deriveKeys(fromB64(c.key)),
+        readFile,
+        hasFile,
+        placeFile,
+        localValues,
+        log: (m) => console.info(m)
+      });
+      relayKey = c.key;
+    }
+    const startedKey = `started:${relay.device}`;
+    if (!relayDeps.db.prepare('SELECT v FROM sync_meta WHERE k = ?').get(startedKey)) {
+      await relay.startFrom();
+      relayDeps.db.prepare('INSERT INTO sync_meta (k, v) VALUES (?, ?)').run(startedKey, new Date().toISOString());
+    }
+    const sent = await relay.send();
+    const r = await relay.receive();
+    if (sent.sent || r.files) relayDeps.onSent?.();
+    if (r.touched.length) relayDeps.onRemote?.(r);
+    if (Date.now() - cleaned > 6 * 3600 * 1000) {
+      cleaned = Date.now();
+      await relay.cleanup().catch(() => 0);
+    }
+    return {sent: sent.sent, received: r.applied};
+  }
+  const relayNow = () =>
+    (relaying ??= relayOnce()
+      .catch((e) => {
+        console.warn('変更を受け渡せませんでした', e.message);
+        return null;
+      })
+      .finally(() => {
+        relaying = null;
+      }));
   /** ドライブに合言葉の鍵があるか・データだけがあるか・空か */
   async function probe() {
     const list = await drive().list();
@@ -222,6 +308,17 @@ function iPadCloud({db, repo, from, onPushed}) {
     return remote;
   }
   const api = {
+    /** 行ごとの変更の受け渡しを始める（boot が渡す）。開いているあいだ 15 秒ごと */
+    attachRelay(deps) {
+      relayDeps = deps;
+      setInterval(() => {
+        if (document.visibilityState !== 'hidden') relayNow();
+      }, RELAY_EVERY_MS);
+      document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') relayNow(); // ほかのアプリから戻った：すぐ受ける
+      });
+      setTimeout(relayNow, 3000);
+    },
     async status() {
       const c = cloudState();
       let last = null;
@@ -315,8 +412,23 @@ function iPadCloud({db, repo, from, onPushed}) {
       clearTimeout(timer);
       return {ok: true};
     },
-    /** 送る。force：ドライブで変わったものがあっても、この iPad のもので置き換える（設定 → データ で選んだとき） */
-    push({force = false} = {}) {
+    /**
+     * 送る：行ごとの変更を受け渡してから、写し（目録とデータベース）も送る。写しは、この iPad が読み込んだあとにドライブが
+     * 変わっていれば送らない（変更は行ごとに届いているので、知らせない）。force：この iPad のもので置き換える
+     */
+    async push({force = false} = {}) {
+      // 受け渡しの途中なら、終わるのを待ってから新しく始める（途中のものは、いま書いたものを集める前に始まっている）
+      if (!force) await relaying?.catch(() => null);
+      const moved = force ? null : await relayNow();
+      try {
+        return await api.pushSnapshot({force});
+      } catch (e) {
+        if (e.message !== DRIVE_CHANGED || !moved) throw e;
+        return {uploaded: (moved.sent ? 1 : 0) + (moved.received ? 1 : 0), relay: true, skipped: !moved.sent};
+      }
+    },
+    /** 写し（目録・データベース・資料）を送る */
+    pushSnapshot({force = false} = {}) {
       busy ??= (async () => {
         const at = new Date().toISOString();
         try {
@@ -345,7 +457,9 @@ function iPadCloud({db, repo, from, onPushed}) {
           record({at, ok: true, uploaded: r.uploaded, bytes: r.bytes, removed: r.removed});
           return r;
         } catch (e) {
-          record({at, ok: false, message: e.message, ...(e.message === DRIVE_CHANGED ? {conflict: true} : {})});
+          // 行ごとに受け渡しているあいだは、写しを送れないのは困らない（パソコンが送った写しが新しい）
+          if (e.message === DRIVE_CHANGED && relay) record({at, ok: true, relay: true});
+          else record({at, ok: false, message: e.message, ...(e.message === DRIVE_CHANGED ? {conflict: true} : {})});
           throw e;
         } finally {
           busy = null;
@@ -357,13 +471,15 @@ function iPadCloud({db, repo, from, onPushed}) {
     later() {
       const c = cloudState();
       if (!c.refreshToken || !c.key) return;
+      clearTimeout(nudge);
+      nudge = setTimeout(relayNow, RELAY_NUDGE_MS); // 書いた行は、すぐ送る
       clearTimeout(timer);
       timer = setTimeout(
         () =>
-          api.push().catch((e) => {
-            console.warn('ドライブへ送れませんでした', e.message);
-            // 送れないまま書き続けると、どちらかを選ぶときに片方が消える。気づけるよう、開いているあいだに 1 度だけ知らせる
-            if (e.message === DRIVE_CHANGED && !warned) {
+          api.pushSnapshot().catch((e) => {
+            console.warn('ドライブへ写しを送れませんでした', e.message);
+            // 行ごとに受け渡していないのに送れないまま書き続けると、どちらかを選ぶときに片方が消える。開いているあいだに 1 度だけ知らせる
+            if (e.message === DRIVE_CHANGED && !relay && !warned) {
               warned = true;
               alert(
                 'この iPad で書いたものを、ドライブへ送れていません。この iPad で読み込んだあとに、パソコン（またはほかの iPad）でも書いたためです。設定 → データ で、ドライブから読み込み直す（この iPad で書いたものは消える）か、この iPad のもので置き換える（パソコンで書いたものは消える）かを選んでください。'
@@ -376,7 +492,7 @@ function iPadCloud({db, repo, from, onPushed}) {
     /** ドライブのデータを、この iPad のもので置き換える（設定 → データ で選んだとき） */
     async replace() {
       await busy?.catch(() => {});
-      return api.push({force: true});
+      return api.pushSnapshot({force: true});
     }
   };
   return api;

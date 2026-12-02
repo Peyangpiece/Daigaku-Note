@@ -7,7 +7,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const FILES = ['db', 'annotation', 'bookmark', 'quiz'];
+const FILES = ['db', 'annotation', 'bookmark', 'quiz', 'changes'];
 
 // 外のテストの子として扱わせない（NODE_TEST_CONTEXT があると、中のテストのファイルを走らせない）。結果は TAP で読む
 const env = {...process.env, DAIGAKU_SQL: 'sqljs'};
