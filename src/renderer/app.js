@@ -1,7 +1,16 @@
 // 画面の土台（DESIGN-M0 §10）。経路：#/setup（初回）・#/（ホーム）・#/course/<id>・#/viewer/<資料 id>・#/settings・#/settings/term・#/settings/lms（LMS とつなぐ）
 // ホーム（フォルダのグリッド）・授業（資料一覧）・PDF ビューア（文字入れ・付箋・文字隠し）・クイズ・設定・セットアップ。
 import {features} from '../shared/profile.js';
-import {confirmDialog, dismissNavigateToasts, esc, isTyping, progressText, textDialog, toast} from './ui-kit.js';
+import {
+  confirmDialog,
+  dismissNavigateToasts,
+  esc,
+  isTyping,
+  progressText,
+  promptDialog,
+  textDialog,
+  toast
+} from './ui-kit.js';
 import {canRename, navigate, reload, setHooks, state} from './store.js';
 // 以前は app.js が持っていたもの。画面（views）は ui-kit.js と store.js を直接読む
 export {esc, jaWrap, isTyping, confirmDialog, promptDialog, textDialog, toast, progressText} from './ui-kit.js';
@@ -1219,6 +1228,15 @@ const materialOf = (id) => {
   }
   return {};
 };
+/** ノートの名前を変える（v0.32.1。ファイルの名前も変わる） */
+async function renameNote(id, current) {
+  const now = String(current ?? '').replace(/\.pdf$/i, '');
+  const name = await promptDialog('ノートの名前', {value: now, ok: '変える', maxlength: 80});
+  if (name == null || !name.trim() || name.trim() === now) return;
+  const r = await api['note.rename']({materialId: id, name});
+  if (r?.error) return toast(r.error, {error: true});
+  await reload();
+}
 /** 見つからなくなった LMS の資料を取り直す：その授業の全部の回を確かめ直し、見つかれば同じ場所に戻す */
 async function refetchMaterial(id, name) {
   const r = await api['material.refetch']({materialId: id});
@@ -1258,7 +1276,12 @@ function openMaterialMenu(id, x, y) {
     ...(m.source !== 'note' && m.source !== 'export' && !m.copyOf ? [['trash', '削除…']] : []),
     ...(splitPdfs.length ? [['split-pdf', 'PDF と並べて開く…']] : []),
     ...(splitNotes ? [['split-note', splitNotes.length > 1 ? 'ノートと並べて開く…' : 'ノートと並べて開く']] : []),
-    ...(m.source === 'note' ? [['trash-note', 'ノートを削除…']] : [])
+    ...(m.source === 'note'
+      ? [
+          ['rename-note', '名前を変える…'],
+          ['trash-note', 'ノートを削除…']
+        ]
+      : [])
   ];
   openMenu(m.name, items, x, y, (what) => {
     if (what === 'open') fire(pdf ? 'open-pdf' : 'open-material', {id});
@@ -1266,6 +1289,7 @@ function openMaterialMenu(id, x, y) {
     else if (what === 'reveal') fire('reveal-material', {id});
     else if (what === 'trash') fire('remove-material', {id, name: m.name});
     else if (what === 'trash-note') removeNote(id, m.name).catch((err) => toast(err.message, {error: true}));
+    else if (what === 'rename-note') renameNote(id, m.name).catch((err) => toast(err.message, {error: true}));
     else if (what === 'split-pdf') {
       if (splitPdfs.length === 1) return openSplit(splitPdfs[0].id, id);
       openMenu(
