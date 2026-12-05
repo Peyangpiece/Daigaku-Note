@@ -63,6 +63,7 @@ const INVOKE = [
   'pdf.save',
   'pdf.textStyle',
   'note.open',
+  'note.rename',
   'note.addPage',
   'note.trial',
   'note.addScanPages',

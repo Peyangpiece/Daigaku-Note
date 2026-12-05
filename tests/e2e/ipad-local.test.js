@@ -707,13 +707,15 @@ test(
             created: [a.created, b.created],
             distinct: a.materialId !== b.materialId,
             againNew: again.created,
-            names
+            names,
+            ids: [a.materialId, b.materialId]
           };
         },
         {course: note.course, sub: subNote.s.sub}
       );
+      const {ids: manyIds, ...manyRest} = many;
       assert.deepEqual(
-        many,
+        manyRest,
         {
           created: [true, true],
           distinct: true,
@@ -721,6 +723,39 @@ test(
           names: ['ノート.pdf', '講義メモ (2).pdf', '講義メモ.pdf']
         },
         `名前を付けて何冊でも作れる：${JSON.stringify(many)}`
+      );
+      // あとから名前を変える（v0.32.1）：ファイルの名前も変わる。同じ名前には (2)。読み直しても同じノートのまま開ける
+      const renamed = await pg.evaluate(
+        async ({course, ids}) => {
+          const d = window.daigaku;
+          const r1 = await d['note.rename']({materialId: ids[0], name: '経営学メモ'});
+          const r2 = await d['note.rename']({materialId: ids[1], name: '経営学メモ.pdf'});
+          const empty = await d['note.rename']({materialId: ids[0], name: '  '});
+          await d['folder.scan']({courseId: course});
+          const st = await d['state.get']();
+          const mine = (st.materials?.[course] ?? []).filter((m) => ids.includes(m.id));
+          const opened = await d['pdf.open']({materialId: ids[1]});
+          return {
+            names: [r1.name, r2.name],
+            empty: !!empty.error,
+            after: mine.map((m) => [m.name, m.status, m.sub]).sort(),
+            bytes: opened.bytes?.length > 0
+          };
+        },
+        {course: note.course, ids: manyIds}
+      );
+      assert.deepEqual(
+        renamed,
+        {
+          names: ['経営学メモ.pdf', '経営学メモ (2).pdf'],
+          empty: true,
+          after: [
+            ['経営学メモ (2).pdf', 'ok', subNote.s.sub],
+            ['経営学メモ.pdf', 'ok', subNote.s.sub]
+          ],
+          bytes: true
+        },
+        `ノートの名前をあとから変えられる：${JSON.stringify(renamed)}`
       );
       // 画面で（動画と同じ手順）：足した付箋の「＋ ノート」→ 方眼 → 書く →「保存しました」→ 授業へ戻る。ノートが付箋に出る
       const ui = await pg.evaluate(async () => {

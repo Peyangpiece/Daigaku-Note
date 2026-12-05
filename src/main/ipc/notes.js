@@ -6,6 +6,7 @@ import {sha256} from '../sync/files.js';
 import {annoKey, readBase, replaceFile, originalPath} from '../pdf-save.js';
 import {appendNotePage, cleanPaper, createNotePdf, rebuildNotePdf, removeLastNotePage} from '../note-pdf.js';
 import {SCAN_FORMAT_IDS} from '../../shared/scan-code.js';
+import {sanitizeFileName, uniqueName} from '../../shared/naming.js';
 import {analogDesign} from '../../shared/notebooks.js';
 import {isPng} from '../pdf-export.js';
 import {createSerial} from '../serial.js';
@@ -306,6 +307,35 @@ export function register({handle, ctx, repo, files, folders, getWindow, notifyOt
           return {changed: true, pages, bytes: asBytes(bytes)};
         })
   );
+
+  // ノートの名前を変える（v0.32.1）：同じフォルダの中でファイルの名前を変え、記録（名前・場所）も直す。
+  // 同じ名前のファイルがあれば「(2)」を付ける。大きさと更新日時は変わらないので、自分のフォルダの読み直しでも同じノートのまま。
+  // 上書き保存と重ならないよう、そのノートの書き込みと 1 つずつ順に行う
+  handle('note.rename', async ({materialId, name}) => {
+    const mid = id(materialId) ?? bad('ノートが不正です');
+    return exclusive(String(mid), async () => {
+      const m = repo.get('material', mid) ?? bad('ノートがありません');
+      if (m.source !== 'note') bad('ノートではありません');
+      const label = noteLabel(name);
+      if (!label) bad('名前を入れてください');
+      const want = sanitizeFileName(`${label}.pdf`);
+      if (want === m.name) return {ok: true, name: m.name};
+      if (!(await fsp.stat(m.path).catch(() => null))?.isFile()) bad('ノートのファイルが見つかりません');
+      const dir = path.dirname(m.path);
+      const fold = (x) => x.normalize('NFC').toLowerCase();
+      const taken = new Set(
+        (await fsp.readdir(dir).catch(() => [])).filter((x) => x !== path.basename(m.path)).map(fold)
+      );
+      const file = path.join(
+        dir,
+        uniqueName(want, (c) => taken.has(fold(c)))
+      );
+      if (file !== m.path) await fsp.rename(m.path, file);
+      repo.updateMaterial(m.id, {name: path.basename(file), path: file});
+      changed();
+      return {ok: true, name: path.basename(file)};
+    });
+  });
 
   // ノートを消す：ファイルはパソコンのゴミ箱へ（描き込んで保存した中身はそのまま。ゴミ箱から戻せる）。記録・注釈・付箋・元の写し・
   // 上の欄の画像・紙の設定も片付ける。開いているほかの窓（横に並べた窓など）には note.removed を知らせ、閉じさせる
