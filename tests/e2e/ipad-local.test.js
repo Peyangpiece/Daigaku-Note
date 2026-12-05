@@ -677,6 +677,51 @@ test(
         {status: 'ok', sub: subNote.s.sub},
         `足した付箋のノートが残る：${JSON.stringify(subNote)}`
       );
+      // 1 つの付箋にノートを何冊でも、名前を付けて作れる（v0.32.0）。同じ名前は (2) を付ける。fresh でなければ今のノートを開く
+      const many = await pg.evaluate(
+        async ({course, sub}) => {
+          const d = window.daigaku;
+          const a = await d['note.open']({
+            courseId: course,
+            roundId: null,
+            sub,
+            paper: 'lined',
+            fresh: true,
+            name: '講義メモ'
+          });
+          const b = await d['note.open']({
+            courseId: course,
+            roundId: null,
+            sub,
+            paper: 'lined',
+            fresh: true,
+            name: '講義メモ.pdf'
+          });
+          const again = await d['note.open']({courseId: course, roundId: null, sub, paper: 'lined'});
+          const st = await d['state.get']();
+          const names = (st.materials?.[course] ?? [])
+            .filter((m) => m.source === 'note' && m.status === 'ok' && m.sub === sub)
+            .map((m) => m.name)
+            .sort();
+          return {
+            created: [a.created, b.created],
+            distinct: a.materialId !== b.materialId,
+            againNew: again.created,
+            names
+          };
+        },
+        {course: note.course, sub: subNote.s.sub}
+      );
+      assert.deepEqual(
+        many,
+        {
+          created: [true, true],
+          distinct: true,
+          againNew: false,
+          names: ['ノート.pdf', '講義メモ (2).pdf', '講義メモ.pdf']
+        },
+        `名前を付けて何冊でも作れる：${JSON.stringify(many)}`
+      );
       // 画面で（動画と同じ手順）：足した付箋の「＋ ノート」→ 方眼 → 書く →「保存しました」→ 授業へ戻る。ノートが付箋に出る
       const ui = await pg.evaluate(async () => {
         const d = window.daigaku;
@@ -696,6 +741,11 @@ test(
       await plus.waitFor({timeout: 30000});
       await plus.click();
       await pg.locator('[role="menuitem"]', {hasText: '方眼'}).first().click();
+      // 名前を聞かれる（v0.32.0）：はじめの値（ノート）のまま作る
+      const ask = pg.locator('dialog.confirm-dialog input');
+      await ask.waitFor({timeout: 10000});
+      assert.equal(await ask.inputValue(), 'ノート', '名前のはじめの値');
+      await pg.locator('dialog.confirm-dialog .btn--primary', {hasText: '作る'}).click();
       await pg.waitForSelector('.pdf-page canvas', {timeout: 60000});
       const box = await pg.locator('.pdf-page').first().boundingBox();
       await pg.mouse.move(box.x + 120, box.y + 200);
@@ -771,7 +821,7 @@ test(
         },
         {course: note.course, id: note.r.materialId}
       );
-      assert.deepEqual(gone, {removed: {ok: true}, left: 2}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
+      assert.deepEqual(gone, {removed: {ok: true}, left: 4}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);

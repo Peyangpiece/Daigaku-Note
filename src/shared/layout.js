@@ -19,7 +19,7 @@ export function layoutBase(name) {
     .normalize('NFKC')
     .replace(/\.[^.]+$/, '')
     .replace(LAYOUT_ALL, '')
-    .replace(/[\s()（）\[\]【】_\-・]/g, '')
+    .replace(/[\s()（）[\]【】_\-・]/g, '')
     .toLowerCase();
 }
 

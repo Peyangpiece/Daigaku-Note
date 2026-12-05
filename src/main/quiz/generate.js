@@ -1,7 +1,7 @@
 // クイズの生成（SPEC §11.5）。回の資料の本文から、Claude API の構造化出力で問題を作り、検査・根拠照合・検算をして保存する。
 // client は @anthropic-ai/sdk の Anthropic（テストでは同じ形の偽物を渡す）。呼ぶのはメインプロセスだけ。
 import {ulid} from '../../shared/ids.js';
-import {BLANK, DEFAULT_MIX, TAGS, TYPES, checkQuiz, findQuote, mixText, norm} from '../../shared/quiz.js';
+import {BLANK, DEFAULT_MIX, TAGS, TYPES, checkQuiz, findQuote, mixText} from '../../shared/quiz.js';
 import {collectText} from './extract.js';
 
 export const MODELS = {
@@ -370,6 +370,3 @@ function halveMix(mix) {
   for (const [k, n] of Object.entries(mix)) out[k] = n > 0 ? Math.max(k === 'choice' ? 1 : 0, Math.floor(n / 2)) : 0;
   return out;
 }
-
-/** 本文が同じかを比べる（重複問題の確認などに使う） */
-export const sameText = (a, b) => norm(a) === norm(b);

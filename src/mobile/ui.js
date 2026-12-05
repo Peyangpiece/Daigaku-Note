@@ -41,15 +41,3 @@ export function sheet(html, onReady = () => {}) {
     onReady(back.querySelector('.m-sheet'), close);
   });
 }
-
-/** はい／いいえを聞く */
-export const confirmSheet = (message, ok = 'OK') =>
-  sheet(
-    `<p class="m-sheet__msg"></p><div class="m-row"><button class="m-btn" data-v="no">やめる</button><button class="m-btn m-btn--primary" data-v="yes"></button></div>`,
-    (el, close) => {
-      el.querySelector('.m-sheet__msg').textContent = message;
-      el.querySelector('[data-v="yes"]').textContent = ok;
-      el.querySelector('[data-v="yes"]').onclick = () => close(true);
-      el.querySelector('[data-v="no"]').onclick = () => close(false);
-    }
-  );

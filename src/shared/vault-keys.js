@@ -29,33 +29,3 @@ export function fingerprint(master) {
   h.update(enc.encode('palette-note/fingerprint'));
   return hex(h.digest()).slice(0, 8).toUpperCase();
 }
-
-// ---- 鍵を iPad に渡す QR（パソコンの 設定 → データ → Google ドライブ。docs/SYNC.md §3）----
-export const KEY_QR_PREFIX = 'palettenote-key:1:';
-
-const b64url = (b) =>
-  btoa(String.fromCharCode(...b))
-    .replace(/\+/g, '-')
-    .replace(/\//g, '_')
-    .replace(/=+$/, '');
-const fromB64url = (s) => {
-  const t = s.replace(/-/g, '+').replace(/_/g, '/');
-  return Uint8Array.from(atob(t + '='.repeat((4 - (t.length % 4)) % 4)), (c) => c.charCodeAt(0));
-};
-
-/** QR の中身：印・鍵・指紋 */
-export const keyQr = (master) => `${KEY_QR_PREFIX}${b64url(master)}:${fingerprint(master)}`;
-
-/** QR の中身 → 鍵（形が違う・指紋が合わない（読み違え）ときは null） */
-export function readKeyQr(text) {
-  const s = String(text ?? '').trim();
-  if (!s.startsWith(KEY_QR_PREFIX)) return null;
-  const [k, fp] = s.slice(KEY_QR_PREFIX.length).split(':');
-  try {
-    const master = fromB64url(k ?? '');
-    if (master.length !== VAULT_KEY_BYTES || fingerprint(master) !== fp) return null;
-    return master;
-  } catch {
-    return null;
-  }
-}

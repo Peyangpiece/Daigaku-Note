@@ -26,11 +26,6 @@ export const TAPE_PATTERN_LABEL = {
   course: '授業ごと'
 };
 export const LICENSES = ['personal', 'share', 'remix'];
-export const LICENSE_LABEL = {
-  personal: '配らない（自分だけで使う）',
-  share: 'そのまま配ってよい',
-  remix: '手を加えて配ってよい'
-};
 // シールを貼れる場所（SPEC-KISEKAE §5）。
 // round（回の付箋の角）・file（資料のイラスト。種類 kind ごと）・bookmark（授業のページの、付箋のある資料の目印の先）は 1 枚ずつで、貼る位置は決まっている
 export const STICKER_PLACES = ['folder', 'home', 'heading', 'viewer', 'round', 'file', 'bookmark'];
@@ -62,7 +57,6 @@ export const FILE_KIND_LABEL = {
   other: 'その他'
 };
 export const BOOKMARK_SHAPES = ['tag', 'ribbon', 'round'];
-export const BOOKMARK_SHAPE_LABEL = {tag: 'タグ', ribbon: 'リボン', round: '丸'};
 export const ROUND_COLORS = 5; // 付箋の色（授業ページの回の付箋は第 1 回から順に、6 回目からはまた 1 色目。PDF のメモはこの 5 色から選ぶ）
 // 回の付箋のはじめの色（tokens.css の --pop1〜5 と同じ）
 export const ROUND_DEFAULTS = ['#ffe14d', '#ff9ec4', '#6fe3b8', '#7cccff', '#ffad5c'];

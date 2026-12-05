@@ -552,8 +552,6 @@ export const NOTEBOOKS = NB.map(([format, cover, points]) => ({
   points,
   niche: NICHE.has(format)
 }));
-/** ノートの品の、はじめの紙の設定 */
-export const designOf = (item) => cleanDesign({format: item?.format});
 
 /** 色の明るさ（0〜1。WCAG の相対輝度） */
 function luminance(c) {
