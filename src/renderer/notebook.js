@@ -1,6 +1,6 @@
 // 授業の回のノート（SPEC §8.6）を開く。なければ作る（A4 縦の白紙の PDF。白い紙に青い罫線。横罫・方眼、行の間 6・7 mm）。
 // 授業ページの回の付箋の「＋ ノート」（紙を選ぶ）と、PDF の編集画面の「ノート」「横に並べる」（前に選んだ紙）から使う
-import {confirmDialog, toast} from './ui-kit.js';
+import {confirmDialog, promptDialog, toast} from './ui-kit.js';
 import {navigate, reload, state} from './store.js';
 import {notePapers, stationeryState} from '../shared/stationery.js';
 import {LEGACY_PAPER_KEYS} from '../shared/notebooks.js';
@@ -88,13 +88,6 @@ export async function headingPng(text) {
   return blob ? new Uint8Array(await blob.arrayBuffer()) : null;
 }
 
-/** 回のノートがもうあるか（PDF の編集画面の「ノート」「◫ 横に並べる」：なければ紙を選んでから作る） */
-export function hasNote(courseId, roundId) {
-  return (state.data?.materials?.[courseId] ?? []).some(
-    (m) => m.source === 'note' && (m.round_id ?? null) === (roundId ?? null) && m.status === 'ok' && !m.copyOf
-  );
-}
-
 /** PDF の編集画面から開いたノートの、戻り先の資料（このパソコンの今の窓のあいだだけ覚える） */
 export const noteFrom = (noteId) => {
   try {
@@ -104,8 +97,59 @@ export const noteFrom = (noteId) => {
   }
 };
 
-/** 回のノートを用意する（なければ作る）。戻り：{materialId, created} か null（失敗。知らせは出した） */
-async function ensureNote(courseId, roundId, paper = notePaper(), sub = '') {
+/** 紙を選ぶメニューの並び：[[鍵, 「✓ 名前」]]（cur に ✓。はじめは前に選んだ紙）。付箋・編集画面・資料のメニューで同じものを使う */
+export function paperChoices(cur = notePaper().key) {
+  return notePaperList().map((p) => [p.key, `${p.key === cur ? '✓ ' : '　 '}${p.label}`]);
+}
+
+/** その付箋のノート（授業は回ごと、自分のフォルダは sub を渡すと下のフォルダごと）。並べたときの写し（copyOf）は除く */
+export function roundNotes(courseId, roundId, sub = null) {
+  return (state.data?.materials?.[courseId] ?? []).filter(
+    (m) =>
+      m.source === 'note' &&
+      m.status === 'ok' &&
+      !m.copyOf &&
+      (sub == null ? (m.round_id ?? null) === (roundId ?? null) : (m.sub ?? '') === sub)
+  );
+}
+
+/** ノートを開く。from は開いてきた資料（ノートの「‹ 資料」で戻る先。このパソコンの今の窓のあいだだけ覚える） */
+export function openNote(id, from = null) {
+  try {
+    if (from) sessionStorage.setItem(`note.from.${id}`, from);
+    else sessionStorage.removeItem(`note.from.${id}`);
+  } catch {
+    // 覚えられなくても開ける（戻るボタンが出ないだけ）
+  }
+  navigate(`/viewer/${id}`);
+}
+
+/**
+ * 新しいノートの名前を聞く（v0.32.0）。はじめの値は、その付箋にまだなければ「ノート」（授業の回は「ノート 第3回」）、
+ * あれば「ノート 2」「ノート 3」…。戻り：名前か null（キャンセル）
+ */
+export async function askNoteName(courseId, roundId, sub = '') {
+  const course = state.data?.courses?.find((c) => c.id === courseId);
+  const round = (state.data?.rounds?.[courseId] ?? []).find((r) => r.id === roundId);
+  const base =
+    course?.kind === 'folder' || !round || round.user_made
+      ? 'ノート'
+      : round.number > 0
+        ? `ノート 第${round.number}回`
+        : 'ノート その他';
+  const here = roundNotes(courseId, roundId, course?.kind === 'folder' ? sub : null);
+  const taken = new Set(here.map((m) => String(m.name).replace(/\.pdf$/i, '')));
+  let value = base;
+  for (let i = 2; taken.has(value); i++) value = `${base} ${i}`;
+  const name = await promptDialog('ノートの名前', {value, ok: '作る', maxlength: 80});
+  return name == null ? null : name.trim() || value;
+}
+
+/**
+ * 回のノートを用意する（なければ作る。fresh なら、あっても新しく作る）。name は新しく作るときの名前。
+ * 戻り：{materialId, created} か null（失敗。知らせは出した）
+ */
+async function ensureNote(courseId, roundId, paper = notePaper(), sub = '', {fresh = false, name = ''} = {}) {
   const text = noteHeading(courseId, roundId);
   const r = await api['note.open']({
     courseId,
@@ -113,7 +157,9 @@ async function ensureNote(courseId, roundId, paper = notePaper(), sub = '') {
     sub, // 自分のフォルダの付箋（下のフォルダ）のノート
     paper: paper.design ?? {type: paper.type, gap: paper.gap},
     header: await headingPng(text),
-    headerText: text
+    headerText: text,
+    fresh,
+    name
   });
   if (r?.error) {
     toast(r.error, {error: true});
@@ -126,23 +172,20 @@ async function ensureNote(courseId, roundId, paper = notePaper(), sub = '') {
 }
 
 /** 回のノートを開く（なければ作る）。from は戻り先の資料の id（PDF の編集画面から開いたとき）。paper は作るときの紙 */
-export async function openNotebook(courseId, roundId, {from = null, paper = undefined, sub = ''} = {}) {
-  const r = await ensureNote(courseId, roundId, paper, sub);
-  if (!r) return;
-  try {
-    if (from) sessionStorage.setItem(`note.from.${r.materialId}`, from);
-    else sessionStorage.removeItem(`note.from.${r.materialId}`);
-  } catch {
-    // 覚えられなくても開ける（戻るボタンが出ないだけ）
-  }
-  navigate(`/viewer/${r.materialId}`);
+export async function openNotebook(
+  courseId,
+  roundId,
+  {from = null, paper = undefined, sub = '', fresh = false, name = ''} = {}
+) {
+  const r = await ensureNote(courseId, roundId, paper, sub, {fresh, name});
+  if (r) openNote(r.materialId, from);
 }
 
 /**
  * 回のノートを PDF の右に並べて開く（なければ作る）。同じ窓の中で左に PDF（from）、右にノートを出し、両方に同時に書ける（#/split）
  */
-export async function openNotebookSide(courseId, roundId, {paper = undefined, from} = {}) {
-  const r = await ensureNote(courseId, roundId, paper);
+export async function openNotebookSide(courseId, roundId, {paper = undefined, from, fresh = false, name = ''} = {}) {
+  const r = await ensureNote(courseId, roundId, paper, '', {fresh, name});
   if (!r) return;
   openSplit(from, r.materialId);
 }

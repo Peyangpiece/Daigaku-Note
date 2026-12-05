@@ -112,7 +112,6 @@ export function renderFolder({data}, course) {
   const base = [...(course.rootHidden && !root.length ? [] : ['']), ...others, ...added];
   // 右クリック →「並べ替え」で並べた並びがあれば、それに合わせる（新しい付箋は後ろ）。色はもとの並びの順で決めておき、並べ替えても変わらない
   const order = applyOrder(base, (x) => x, data.settings?.order?.[`course:${course.id}`]);
-  const hasNote = (ms) => ms.some((m) => m.source === 'note' && m.status === 'ok');
   const titleOf = (sub) => (sub ? sub.split('/').pop() : (round?.title_user ?? ''));
   const notes = order
     .map((sub) => {
@@ -131,7 +130,7 @@ export function renderFolder({data}, course) {
       <header class="round-note__head" data-rename-box>${head}</header>
       ${ms.length ? `<div class="round-note__files">${ms.map((m) => fileCard(m, course)).join('')}</div>` : '<p class="round-note__none">ここにファイルをドラッグ</p>'}
       <div class="round-notebook">${
-        hasNote(ms) || !round
+        !round
           ? ''
           : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" data-sub="${esc(sub)}" aria-haspopup="menu" title="この付箋のノートを作る"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`
       }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button><button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>

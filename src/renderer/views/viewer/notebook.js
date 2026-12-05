@@ -8,11 +8,13 @@
 import {
   notePaperList,
   paperKeyOf,
-  hasNote,
+  askNoteName,
+  paperChoices,
+  roundNotes,
+  openNote,
   headingPng,
   noteFrom,
   noteHeading,
-  notePaper,
   openNotebook,
   openNotebookSide,
   openSplit,
@@ -218,25 +220,48 @@ export const methods = {
    * 同じ回のノートを開く・横に並べる（「ノート」「◫ 横に並べる」）。まだノートがなければ、授業画面の「＋ ノート」と同じく紙を選んでから作る
    * （選んだ紙は次の初期値）。あれば、すぐ開く
    */
+  /**
+   * 「ノート」「横に並べる」：この回のノートを開く。1 冊ならそれを、2 冊以上なら選ぶメニュー（と「新しいノート…」）、
+   * なければ紙を選び、名前を付けて作る（v0.32.0。1 つの付箋に何冊でも）
+   */
   roundNote(btn, side) {
     const {course_id: courseId, round_id: roundId} = this.material;
-    const go = async (paper) => {
+    const open = async (id) => {
       await this.settle();
-      if (side) await openNotebookSide(courseId, roundId, {paper, from: this.materialId});
-      else await openNotebook(courseId, roundId, {from: this.materialId, paper});
+      if (side) openSplit(this.materialId, id);
+      else openNote(id, this.materialId);
     };
-    if (hasNote(courseId, roundId)) return go(undefined);
-    const cur = notePaper().key;
-    const html = notePaperList()
-      .map(
-        (p) =>
-          `<button type="button" role="menuitem" data-paper="${p.key}">${p.key === cur ? '✓ ' : '　 '}${esc(p.label)}</button>`
-      )
-      .join('');
-    this.toggleBarMenu(btn, () =>
-      this.openBarMenu(btn, 'ノートの紙', html, (b) => {
+    const create = async (paper) => {
+      const name = await askNoteName(courseId, roundId);
+      if (name == null) return;
+      await this.settle();
+      const opts = {paper, from: this.materialId, fresh: true, name};
+      if (side) await openNotebookSide(courseId, roundId, opts);
+      else await openNotebook(courseId, roundId, opts);
+    };
+    const papers = () =>
+      paperChoices()
+        .map(([k, l]) => `<button type="button" role="menuitem" data-paper="${k}">${esc(l)}</button>`)
+        .join('');
+    const pickPaper = () =>
+      this.openBarMenu(btn, 'ノートの紙', papers(), (b) => {
         setNotePaper(b.dataset.paper);
-        go(notePaperList().find((p) => p.key === b.dataset.paper));
+        create(notePaperList().find((p) => p.key === b.dataset.paper));
+      });
+    const notes = roundNotes(courseId, roundId);
+    if (notes.length === 1) return open(notes[0].id);
+    if (!notes.length) return this.toggleBarMenu(btn, pickPaper);
+    const html =
+      notes
+        .map(
+          (m) =>
+            `<button type="button" role="menuitem" data-note-id="${esc(m.id)}">${esc(String(m.name).replace(/\.pdf$/i, ''))}</button>`
+        )
+        .join('') + '<button type="button" role="menuitem" data-note-new>新しいノート…</button>';
+    this.toggleBarMenu(btn, () =>
+      this.openBarMenu(btn, 'この回のノート', html, (b) => {
+        if (b.dataset.noteId) open(b.dataset.noteId);
+        else pickPaper();
       })
     );
   },
@@ -359,11 +384,8 @@ export const methods = {
     const old = this.notePaperNow && ![2, 3].includes(this.notePaperNow.v);
     const html =
       (old ? '<p class="viewer-pdfmenu__note">いまは前の版の紙（テンプレートの見た目）です</p>' : '') +
-      list
-        .map(
-          (p) =>
-            `<button type="button" role="menuitem" data-paper="${p.key}">${p.key === cur ? '✓ ' : '　 '}${esc(p.label)}</button>`
-        )
+      paperChoices(cur)
+        .map(([k, l]) => `<button type="button" role="menuitem" data-paper="${k}">${esc(l)}</button>`)
         .join('') +
       `<button type="button" role="menuitemcheckbox" aria-checked="${autoPageOn()}" data-auto-page>${autoPageOn() ? '✓ ' : '　 '}下まで書いたら自動でページを足す</button>`;
     this.openBarMenu(btn, 'ノートの紙を変える', html, (b) => {

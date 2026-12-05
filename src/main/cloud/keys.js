@@ -2,6 +2,6 @@
 import {randomBytes} from 'node:crypto';
 import {VAULT_KEY_BYTES} from '../../shared/vault.js';
 
-export {blobName, deriveKeys, fingerprint, keyQr} from '../../shared/vault-keys.js';
+export {blobName, deriveKeys, fingerprint} from '../../shared/vault-keys.js';
 
 export const newMasterKey = () => new Uint8Array(randomBytes(VAULT_KEY_BYTES));

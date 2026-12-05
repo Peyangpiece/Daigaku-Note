@@ -14,6 +14,15 @@ import {sendMain} from '../frames.js';
 import * as trial from '../trial-note.js';
 
 /** ノートのファイル名（回ごと。同じ回フォルダの中でも、自分のフォルダの中でも名前が重ならないように回を入れる） */
+/** 本人が付けたノートの名前（前後の空白と「.pdf」を外し、80 字まで。空なら ''） */
+export function noteLabel(name) {
+  return String(name ?? '')
+    .trim()
+    .replace(/\.pdf$/i, '')
+    .trim()
+    .slice(0, 80);
+}
+
 export function noteName(round) {
   if (!round || round.user_made) return 'ノート.pdf'; // 自分で足した付箋は回の番号を出さない（付箋ごとに別のフォルダ）
   return round.number > 0 ? `ノート 第${round.number}回.pdf` : 'ノート その他.pdf';
@@ -57,7 +66,9 @@ export function register({handle, ctx, repo, files, folders, getWindow, notifyOt
 
   // 回のノートを開く。なければ作る（A4 縦・1 ページ。紙は paper：横罫・方眼、行の間 6・7 mm。header は上の欄に印刷する PNG）。
   // 戻り：{materialId, created}
-  handle('note.open', async ({courseId, roundId, sub = '', paper, header, headerText = ''}) => {
+  // fresh：あっても新しく作る（1 つの付箋に何冊でも。v0.32.0）。name：ノートの名前（ファイルの名前・題。空なら「ノート」など）
+  handle('note.open', async (args) => {
+    const {courseId, roundId, sub = '', paper, header, headerText = '', fresh = false, name = ''} = args ?? {};
     let course = repo.get('course', id(courseId) ?? bad('この授業は見つかりませんでした')) ?? bad('授業がありません');
     const term = repo.get('term', course.term_id) ?? bad('学期がありません');
     let round = null;
@@ -73,11 +84,14 @@ export function register({handle, ctx, repo, files, folders, getWindow, notifyOt
     const folderCourse = course;
     if (subDir) course = {...course, dir: subDir};
     return exclusive(`open:${course.id}:${round?.id ?? ''}:${subDir ?? ''}`, async () => {
-      const have = subDir
-        ? (repo
-            .listMaterials(course.id)
-            .find((m) => m.source === 'note' && m.status === 'ok' && path.dirname(m.path) === subDir) ?? null)
-        : noteOf(course.id, round?.id);
+      const have =
+        fresh === true
+          ? null
+          : subDir
+            ? (repo
+                .listMaterials(course.id)
+                .find((m) => m.source === 'note' && m.status === 'ok' && path.dirname(m.path) === subDir) ?? null)
+            : noteOf(course.id, round?.id);
       if (have) return {materialId: have.id, created: false};
       const d = cleanPaper(paper);
       const head = okHeader(header);
@@ -94,12 +108,16 @@ export function register({handle, ctx, repo, files, folders, getWindow, notifyOt
               ? ` 第${round.number}回`
               : ' その他';
       const subName = subDir && subDir !== folderCourse.dir ? ` ${path.basename(subDir)}` : '';
-      const bytes = await createNotePdf(d, {title: `${course.name}${label}${subName} ノート`, header: head});
+      const own = noteLabel(name);
+      const bytes = await createNotePdf(d, {
+        title: `${course.name}${label}${subName} ${own || 'ノート'}`,
+        header: head
+      });
       const r = await files.addOwn({
         term,
         course,
         round,
-        name: folder ? 'ノート.pdf' : noteName(round),
+        name: own ? `${own}.pdf` : folder ? 'ノート.pdf' : noteName(round),
         data: bytes,
         source: 'note'
       });

@@ -9,7 +9,7 @@ import {createHash} from 'node:crypto';
 import {createPusher} from '../src/main/cloud/sync.js';
 import {newMasterKey, fingerprint as pcFingerprint} from '../src/main/cloud/keys.js';
 import {openBlob} from '../src/shared/vault.js';
-import {deriveKeys, fingerprint, keyQr, readKeyQr, KEY_QR_PREFIX} from '../src/shared/vault-keys.js';
+import {deriveKeys, fingerprint} from '../src/shared/vault-keys.js';
 import {pull, wanted} from '../ipad/src/cloud/pull.js';
 import {codeOf, createDriveReader, emailOf, exchange, refresh, startLogin} from '../ipad/src/cloud/google.js';
 import {GOOGLE_IOS} from '../src/shared/google-client.js';
@@ -76,15 +76,9 @@ function setup() {
   return {drive, master, pusher, mats, setDb: (t) => (dbText = t)};
 }
 
-test('鍵の QR：パソコンが出した QR から同じ鍵を受け取る。指紋が合わない・形が違うものは受け取らない', () => {
+test('鍵の指紋：パソコンと iPad で同じ（同じ鍵か確かめるときに見比べる）', () => {
   const master = newMasterKey();
-  const q = keyQr(master);
-  assert.ok(q.startsWith(KEY_QR_PREFIX));
-  assert.deepEqual(readKeyQr(q), master);
   assert.equal(fingerprint(master), pcFingerprint(master));
-  const bad = q.slice(0, -1) + (q.endsWith('A') ? 'B' : 'A'); // 指紋を 1 文字変えた（読み違え）
-  for (const t of [bad, '', 'hello', `${KEY_QR_PREFIX}abc:1234`, 'http://10.0.0.2:47390/m/#d=x'])
-    assert.equal(readKeyQr(t), null, t);
 });
 
 test('読み込み：パソコンが送ったデータベース・資料・アプリのファイルを、暗号化したまま iPad に置く', async () => {

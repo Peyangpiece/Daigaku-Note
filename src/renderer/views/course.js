@@ -183,13 +183,12 @@ export function quizLine(round, list, course, quiz, gen, hasKey, _where = 'こ�
 }
 
 /**
- * 回のノート（SPEC §8.6）：A4 縦の白紙のノート（PDF）。まだなければ「＋ ノート」（押すと紙を選んで作る）。
+ * 回のノート（SPEC §8.6）：A4 縦の白紙のノート（PDF）。「＋ ノート」で紙を選び、名前を付けて作る（何冊でも）。
  * 作ったあとは、付箋の資料の並びに青い表紙のノートとして出る（押すと開く）
  */
 function notebookLine(round, list, course) {
-  const note = list.some((m) => m.source === 'note' && m.status === 'ok')
-    ? ''
-    : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="この回のノートを作る" aria-haspopup="menu"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`;
+  // 1 つの付箋にノートを何冊でも作れる（v0.32.0）。押すと紙を選び、名前を付けて作る
+  const note = `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="この回のノートを作る" aria-haspopup="menu"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`;
   // 付箋にファイルを入れる（パソコンのファイルを選ぶ。元のファイルは残る）。ドラッグでも入れられる
   const file = `<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button>`;
   // 自分で足した付箋だけ消せる（LMS の回は次の同期でまた出るため消さない）

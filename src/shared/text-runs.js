@@ -2,7 +2,6 @@
 // runs は [[始め, 終わり, 色], …]：本文（body）の何文字目から何文字目まで（UTF-16 の位置。終わりは含まない）を何色にするか。
 // 始めの順に並べ、重ならない。箱の色（style.color）と同じ色の所は持たない（箱の色を変えたらその色になる所）
 export const RUNS_MAX = 200;
-export const ALIGNS = ['left', 'center', 'right'];
 
 const isHex = (v) => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
 

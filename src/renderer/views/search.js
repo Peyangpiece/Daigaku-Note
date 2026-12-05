@@ -13,7 +13,6 @@ export function searchFor(q) {
   st.q = String(q ?? '').slice(0, 200);
   st.result = null;
 }
-export const searchQuery = () => st.q;
 
 const mark = (h) => `${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}`;
 

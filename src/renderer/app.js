@@ -40,7 +40,9 @@ import {isReordering, startReorder} from './reorder.js';
 import './swipe.js'; // トラックパッドの 2 本指の横スワイプで戻る・進む
 import {
   notePaperList,
-  notePaper,
+  askNoteName,
+  paperChoices,
+  roundNotes,
   openNotebook,
   openNotebookSide,
   openSplit,
@@ -717,28 +719,23 @@ document.addEventListener('click', async (e) => {
     else if (action === 'round-notebook') {
       // 紙を選んで作る（前に選んだ紙に ✓。選んだ紙は次の初期値になる）
       const r = el.getBoundingClientRect();
-      const cur = notePaper().key;
       // いちばん下は「アナログノート」：Palette スキャンノートを撮って取り込む（scan-dialog.js。docs/SPEC-SCAN.md）
-      openMenu(
-        'ノートの紙',
-        [
-          ...notePaperList().map((p) => [p.key, `${p.key === cur ? '✓ ' : '　 '}${p.label}`]),
-          ['scan', '　 アナログノート…']
-        ],
-        r.left,
-        r.bottom + 4,
-        async (key) => {
-          if (key === 'scan')
-            return openScan({courseId: el.dataset.courseId, roundId: el.dataset.roundId, sub: el.dataset.sub || ''});
-          setNotePaper(key);
-          el.disabled = true;
-          await openNotebook(el.dataset.courseId, el.dataset.roundId, {
-            paper: notePaperList().find((p) => p.key === key),
-            sub: el.dataset.sub || ''
-          });
-          el.disabled = false;
-        }
-      );
+      openMenu('ノートの紙', [...paperChoices(), ['scan', '　 アナログノート…']], r.left, r.bottom + 4, async (key) => {
+        if (key === 'scan')
+          return openScan({courseId: el.dataset.courseId, roundId: el.dataset.roundId, sub: el.dataset.sub || ''});
+        setNotePaper(key);
+        // 名前を付けて、新しく作る（1 つの付箋に何冊でも。v0.32.0）
+        const name = await askNoteName(el.dataset.courseId, el.dataset.roundId, el.dataset.sub || '');
+        if (name == null) return;
+        el.disabled = true;
+        await openNotebook(el.dataset.courseId, el.dataset.roundId, {
+          paper: notePaperList().find((p) => p.key === key),
+          sub: el.dataset.sub || '',
+          fresh: true,
+          name
+        });
+        el.disabled = false;
+      });
     } else if (action === 'open-material') {
       const r = await api['material.open']({materialId: el.dataset.id});
       if (r?.error) toast(r.error, {error: true});
@@ -1241,10 +1238,8 @@ function openMaterialMenu(id, x, y) {
     m.source === 'note'
       ? roundList.filter((x) => sameRound(x) && /\.pdf$/i.test(x.name) && !['note', 'export'].includes(x.source))
       : [];
-  const splitNote =
-    pdf && m.source !== 'note' && m.round_id
-      ? (roundList.find((x) => sameRound(x) && x.source === 'note') ?? null)
-      : undefined;
+  // 回の PDF：同じ回のノート（何冊でも。v0.32.0）。ノートでない資料・回のない資料は undefined（メニューに出さない）
+  const splitNotes = pdf && m.source !== 'note' && m.round_id ? roundNotes(course.id, m.round_id) : undefined;
   // 自分のフォルダの資料は、パソコンのフォルダの中の場所がそのまま並びなので、付箋のあいだでは移さない
   const moves =
     course.kind === 'folder'
@@ -1262,7 +1257,7 @@ function openMaterialMenu(id, x, y) {
     // 授業の PDF（LMS から取ったもの）・自分で入れたファイル・自分のフォルダのファイル。写し（copyOf）は元の資料のメニューから
     ...(m.source !== 'note' && m.source !== 'export' && !m.copyOf ? [['trash', '削除…']] : []),
     ...(splitPdfs.length ? [['split-pdf', 'PDF と並べて開く…']] : []),
-    ...(splitNote !== undefined ? [['split-note', 'ノートと並べて開く']] : []),
+    ...(splitNotes ? [['split-note', splitNotes.length > 1 ? 'ノートと並べて開く…' : 'ノートと並べて開く']] : []),
     ...(m.source === 'note' ? [['trash-note', 'ノートを削除…']] : [])
   ];
   openMenu(m.name, items, x, y, (what) => {
@@ -1281,18 +1276,28 @@ function openMaterialMenu(id, x, y) {
         (pid) => openSplit(pid, id)
       );
     } else if (what === 'split-note') {
-      if (splitNote) return openSplit(id, splitNote.id);
-      // まだノートがなければ、紙を選んで作ってから並べる
-      const cur = notePaper().key;
+      // まだノートがなければ、紙を選び、名前を付けて作ってから並べる
+      const create = () => {
+        openMenu('ノートの紙', paperChoices(), x, y, async (key) => {
+          setNotePaper(key);
+          const name = await askNoteName(course.id, m.round_id);
+          if (name == null) return;
+          openNotebookSide(course.id, m.round_id, {
+            paper: notePaperList().find((p) => p.key === key),
+            from: id,
+            fresh: true,
+            name
+          });
+        });
+      };
+      if (splitNotes.length === 1) return openSplit(id, splitNotes[0].id);
+      if (!splitNotes.length) return create();
       openMenu(
-        'ノートの紙',
-        notePaperList().map((p) => [p.key, `${p.key === cur ? '✓ ' : '　 '}${p.label}`]),
+        '並べて開くノート',
+        [...splitNotes.map((n) => [n.id, n.name.replace(/\.pdf$/i, '')]), ['new', '新しいノート…']],
         x,
         y,
-        (key) => {
-          setNotePaper(key);
-          openNotebookSide(course.id, m.round_id, {paper: notePaperList().find((p) => p.key === key), from: id});
-        }
+        (nid) => (nid === 'new' ? create() : openSplit(id, nid))
       );
     }
     // 移す先は回の数だけあるので、選んでから 2 つ目のメニューで出す（ドラッグでも移せる）

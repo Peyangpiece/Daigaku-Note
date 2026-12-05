@@ -31,7 +31,7 @@ const PATTERNS = [
   // Week 3・Lecture 3・Lesson 03・Session 3・Class 3・Lec.3・Wk3
   /\b(?:week|wk|lecture|lec|lesson|session|class)\.?\s*#?\s*0?([0-9]{1,2})\b/i,
   // L03・L3（単独のトークン）
-  /(?:^|[\s_\-\[(（])L0?([0-9]{1,2})(?=$|[\s_\-\]）)．.])/,
+  /(?:^|[\s_\-[(（])L0?([0-9]{1,2})(?=$|[\s_\-\]）)．.])/,
   // #3
   /#\s*0?([0-9]{1,2})\b/
 ];
