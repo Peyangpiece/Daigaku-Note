@@ -63,6 +63,7 @@
   font-size: var(--fs-small);
   font-weight: 700;
   writing-mode: vertical-rl;
+  white-space: nowrap; /* 縦書きの字を 1 列に（v0.32.4。しまったパネルの高さで折り返し、「シール帳」が「シ」だけになっていた） */
   letter-spacing: 0.2em;
   cursor: pointer;
   opacity: 0;

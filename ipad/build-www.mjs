@@ -54,6 +54,12 @@ writeFileSync(
       .map((name) => ({name, sql: readFileSync(path.join(migDir, name), 'utf8')}))
   )
 );
+// アプリの版（設定 → 情報 に出す。src/local/version.js を package.json の版で書き換える）
+const {version} = JSON.parse(readFileSync(path.join(repo, 'package.json'), 'utf8'));
+writeFileSync(
+  p('src', 'local', 'version.js'),
+  `// 組み立て（ipad/build-www.mjs）が書いた版\nexport const VERSION = ${JSON.stringify(version)};\n`
+);
 const {localIndexHtml} = await import(pathToFileURL(path.join(repo, 'src', 'local', 'index-html.js')).href);
 writeFileSync(
   p('src', 'renderer', 'index.html'),

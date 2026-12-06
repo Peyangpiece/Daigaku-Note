@@ -70,7 +70,7 @@ export async function readBase(m, originalsDir) {
 export async function overwritePdf({repo, material, annotations, images = new Map(), originalsDir}) {
   let m = material;
   const cur = await fsp.readFile(m.path).catch(() => {
-    throw err('missing', 'PDF を読めませんでした（移動または削除された可能性があります）');
+    throw err('missing', 'PDF を読めませんでした（移されたか消された可能性があります）');
   });
   // 前の上書き保存が、ファイルを置き換えたあと記録を直す前に止まっていた（アプリが落ちたなど）：記録を直して続ける。
   // 置き換える前に止まっていたなら、置き換えの記録を捨てるだけ

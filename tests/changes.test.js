@@ -8,6 +8,12 @@ import {apply, collect, deviceId, prune, relParts, removedNoteFiles, renameNoteF
 /** 変更の記録の最後の番号（当てた変更を記録していないか確かめる） */
 const lastSeq = (db) => db.prepare('SELECT MAX(seq) AS s FROM change_log').get()?.s ?? 0;
 
+/**
+ * 時計を 1 刻み進める。変更の時刻はデータベースの時計（strftime('now')）で、Windows はおよそ 15.6 ms ごとにしか進まない。
+ * 刻みの中で 2 つの端末が書くと時刻が同じになり、端末の番号の大きいほうが残る（テストの順と違う結果になる）
+ */
+const tick = () => new Promise((r) => setTimeout(r, 20));
+
 async function device(name) {
   const {db} = await openDatabase(':memory:');
   deviceId(db, () => name);
@@ -63,7 +69,8 @@ test('当てる：ほかの端末の行が入り、当てた変更は記録し�
   assert.deepEqual(res.conflicts, []);
   assert.equal(pad.repo.get('round', r.id).title, '原価企画');
   assert.equal(lastSeq(pad.db), before, '当てたものは記録しない');
-  // iPad で書いたものはパソコンへ
+  // iPad で書いたものはパソコンへ（パソコンが書いた時刻より後に）
+  await tick();
   pad.repo.update('round', r.id, {title_user: 'iPad で直した'});
   sendTo(pad, pc);
   assert.equal(pc.repo.get('round', r.id).title_user, 'iPad で直した');
@@ -78,7 +85,7 @@ test('同じ行を両方で変えた：時刻の新しいほうを残す（古�
   const s1 = lastSeq(pc.db);
   const s2 = lastSeq(pad.db);
   pc.repo.update('course', c.id, {color: 2});
-  await new Promise((r) => setTimeout(r, 5));
+  await tick();
   pad.repo.update('course', c.id, {color: 5}); // あとから iPad で
   const toPad = sendTo(pc, pad, s1);
   assert.equal(toPad.skipped, 1, 'パソコンの変更のほうが古い');
@@ -95,7 +102,7 @@ test('消したもの：ほかの端末からも消える。消したあとに�
   const a = pc.repo.saveAnnotation('h1', null, {page: 1, kind: 'text', rect_json: '{}', body: 'メモ'});
   sendTo(pc, pad);
   const old = collect(pc.db).changes; // 書いたときの変更（古い）
-  await new Promise((r) => setTimeout(r, 5));
+  await tick();
   const s = lastSeq(pad.db);
   pad.repo.removeAnnotation('h1', a.id);
   sendTo(pad, pc, s);

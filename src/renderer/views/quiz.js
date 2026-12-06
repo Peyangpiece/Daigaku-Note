@@ -632,7 +632,7 @@ export function renderQuizEdit({data}, route) {
         <div class="actions">
           ${q.review ? `<button class="btn btn--small" data-action="qe-ok" data-id="${esc(q.id)}">確かめた（要確認を外す）</button>` : ''}
           ${q.report_reason ? `<button class="btn btn--small" data-action="qe-unreport" data-id="${esc(q.id)}">報告を取り消す</button>` : ''}
-          <button class="btn btn--small btn--danger btn--quiet" data-action="qe-delete" data-id="${esc(q.id)}">削除</button>
+          <button class="btn btn--small btn--danger btn--quiet" data-action="qe-delete" data-id="${esc(q.id)}">消す</button>
         </div>
       </section>`;
     })
@@ -678,8 +678,7 @@ export async function quizEditAction(action, el) {
   if (action === 'qe-ok') patch = {reviewed: true};
   else if (action === 'qe-unreport') patch = {report: null};
   else if (action === 'qe-delete') {
-    if (!(await confirmDialog('この問題を削除しますか？（記録は残ります）', {ok: '削除する', danger: true})))
-      return true;
+    if (!(await confirmDialog('この問題を消しますか？（記録は残ります）', {ok: '消す', danger: true}))) return true;
     patch = {deleted: true};
   } else return false;
   const r = await api['question.update']({questionId: id, patch});
