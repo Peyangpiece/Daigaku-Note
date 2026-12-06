@@ -64,6 +64,21 @@ jobs:
       - if: steps.d.outputs.skip != 'true'
         working-directory: ipad
         run: npm install --no-audit --no-fund && npm run build
+      # Xcode：入っている中でいちばん新しい正式版を使う（beta・Release Candidate は使わない。App Store Connect は beta の SDK で作ったものを受け付けない）。
+      # Apple は 2027 年 4 月から iOS 27 の SDK で作ったものしか受け付けない。GitHub の macOS に Xcode 27 が入れば、何も変えずにそれを使う。
+      # プルリクエストのシミュレータ向けの作りも同じ Xcode なので、新しい Xcode で作れなくなれば、公開の前にプルリクエストで分かる
+      - if: steps.d.outputs.skip != 'true'
+        shell: bash
+        run: |
+          v=$(ls -d /Applications/Xcode_*.app | sed -E 's#.*/Xcode_##; s#\.app$##' | grep -E '^[0-9]+(\.[0-9]+)*$' \
+            | sort -t. -k1,1n -k2,2n -k3,3n | tail -n 1)
+          sudo xcode-select -s "/Applications/Xcode_$v.app"
+          xcodebuild -version
+          sdk=$(xcrun --sdk iphoneos --show-sdk-version)
+          echo "Xcode $v・iOS SDK $sdk"
+          if [ "${sdk%%.*}" -lt 27 ] && [ "$(date -u +%Y%m%d)" -ge 20270301 ]; then
+            echo "::warning::iOS $sdk の SDK で作っています。2027 年 4 月からは iOS 27 の SDK（Xcode 27）で作らないと TestFlight に送れません"
+          fi
       # プルリクエスト：シミュレータ向けに作れるか（署名しない）
       - if: steps.d.outputs.skip != 'true' && steps.d.outputs.upload != 'true'
         shell: bash # pipefail：xcodebuild の失敗を tail で隠さない
