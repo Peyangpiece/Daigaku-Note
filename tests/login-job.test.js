@@ -130,3 +130,37 @@ test('利用規約：いまの版に同意していなければ、同期もロ�
   assert.equal((await jobs.run({kind: 'login', payload: {}})).status, 'terms-required');
   assert.equal(ran, 0);
 });
+
+test('なくした LMS の接続（慶應義塾大学の K-LMS。v0.32.3）は、同期・ログインで失敗させず飛ばす', async () => {
+  const {createRegistry} = await import('../src/main/connectors/index.js');
+  const registry = createRegistry({recipes: [{id: 'manabo'}], recipeExecutorFactory: () => ({})});
+  const gone = {id: 'k', kind: 'recipe', connector_id: 'canvas', label: 'K-LMS', status: 'ok'};
+  const kept = {id: 'm', kind: 'recipe', connector_id: 'manabo', label: 'manabo', status: 'ok'};
+  assert.equal(registry.supports(gone), false);
+  assert.equal(registry.supports(kept), true);
+  const ran = [];
+  const ctx = {
+    repo: {
+      listTerms: () => [{id: 't', start_date: '2000-01-01', end_date: '2999-12-31'}],
+      listConnections: () => [gone, kept],
+      getSetting: agreed
+    },
+    registry: {supports: registry.supports, forConnection: (c) => c.id},
+    browser: {state: 'ready'},
+    engine: {
+      run: async ({connection}) => {
+        ran.push(connection.id);
+        return {courses: 0, materials: 0, failures: 0, status: 'ok', events: []};
+      },
+      restoreSession: async ({connection}) => {
+        ran.push(`login:${connection.id}`);
+        return {status: 'ok'};
+      }
+    }
+  };
+  const r = await new JobRunner(ctx).run({kind: 'sync', payload: {}});
+  assert.equal(r.failures, 0);
+  assert.equal(r.status, 'ok');
+  await new JobRunner(ctx).run({kind: 'login', payload: {}});
+  assert.deepEqual(ran, ['m', 'login:m'], 'manabo だけ');
+});

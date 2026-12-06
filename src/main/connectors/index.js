@@ -4,7 +4,6 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 import {detectScore, validateRecipe} from '../../shared/recipe.js';
 import {createMoodleConnector} from './moodle.js';
-import {createCanvasConnector} from './canvas.js';
 
 const BUNDLED_RECIPES = fileURLToPath(new URL('../../../recipes/', import.meta.url));
 
@@ -51,6 +50,15 @@ export function createRegistry({
 
   return {
     recipes,
+    /**
+     * この接続のコネクタがまだあるか（v0.32.3）。なくした LMS（慶應義塾大学の K-LMS）の接続は、同期・ログインで毎回失敗させず飛ばす
+     * （取り込んだ授業と資料はそのまま。自分のフォルダと同じく使える）
+     */
+    supports(connection) {
+      if (connection.kind === 'api') return Object.hasOwn(apis, connection.connector_id);
+      if (connection.kind === 'recipe') return recipes.some((r) => r.id === connection.connector_id);
+      return true;
+    },
     /** 接続行からコネクタを返す */
     forConnection(connection) {
       if (connection.kind === 'api') {
@@ -62,8 +70,6 @@ export function createRegistry({
         const recipe = recipes.find((r) => r.id === connection.connector_id);
         if (!recipe) throw new Error(`レシピがありません: ${connection.connector_id}`);
         if (!recipeExecutorFactory) throw new Error('レシピ実行器が用意されていません');
-        // ログインは画面操作、一覧は LMS の窓口で読むレシピ（Canvas：慶應義塾大学の K-LMS など）
-        if (recipe.api === 'canvas') return createCanvasConnector(recipeExecutorFactory(recipe), {log});
         return recipeExecutorFactory(recipe);
       }
       throw new Error(`未対応の接続の種類: ${connection.kind}`);

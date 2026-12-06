@@ -928,7 +928,7 @@ function bind() {
   document.querySelectorAll('[data-login]').forEach((b) =>
     b.addEventListener('click', async () => {
       b.disabled = true;
-      // アプリの中でログインする K-LMS（Canvas）だけ「ログインしています…」。manabo などは従来どおり窓を開く
+      // アプリの中でログインするレシピ（login.inApp）だけ「ログインしています…」。manabo は窓を開く
       b.textContent = b.dataset.inApp ? 'ログインしています…' : 'ログイン窓を開いています…';
       const r = await api['connection.login']({connectionId: b.dataset.login, mode: 'visible'});
       toast(r?.ok ? 'ログインしました' : r?.message || r?.error || 'ログインできませんでした', {error: !r?.ok});

@@ -358,7 +358,7 @@ app.whenReady().then(async () => {
       log: (m) => log.info(m)
     });
     // Playwright：Chromium は userData/pw-browsers に初回起動時に取り込む（§8.5）。取り込みは M0 後半の browser/install.js
-    // 2 段階認証などの画面を、パレットノートの画面に写して本人の答えを待つ（browser/challenge.js。K-LMS の Okta など）
+    // 2 段階認証などの画面を、パレットノートの画面に写して本人の答えを待つ（browser/challenge.js。アプリの中でログインするレシピ login.inApp）
     ctx.challenges = createChallenges({
       send: (payload) => sendMain(win?.webContents, 'login.challenge', payload),
       onAsk: () => openWindow()

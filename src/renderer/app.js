@@ -467,7 +467,7 @@ api.on('login.required', ({label, message}) => {
     detail: message && message !== text ? message : ''
   });
 });
-// 2 段階認証などの画面（K-LMS の Okta など）：アプリの中でログインしている途中で、本人の入力が要る画面になった。
+// 2 段階認証などの画面（アプリの中でログインするレシピ login.inApp）：アプリの中でログインしている途中で、本人の入力が要る画面になった。
 // その画面の見出し・説明・認証コードの欄・ボタンを、パレットノートのダイアログに写す（main の browser/challenge.js）
 let challengeBox = null;
 function showChallenge(c) {
