@@ -20,7 +20,7 @@ export function friendlyError(e) {
   if (e?.code === 'selector-missing') return 'LMS の画面を読み取れませんでした（画面の構成が変わった可能性）';
   if (e?.code === 'blocked-navigation') return '想定外のページに移動したため中断しました';
   if (/ENOSPC|EACCES|EPERM/.test(m)) return '保存先に書き込めません';
-  if (/未対応の接続の種類/.test(m)) return 'この接続の種類はまだ同期できません。設定 → 授業と資料 から削除してください';
+  if (/未対応の接続の種類/.test(m)) return 'この接続の種類はまだ同期できません。設定 → 授業と資料 から消してください';
   return '処理に失敗しました'; // 元の例外文は rawDetail で別に渡し、画面では「くわしく」を押したときだけ見せる
 }
 

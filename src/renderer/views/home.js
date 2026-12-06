@@ -242,29 +242,31 @@ export function renderHome({data, progress}) {
       <div class="folders" data-sort-scope="home:folders">${shown.map((c) => folderCard(c, {data})).join('')}${addCard}</div>
       ${past.length ? `<details class="my-folders__past" id="my-folders-past"><summary>前の学期のフォルダ ${past.length}</summary><div class="folders">${past.map((c) => folderCard(c, {data})).join('')}</div></details>` : ''}
     </section>`;
+  // LMS の登録は任意。つないでいなければ、同期のボタンとブラウザの準備の知らせは出さない
+  const hasLms = data.connections.some((c) => c.kind !== 'manual' && c.status !== 'disabled');
+  // iPad では LMS の同期・ログインはできない（パソコンでする）。同期・ログイン・規約・学年暦の知らせは出さない（v0.32.4）
+  const canSync = hasLms && !window.daigaku?.pad;
   // 要確認：すぐ手当てが要るものだけ（ログイン・規約・ブラウザ）。急がないお勧め（学年暦）は 1 行の知らせにする
   const attention = data.connections
-    .filter((c) => c.status === 'login-required')
+    .filter((c) => canSync && c.status === 'login-required')
     .map((c) =>
       // 自動ログインがオンなのに保存した ID・パスワードを読めないときは、窓でのログインより入れ直しを先に案内する（v0.18.10）
       c.password_unreadable
         ? `<li>${esc(c.label)} の自動ログインに使う ID とパスワードを読めません。入れ直してください。<button class="btn btn--small" data-action="nav" data-route="/settings?tab=lms">入れ直す</button></li>`
         : `<li>${esc(c.label)} へのログインが必要です。<button class="btn btn--small" data-action="login" data-id="${esc(c.id)}">ログイン</button></li>`
     );
-  // LMS の登録は任意。つないでいなければ、同期のボタンとブラウザの準備の知らせは出さない
-  const hasLms = data.connections.some((c) => c.kind !== 'manual' && c.status !== 'disabled');
   // 規約の版が上がった（または v0.5.11 より前につないだ）ときは、同意し直すまで同期しない
-  if (hasLms && data.settings.lmsTerms?.version !== LMS_TERMS_VERSION)
+  if (canSync && data.settings.lmsTerms?.version !== LMS_TERMS_VERSION)
     attention.push(
       '<li>大学の LMS とつなぐ機能の利用規約に同意すると、同期を続けます。<button class="btn btn--small" data-action="nav" data-route="/settings/lms-terms">利用規約を読む</button></li>'
     );
-  if (hasLms && data.browser?.state === 'failed')
+  if (canSync && data.browser?.state === 'failed')
     attention.push(
       `<li>LMS を読むためのブラウザの${browserState(data.browser)}<button class="btn btn--small" data-action="install-browser">準備し直す</button></li>`
     );
   // LMS をつないでいる人には、学年暦（休講日・振替授業日）がまだない学期で案内する（「この学期は入れない」で消せる）
   const tip =
-    hasLms &&
+    canSync &&
     term &&
     cal &&
     !cal.holidays.length &&
@@ -278,14 +280,14 @@ export function renderHome({data, progress}) {
   const syncing = !!progress || (data.jobs ?? []).some((j) => j.kind === 'sync');
   // 上の行：今日の授業（なければ次の授業）と、同期
   const top =
-    dayLine || hasLms
-      ? `<div class="home-top">${dayLine || '<span></span>'}${hasLms ? syncBox(data, progress, syncing) : ''}</div>`
+    dayLine || canSync
+      ? `<div class="home-top">${dayLine || '<span></span>'}${canSync ? syncBox(data, progress, syncing) : ''}</div>`
       : '';
   const classes = courses.length
     ? `<section aria-labelledby="classes-title"><h2 class="home-sec" id="classes-title">授業</h2><div class="folders" data-sort-scope="home:classes">${courses.map((c) => folderCard(c, {today: todayIds.has(c.id), data})).join('')}${hidden.length ? `<button class="folder folder--hidden" data-action="nav" data-route="/settings?tab=basic"><span class="tape"></span><span class="folder__name">非表示 ${hidden.length}</span><span class="folder__badges"></span></button>` : ''}</div></section>`
-    : hasLms
+    : canSync
       ? `<div class="empty"><p>まだ授業がありません</p><button class="btn btn--primary" data-action="sync" ${syncing ? 'disabled' : ''}>同期する</button></div>`
-      : features(data.settings).lms
+      : features(data.settings).lms && !window.daigaku?.pad
         ? `<p class="home-tip home-lms-tip"><span class="muted">${esc(lmsFor(data.settings.university)?.name ?? 'LMS')} とつなぐと、授業の資料が自動で集まり、授業のフォルダが貼られます（つながなくても使えます）。</span><span class="home-tip__acts"><button class="btn btn--small" data-action="nav" data-route="/settings/lms">${esc(lmsFor(data.settings.university)?.name ?? 'LMS')} とつなぐ</button></span></p>`
         : ''; /* 大学の LMS とつながない人には授業の段を出さない（自分のフォルダだけ。授業資料はダウンロードから取り込む） */
   // さがす：資料が 1 つでもあれば出す（資料の名前・本文・書き込み・回のメモを、授業をまたいで探す。views/search.js）

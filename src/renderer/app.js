@@ -63,6 +63,8 @@ import {openScan} from './scan-dialog.js';
 import {deskRoute} from './desk.js'; // クイズ・ホームの四隅の道具（筆箱・ポーチ・シール帳・素材）
 
 const api = window.daigaku;
+// iPad では、パソコンでしか動かないもの（data-pc-only）を出さない（components.css）
+if (api?.pad) document.documentElement.dataset.pad = '';
 let viewer = null; // 開いている PDF ビューア。状態が変わっても描き直さない
 // 窓の中に並べた画面（#/split の左右の iframe。SPEC §8.6）：PDF の編集画面だけを出す。
 // 「閉じる」は並べるのをやめて、もう片方を窓いっぱいにする（親の画面に知らせる）。ログインボーナス・着せ替えの知らせは親の画面だけで出す
@@ -380,6 +382,7 @@ document.addEventListener('keydown', (e) => {
 
 /** 初めてホームから別の画面へ行ったとき 1 回だけ、2 本指のスワイプで戻れることを知らせる（手がかりが画面にないため） */
 function swipeHint() {
+  if (api.pad) return; // iPad にはトラックパッドがない
   const KEY = 'hint.swipe';
   try {
     if (window.localStorage.getItem(KEY)) return;
@@ -387,7 +390,7 @@ function swipeHint() {
   } catch {
     return; // 記録できない環境では毎回出さず、何もしない
   }
-  toast('前の画面へは「←」のボタンのほか、トラックパッドなら 2 本指で横になでても戻れます');
+  toast('前の画面へは、左上の「‹」のほか、トラックパッドを 2 本指で横になでても戻れます');
 }
 
 // role=tab の並び（シール帳のジャンル・机の道具の種類）：左右の矢印キーと Home・End で隣のタブへ移って選ぶ（WAI-ARIA の tab の決まり）。
@@ -889,14 +892,14 @@ document.addEventListener('click', async (e) => {
       // パレットノートから消す（パソコンのファイルは残す）。アプリの中では元に戻せないので、先に確かめる
       if (
         !(await confirmDialog(
-          `「${el.dataset.name ?? 'このファイル'}」をパレットノートから削除しますか？\nパソコンのファイルはそのまま残ります。LMS の同期でも、もう取り込みません`,
-          {ok: '削除する', danger: true}
+          `「${el.dataset.name ?? 'このファイル'}」をパレットノートから消しますか？\nパソコンのファイルはそのまま残ります。LMS の同期でも、もう取り込みません`,
+          {ok: '消す', danger: true}
         ))
       )
         return;
       const r = await api['material.remove']({materialId: el.dataset.id});
       if (r?.error) toast(r.error, {error: true});
-      else (toast('削除しました（パソコンのファイルはそのまま残っています）'), reload());
+      else (toast('消しました（パソコンのファイルはそのまま残っています）'), reload());
     } else if (action === 'quiz-pick') {
       for (const x of document.querySelectorAll('input[name=quiz-make]'))
         x.checked = el.dataset.pick === 'new' ? !x.dataset.hasQuiz : false;
@@ -1103,8 +1106,8 @@ async function deleteCourse(course) {
   const where = folder ? `パソコンのフォルダ（${course.dirName ?? course.name}）` : 'パソコンの授業フォルダ';
   if (
     !(await confirmDialog(
-      `「${course.name}」を削除しますか？\nパレットノートからは消え、ホームにも出なくなります（メモ・クイズの記録も消えます）。${where}とファイルはそのまま残ります。${folder ? '' : 'LMS の同期でも、もう取り込みません'}`,
-      {ok: '削除する', danger: true}
+      `「${course.name}」を消しますか？\nパレットノートからは消え、ホームにも出なくなります（メモ・クイズの記録も消えます）。${where}とファイルはそのまま残ります。${folder ? '' : 'LMS の同期でも、もう取り込みません'}`,
+      {ok: '消す', danger: true}
     ))
   )
     return false;
@@ -1113,7 +1116,7 @@ async function deleteCourse(course) {
     toast(r.error, {error: true});
     return false;
   }
-  toast(`「${course.name}」を削除しました（パソコンのファイルはそのまま残っています）`);
+  toast(`「${course.name}」を消しました（パソコンのファイルはそのまま残っています）`);
   await reload();
   return true;
 }
@@ -1199,7 +1202,7 @@ function openCardMenu(card, x, y) {
     ...(canRename(course) ? [['rename', '名前を変える…']] : []),
     ['skin', '着せ替え…'],
     ...(sortable(card) ? [['sort', '並べ替え']] : []),
-    ['delete', '削除…']
+    ['delete', '消す…']
   ];
   openMenu(course.name, items, x, y, (what) => {
     if (what === 'open') navigate(`/course/${course.id}`);
@@ -1266,20 +1269,21 @@ function openMaterialMenu(id, x, y) {
           .filter((p) => p.value !== here)
           .map((p) => [`move:${p.value}`, `${p.label}へ移す`]);
   // 見つからなくなった LMS の資料：LMS から取り直せる（自分で入れたファイルは取り直せない）
-  const canRefetch = m.status === 'missing' && !!m.url && course.kind !== 'folder' && !!course.connection_id;
+  const canRefetch =
+    !api.pad && m.status === 'missing' && !!m.url && course.kind !== 'folder' && !!course.connection_id;
   const items = [
     ...(canRefetch ? [['refetch', 'LMS から取り直す']] : []),
     ['open', '開く'],
-    ['reveal', 'フォルダで表示'],
+    ...(api.pad ? [] : [['reveal', 'フォルダで表示']]), // iPad にはパソコンのフォルダがない
     ...(moves.length ? [['move', '別の付箋へ移す…']] : []),
     // 授業の PDF（LMS から取ったもの）・自分で入れたファイル・自分のフォルダのファイル。写し（copyOf）は元の資料のメニューから
-    ...(m.source !== 'note' && m.source !== 'export' && !m.copyOf ? [['trash', '削除…']] : []),
+    ...(m.source !== 'note' && m.source !== 'export' && !m.copyOf ? [['trash', '消す…']] : []),
     ...(splitPdfs.length ? [['split-pdf', 'PDF と並べて開く…']] : []),
     ...(splitNotes ? [['split-note', splitNotes.length > 1 ? 'ノートと並べて開く…' : 'ノートと並べて開く']] : []),
     ...(m.source === 'note'
       ? [
           ['rename-note', '名前を変える…'],
-          ['trash-note', 'ノートを削除…']
+          ['trash-note', 'ノートを消す…']
         ]
       : [])
   ];
@@ -1336,24 +1340,26 @@ function openCourseMenu(id, x, y) {
   const course = state.data?.courses.find((c) => c.id === id);
   if (!course) return;
   const items = [];
+  // iPad（api.pad）：パソコンのフォルダを開く・同期・AI の設定はパソコンでだけできるので出さない。フォルダは開くたびに読み直す
+  const pc = !api.pad;
   if (course.kind === 'folder') {
-    items.push(['reveal', 'フォルダを開く（パソコンのフォルダ）']);
-    items.push(['scan', '読み直す（パソコンで足した・消したファイルを反映）']);
+    if (pc) items.push(['reveal', 'フォルダを開く（パソコンのフォルダ）']);
+    if (pc) items.push(['scan', '読み直す（パソコンで足した・消したファイルを反映）']);
     if (features(state.data.settings).terms)
       items.push(
         course.scope === 'always' ? ['scope:term', '今学期のフォルダにする'] : ['scope:always', 'マイフォルダにする']
       );
-    items.push(['delete', 'フォルダを削除…']);
+    items.push(['delete', 'フォルダを消す…']);
   } else {
     const conn = state.data.connections.find((c) => c.id === course.connection_id);
-    if (conn && conn.kind !== 'manual') {
+    if (pc && conn && conn.kind !== 'manual') {
       items.push(['sync', 'この授業を同期']);
       items.push(['full', '過去の回も全部確かめる（数分かかります）']);
     }
     if (course.lms_url) items.push(['lms', `${conn?.label || 'LMS'} で開く`]);
     const quizzes = state.data.quizzes?.[id] ?? [];
-    if (!state.data.quiz?.key?.set && !quizzes.length) items.push(['quiz', 'クイズを作る…（AI を設定）']);
-    items.push(['delete', '授業を削除…']);
+    if (pc && !state.data.quiz?.key?.set && !quizzes.length) items.push(['quiz', 'クイズを作る…（AI を設定）']);
+    items.push(['delete', '授業を消す…']);
   }
   openMenu(course.name, items, x, y, (what) => {
     if (what === 'scan') fire('folder-scan', {courseId: id});

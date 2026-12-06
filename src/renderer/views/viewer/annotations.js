@@ -101,7 +101,7 @@ export const methods = {
             <svg class="anno-note__ink" aria-label="手書き"></svg>
           </div>
           <div class="anno-note__foot">
-            <button type="button" class="btn btn--small btn--danger btn--quiet" data-note="delete">削除</button><button type="button" class="btn btn--small btn--primary" data-note="close">完了</button>
+            <button type="button" class="btn btn--small btn--danger btn--quiet" data-note="delete">消す</button><button type="button" class="btn btn--small btn--primary" data-note="close">完了</button>
           </div>
         </div>`;
       this.bindNoteInk(a, el.querySelector('.anno-note__ink'));

@@ -41,7 +41,7 @@ export function register({handle, ctx, repo, log, getWindow, notifyOthers = () =
     setTimeout(warmPdfWorker, 300);
     // 上書き保存したことがあれば、注釈を描き込む前の写しを開く（描き込み済みの上に注釈を重ねて 2 重にしない）
     const base = await readBase(m, originalsDir()).catch(() =>
-      bad('ファイルを読めませんでした（移動または削除された可能性があります）')
+      bad('ファイルを読めませんでした（移されたか消された可能性があります）')
     );
     // 元の写しがない（別のパソコンへ移した・バックアップから戻したなど）：描き込み済みのファイルを新しい元にする。
     // 前の書き込みはファイルに描き込まれた形で残り、アプリでは動かせなくなる（重ねて 2 重に出さない・上書き保存が止まらない）

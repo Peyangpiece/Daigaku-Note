@@ -252,10 +252,6 @@ class Viewer extends DeskTools {
     this.$('name').textContent = shown;
     this.$('name').title = shown === r.material.name ? shown : `${shown}（${r.material.name}）`;
     this.$('title').textContent = `${this.isNote ? 'ノート' : 'PDF'}：${shown}`;
-    if (this.isNote && shown !== r.material.name) {
-      this.$('caption').textContent = shown;
-      this.$('caption').hidden = false;
-    }
     // 文字入れの書式：この PDF で最後に使ったもの（なければ同じ授業で最後に使ったもの）を引き継ぐ
     if (r.textStyle && typeof r.textStyle === 'object')
       this.textStyle = {

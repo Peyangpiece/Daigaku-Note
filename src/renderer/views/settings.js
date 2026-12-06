@@ -80,7 +80,7 @@ function quizSection(q) {
   const engine = q.key?.engine ?? 'api';
   const consentOk = q.consent?.version === AI_CONSENT_VERSION && (q.consent.engine ?? 'api') === engine;
   const apiKey = q.key?.apiKey
-    ? `<p>API キー <code>••••${esc(q.key.last4)}</code> <button class="btn btn--small btn--danger btn--quiet" data-quiz-removekey>削除</button></p>`
+    ? `<p>API キー <code>••••${esc(q.key.last4)}</code> <button class="btn btn--small btn--danger btn--quiet" data-quiz-removekey>消す</button></p>`
     : `<div class="qz-apikey" style="display:flex; gap: var(--space-1); align-items:end"><label style="flex:1">API キー（<button type="button" class="link" data-action="open-external" data-url="https://console.anthropic.com/settings/keys">取得</button>）<input class="input" id="qz-key" type="password" placeholder="sk-ant-…" autocomplete="off" data-keep="off"></label><button class="btn btn--primary" data-quiz-setkey>保存して使う</button></div>`;
   // 同意：済んでいれば 1 行。まだなら送る内容（畳む）とチェック
   const consent = `${consentOk ? `<p class="muted" data-qz-agreed>${consentLine(q.consent)}</p>` : ''}
@@ -159,10 +159,13 @@ const TABS = [
   ['data', 'データ'],
   ['about', '情報']
 ];
+// iPad（window.daigaku.pad）：クイズを作る AI とスマホ連携はパソコンだけなので、そのタブは出さない（v0.32.4。前は空の画面・「準備できませんでした」が出た）
+const onPad = () => !!window.daigaku?.pad;
+const tabsHere = () => TABS.filter(([k]) => !(onPad() && (k === 'quiz' || k === 'mobile')));
 export const settingsTab = (route) => {
   const q = new URLSearchParams(route.split('?')[1] ?? '');
   const tab = q.get('tab') ?? (q.get('focus') === 'quiz' ? 'quiz' : 'basic');
-  return TABS.some(([k]) => k === tab) ? tab : 'basic';
+  return tabsHere().some(([k]) => k === tab) ? tab : 'basic';
 };
 
 export function renderSettings({data}, route = '/settings') {
@@ -182,10 +185,12 @@ export function renderSettings({data}, route = '/settings') {
   const teamsSites = imp.sites.filter((h) => /\.sharepoint\.com$/.test(h));
   const others = imp.sites.filter((h) => !/\.sharepoint\.com$/.test(h));
   queueMicrotask(bind);
-  const tabs = `<nav class="settings__tabs" role="tablist" aria-label="設定">${TABS.map(
-    ([k, l]) =>
-      `<button type="button" role="tab" class="settings__tab" aria-selected="${k === tab}" data-action="nav" data-route="/settings?tab=${k}">${l}</button>`
-  ).join('')}</nav>`;
+  const tabs = `<nav class="settings__tabs" role="tablist" aria-label="設定">${tabsHere()
+    .map(
+      ([k, l]) =>
+        `<button type="button" role="tab" class="settings__tab" aria-selected="${k === tab}" data-action="nav" data-route="/settings?tab=${k}">${l}</button>`
+    )
+    .join('')}</nav>`;
   const panels = {
     basic: `
       <section class="card" id="st-profile"><h3>使い方</h3>
@@ -201,7 +206,7 @@ export function renderSettings({data}, route = '/settings') {
       </section>
       <section class="card"><h3>見た目</h3>
         <label>テーマ<select class="input" id="st-theme">${[
-          ['system', 'パソコンに合わせる'],
+          ['system', onPad() ? 'iPad に合わせる' : 'パソコンに合わせる'],
           ['light', '明るい'],
           ['dark', '暗い']
         ]
@@ -209,7 +214,7 @@ export function renderSettings({data}, route = '/settings') {
           .join('')}</select></label>
         <div class="about__row" style="margin-top: var(--space-2)"><button class="btn btn--small" data-action="nav" data-route="/kisekae">ノートの着せ替え</button><button class="btn btn--small" data-action="nav" data-route="/fudebako">ペン（持ち物）</button></div>
       </section>
-      <section class="card"><h3>通知と起動</h3>
+      <section class="card" data-pc-only><h3>通知と起動</h3>
         <label style="display:block"><input type="checkbox" id="st-notify" ${s.notifications === false ? '' : 'checked'}> 新しい資料・クイズの完成・同期の失敗を通知する</label>
         ${s.openAtLogin?.available ? `<label style="display:block; margin-top: var(--space-1)"><input type="checkbox" id="st-login" ${s.openAtLogin?.on ? 'checked' : ''}> パソコンの起動時にパレットノートを開く</label>` : ''}
       </section>
@@ -231,7 +236,7 @@ export function renderSettings({data}, route = '/settings') {
       }
       ${
         showManabo
-          ? `<section class="card" id="st-lms"><h3>${esc(lmsName)}</h3>
+          ? `<section class="card" data-pc-only id="st-lms"><h3>${esc(lmsName)}</h3>
         ${
           lmsConns.length
             ? `<ul style="padding-left: 1.2em">${lmsConns
@@ -241,7 +246,7 @@ export function renderSettings({data}, route = '/settings') {
                   ) => `<li style="margin-bottom: 6px"><span data-rename-box><span data-rename-target>${esc(c.label)}</span> <button type="button" class="rename-btn" data-action="rename" data-what="conn" data-id="${esc(c.id)}" data-value="${esc(c.label)}" title="名前を変える" aria-label="${esc(c.label)}の名前を変える">✎</button></span> <span class="muted">前回の同期 ${esc(fmtDate(c.last_sync_at))}${c.status !== 'ok' ? ` ・ <strong>${c.status === 'login-required' ? 'ログインが必要' : esc(c.status)}</strong>` : ''}</span>
                     <span style="display:inline-flex; gap: 6px; margin-left: 8px">
                       ${c.kind !== 'manual' ? `<button class="btn btn--small${c.status === 'login-required' ? ' btn--primary' : ''}" data-login="${esc(c.id)}"${c.connector_id === 'canvas' ? ' data-in-app="1"' : ''}>ログイン</button>` : ''}
-                      <button class="btn btn--small btn--danger btn--quiet" data-remove-conn="${esc(c.id)}">削除</button>
+                      <button class="btn btn--small btn--danger btn--quiet" data-remove-conn="${esc(c.id)}">消す</button>
                     </span>${c.kind === 'recipe' ? autoLogin(c) : ''}</li>`
                 )
                 .join('')}</ul>`
@@ -254,7 +259,7 @@ export function renderSettings({data}, route = '/settings') {
       }
       ${
         importFor(s.role)
-          ? `<section class="card" id="st-import"><h3>授業資料を自動で取り込む</h3>
+          ? `<section class="card" data-pc-only id="st-import"><h3>授業資料を自動で取り込む</h3>
         <label style="display:block"><input type="checkbox" id="st-import-on" ${imp.enabled ? 'checked' : ''}> 取り込む</label>
         ${
           imp.enabled
@@ -268,7 +273,7 @@ export function renderSettings({data}, route = '/settings') {
             : ''
         }
       </section>
-      <details class="card st-teams" id="st-teams"><summary><h3>Teams と連携</h3>${teamsSites.length ? `<span class="muted">${teamsSites.length} か所を覚えています</span>` : ''}</summary>
+      <details class="card st-teams" data-pc-only id="st-teams"><summary><h3>Teams と連携</h3>${teamsSites.length ? `<span class="muted">${teamsSites.length} か所を覚えています</span>` : ''}</summary>
         <p class="muted">大学の SharePoint のアドレスを覚えると、Teams の資料を取り込めます。</p>
         ${imp.enabled ? '' : '<p role="status">「授業資料を自動で取り込む」をオンにすると使えます。</p>'}
         <ol class="st-teams__how">
@@ -282,26 +287,26 @@ export function renderSettings({data}, route = '/settings') {
       }
       ${
         hasLms
-          ? `<section class="card"><h3>同期</h3>
+          ? `<section class="card" data-pc-only><h3>同期</h3>
         <div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
           <label>毎日の時刻<input class="input" id="st-time" type="time" value="${esc(s.syncTime)}"></label>
           <label>途中の確認<select class="input" id="st-every">${[0, 1, 3, 6].map((h) => `<option value="${h}" ${s.everyHours === h ? 'selected' : ''}>${h ? `${h} 時間ごと` : 'しない'}</option>`).join('')}</select></label>
         </div>
         <label style="display:block; margin-top: var(--space-2)"><input type="checkbox" id="st-class" ${s.classStart ? 'checked' : ''}> 授業の始まる時刻にも同期する</label>
       </section>
-      <section class="card" id="st-history"><h3>同期の記録</h3><div data-v="sync-history">読み込み中…</div></section>`
+      <section class="card" data-pc-only id="st-history"><h3>同期の記録</h3><div data-v="sync-history">読み込み中…</div></section>`
           : ''
       }`,
     quiz: data.quiz ? quizSection({...data.quiz, consent: data.settings.aiConsent}) : '',
     mobile: `<section class="card" id="st-mobile"><h3>スマホ</h3><div data-v="mobile">読み込み中…</div></section>`,
     data: `
-      <section class="card"><h3>保存先</h3>
+      <section class="card" data-pc-only><h3>保存先</h3>
         <p><code>${esc(s.root)}</code>${s.root === s.defaultRoot ? ' <span class="muted">（既定）</span>' : ''}</p>
         <div class="about__row"><button class="btn btn--small" data-action="open-root">開く</button><button class="btn btn--small" data-action="pick-dir">変える…</button>${s.root !== s.defaultRoot ? '<button class="btn btn--small btn--quiet" data-action="reset-dir">既定に戻す</button>' : ''}</div>
       </section>
       <section class="card" id="st-data"><h3>バックアップ</h3>
-        <p class="muted">資料のファイルは含みません。毎日自動で 7 日分取っています。</p>
-        <div class="about__row"><button type="button" class="btn btn--small" data-backup="export">書き出す</button><button type="button" class="btn btn--small" data-backup="import">読み込む…</button><button type="button" class="btn btn--small btn--quiet" data-backup="dir">自動バックアップを開く</button></div>
+        <p class="muted">資料のファイルは含みません。${onPad() ? '' : '毎日自動で 7 日分取っています。'}</p>
+        <div class="about__row"><button type="button" class="btn btn--small" data-backup="export">書き出す</button><button type="button" class="btn btn--small" data-backup="import">読み込む…</button><button type="button" class="btn btn--small btn--quiet" data-backup="dir" data-pc-only>自動バックアップを開く</button></div>
       </section>
       <section class="card" id="st-cloud"><h3>Google ドライブ</h3><div data-v="cloud">読み込み中…</div></section>`,
     about: `
@@ -309,7 +314,7 @@ export function renderSettings({data}, route = '/settings') {
         <p>パレットノート ${esc(data.version)}<span class="about__alpha">α 版</span></p>
         <p class="muted">試験中の版です。大切な資料は元の場所にも残してください。</p>
         <div class="about__row"><button type="button" class="btn btn--small" data-action="policy">利用規約とプライバシーポリシー</button><button type="button" class="btn btn--small" data-action="notices">ライセンス</button></div>
-        <div class="about__row"><button type="button" class="btn btn--small btn--quiet" data-action="open-data-dir">データの場所を開く</button><button type="button" class="btn btn--small btn--quiet" data-action="open-logs">ログを開く</button></div>
+        <div class="about__row" data-pc-only><button type="button" class="btn btn--small btn--quiet" data-action="open-data-dir">データの場所を開く</button><button type="button" class="btn btn--small btn--quiet" data-action="open-logs">ログを開く</button></div>
         <p class="muted">不具合の報告：GitHub の Peyangpiece/Daigaku-Note（Issues）</p>
       </section>`
   };
@@ -857,9 +862,7 @@ function bind() {
   const qrm = document.querySelector('[data-quiz-removekey]');
   if (qrm)
     qrm.onclick = async () => {
-      if (
-        !(await confirmDialog('API キーを削除しますか？（作った問題と記録は残ります）', {ok: '削除する', danger: true}))
-      )
+      if (!(await confirmDialog('API キーを消しますか？（作った問題と記録は残ります）', {ok: '消す', danger: true})))
         return;
       await api['quiz.removeKey']();
       reload();
@@ -985,13 +988,11 @@ function bind() {
   );
   document.querySelectorAll('[data-remove-conn]').forEach((b) =>
     b.addEventListener('click', async () => {
-      if (
-        !(await confirmDialog('この接続を削除しますか？ 授業・資料・注釈は残ります。', {ok: '削除する', danger: true}))
-      )
+      if (!(await confirmDialog('この接続を消しますか？ 授業・資料・注釈は残ります。', {ok: '消す', danger: true})))
         return;
       const r = await api['connection.remove']({connectionId: b.dataset.removeConn});
       if (r?.error) toast(r.error, {error: true});
-      else toast('接続を削除しました');
+      else toast('接続を消しました');
       reload();
     })
   );

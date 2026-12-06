@@ -276,7 +276,7 @@ export const methods = {
       '<button type="button" class="btn btn--small btn--quiet viewer-addpage__paper" data-v="note-paper" aria-haspopup="menu" title="書いたものはそのまま残ります">紙を変える…</button>' +
       (this.material?.trial // 試し書きは保存しないので、削除はない
         ? ''
-        : '<button type="button" class="btn btn--small btn--danger btn--quiet viewer-addpage__delete" data-v="delete-note" title="ファイルはパソコンのゴミ箱へ">ノートを削除…</button>') +
+        : '<button type="button" class="btn btn--small btn--danger btn--quiet viewer-addpage__delete" data-v="delete-note" title="ファイルはパソコンのゴミ箱へ">ノートを消す…</button>') +
       '<button type="button" class="btn btn--small btn--danger btn--quiet" data-v="remove-page" title="何も書いていない白紙のときだけ。↶ で戻せます">最後のページを消す</button>' +
       (this.material?.trial
         ? ''
@@ -555,7 +555,7 @@ export const methods = {
       if (materialId !== this.materialId || this.destroyed) return;
       this.fileBlocked = true;
       this.fileDirty = false;
-      toast('このノートは削除されました');
+      toast('このノートは消されました');
       this.onBack();
     });
     if (off) this.listeners.push(off);

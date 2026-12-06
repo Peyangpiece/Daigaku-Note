@@ -132,7 +132,6 @@ export const BAR = `
     <button type="button" class="btn-back" data-v="back">授業</button>
     <button type="button" class="btn-back" data-v="note-back" hidden title="ノートを開いてきた資料へ戻る">資料</button>
     <span class="viewer-bar__name" data-v="name"></span>
-    <span class="viewer-bar__caption" data-v="caption" hidden></span>
     <div class="seg" role="group" aria-label="ツール">
       <button type="button" data-tool="select" title="選択・移動（Esc）">選択</button>
       <button type="button" data-tool="text" title="文字入れ（${key(MOD, 'T')}）。箱のふち（すぐ外側）を押して動かす">文字</button>
@@ -156,7 +155,7 @@ export const BAR = `
       <button type="button" data-v="undo" disabled title="取り消す（${key(MOD, 'Z')}）" aria-label="取り消す"><span class="ico ico--undo" aria-hidden="true"></span></button>
       <button type="button" data-v="redo" disabled title="やり直す（${key(SHIFT, MOD, 'Z')}）" aria-label="やり直す"><span class="ico ico--redo" aria-hidden="true"></span></button>
     </div>
-    <button type="button" class="btn btn--small btn--danger btn--quiet" data-v="delete" hidden title="選んだ注釈を消す（Delete）"><span class="ico ico--trash" aria-hidden="true"></span><span class="lbl">削除</span></button>
+    <button type="button" class="btn btn--small btn--danger btn--quiet" data-v="delete" hidden title="選んだ注釈を消す（Delete）"><span class="ico ico--trash" aria-hidden="true"></span><span class="lbl">消す</span></button>
     <button type="button" class="btn btn--small" data-v="rotate" hidden title="選んだ写真を右へ 90° 回す" aria-label="写真を右へ回す"><span class="ico ico--rotate" aria-hidden="true"></span><span class="lbl">回す</span></button>
     <button type="button" class="viewer-bar__find" data-v="find" title="PDF の中の文字と、書き込んだ文字（文字入れ・コメント・メモ）を探す（${key(MOD, 'F')}）"><span class="ico ico--search" aria-hidden="true"></span><span class="lbl">検索</span></button>
     <button type="button" class="viewer-bar__find" data-v="anki" aria-pressed="false" hidden>暗記</button>

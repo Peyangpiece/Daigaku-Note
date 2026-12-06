@@ -106,6 +106,10 @@
 .btn-back:active {
   background: var(--btn-fill-hover);
 }
+/* iPad（:root[data-pad]）：パソコンでしか動かないもの（data-pc-only）は出さない（v0.32.4。前は押すと断られた） */
+:root[data-pad] [data-pc-only] {
+  display: none !important;
+}
 /* hidden を付けたボタンは出さない（display を決めたので、hidden の既定より強くなる。v0.31.1：資料の画面にノート用の「‹ 資料」が出ていた） */
 .btn[hidden],
 .btn-back[hidden] {

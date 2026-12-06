@@ -381,6 +381,17 @@ test(
         ['ok'],
         `iPad のノートが残る（パソコン：${JSON.stringify(pcRow && {status: pcRow.status, path: pcRow.path})}）`
       );
+      // iPad のホーム：LMS の同期・ログイン・規約の知らせは出さない（iPad では同期できない。v0.32.4）
+      await pg.evaluate(() => (location.hash = '#/'));
+      await pg.waitForSelector('.home');
+      assert.deepEqual(
+        await pg.evaluate(() => ({
+          attention: !!document.querySelector('.attention'),
+          sync: !!document.querySelector('.home-sync, [data-action="sync"]')
+        })),
+        {attention: false, sync: false},
+        'iPad のホームに同期・要確認を出さない'
+      );
       // 自分のフォルダ：iPad で作ったフォルダに付箋を足し、そこにノートを作って書く。パソコンが受けてフォルダを読み直しても、
       // どちらの端末でもノートは消えない（パソコンでも同じ付箋の下に置く）
       const fnote = await pg.evaluate(async () => {
@@ -859,6 +870,40 @@ test(
         '資料の画面に「‹ 資料」と資料の名前を出さない'
       );
       assert.deepEqual(over, [], `編集画面の上の並びがはみ出す幅（幅, はみ出した px）：${JSON.stringify(over)}`);
+      // iPad で出さないもの・直したもの（v0.32.4）：設定のスマホ・クイズのタブ、パソコンでしか動かない項目、版、シール帳のつまみ
+      const {version} = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+      await pg.setViewportSize({width: 1180, height: 820});
+      await pg.evaluate(() => (location.hash = '#/settings?tab=about'));
+      await pg.waitForSelector('#st-about');
+      const pad = await pg.evaluate(() => {
+        const seen = (q) => [...document.querySelectorAll(q)].some((el) => el.getClientRects().length > 0);
+        return {
+          tabs: [...document.querySelectorAll('.settings__tab')].map((b) => b.textContent.trim()),
+          version: document.querySelector('#st-about p')?.textContent ?? '',
+          openData: seen('[data-action="open-data-dir"]')
+        };
+      });
+      assert.deepEqual(pad.tabs, ['基本', '授業と資料', 'データ', '情報'], 'iPad の設定のタブ');
+      assert.ok(pad.version.includes(version), `iPad の版：${pad.version}`);
+      assert.equal(pad.openData, false, '「データの場所を開く」は出さない');
+      await pg.evaluate(() => (location.hash = '#/settings?tab=data'));
+      await pg.waitForSelector('#st-data');
+      assert.equal(
+        await pg.evaluate(
+          () => [...document.querySelectorAll('[data-pc-only]')].filter((el) => el.getClientRects().length).length
+        ),
+        0,
+        'パソコンでしか動かないものは出さない'
+      );
+      await pg.evaluate((id) => (location.hash = `#/viewer/${id}`), barNote);
+      await pg.waitForSelector('.corner--seal .corner__tab');
+      await pg.waitForTimeout(800);
+      const tab = await pg.evaluate(() => {
+        const b = document.querySelector('.corner--seal .corner__tab');
+        return {h: b.getBoundingClientRect().height, caption: !!document.querySelector('.viewer-bar__caption')};
+      });
+      assert.ok(tab.h > 70, `シール帳のつまみに 4 文字が 1 列に入る（高さ ${tab.h}px）`);
+      assert.equal(tab.caption, false, 'ノートの名前の札は出さない（ペンの太さに重なっていた）');
       await pg.setViewportSize({width: 1280, height: 800});
       await pg.evaluate((h) => (location.hash = h), `#/course/${ui.courseId}`);
       await pg.waitForTimeout(1500);

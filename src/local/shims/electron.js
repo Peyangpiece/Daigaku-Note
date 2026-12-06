@@ -1,4 +1,5 @@
 // electron の代わり（iPad のアプリ）。パソコンの窓口が import するものを、iPad で意味のある形か「iPad ではできない」にする
+import {VERSION} from '../version.js';
 const NOT_HERE = 'この操作は iPad ではできません（パソコンで開いてください）';
 const PATHS = {
   userData: '/app/userData',
@@ -12,7 +13,7 @@ const PATHS = {
 export const app = {
   isPackaged: false,
   getPath: (name) => PATHS[name] ?? `/app/${name}`,
-  getVersion: () => globalThis.__paletteVersion ?? '0.0.0',
+  getVersion: () => VERSION ?? '0.0.0', // 組み立てで書いた版（v0.32.4。前は書く所がなく、いつも 0.0.0 だった）
   getName: () => 'パレットノート',
   getLoginItemSettings: () => ({openAtLogin: false}),
   setLoginItemSettings() {},

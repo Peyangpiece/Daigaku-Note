@@ -89,7 +89,7 @@ export function placesOf(data, course) {
 // 空のときは、ファイルを落とせる細い帯だけ（ページの下まで探しに行かなくてよいように）
 function ownNote(course, list) {
   if (!list.length)
-    return `<div class="own-drop" data-drop="own" data-course-id="${esc(course.id)}">ここにファイルをドラッグ（元のファイルは残ります）</div>`;
+    return `<div class="own-drop" data-drop="own" data-pc-only data-course-id="${esc(course.id)}">ここにファイルをドラッグ（元のファイルは残ります）</div>`;
   return `<section class="round-note round-note--own" data-drop="own" data-course-id="${esc(course.id)}" aria-label="振り分け前のファイル（回を決めていないファイル）">
     <header class="round-note__head">
       <span class="round-note__round">${OWN_LABEL}</span>
@@ -320,7 +320,7 @@ export function renderCourse({data, progress}, courseId) {
       ${stickerLayer(skinOf(data, course).stickers, 'heading', data)}
       <button class="btn-back" data-action="nav" data-route="/">ホーム</button>
       <h2 class="ja-wrap" data-rename-box><span data-rename-target>${jaWrap(course.name)}</span>${canRename(course) ? ` <button type="button" class="rename-btn" data-action="rename" data-what="course" data-id="${esc(course.id)}" title="名前を変える" aria-label="授業の名前を変える">✎</button>` : ''} <span class="muted">${esc(slot)}</span></h2>
-      <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（同期・LMS で開く・削除）" title="ほかの操作">⋯</button>
+      <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（同期・LMS で開く・消す）" title="ほかの操作">⋯</button>
     </nav>
     ${status ? `<p class="muted course-status" id="sync-status" role="status">${esc(status)}</p>` : '<p class="sr-only" id="sync-status" role="status"></p>'}
     ${testPanel(course, quizzes, makeable, quizInfo.byRound, quizInfo.hasKey)}
