@@ -231,7 +231,7 @@ export function createRecipeExecutor(
   recipeIn,
   {session, secrets, log = () => {}, debug = null, challenge: ask = null}
 ) {
-  // 2 段階認証をパレットノートの画面に写すのは、アプリの中でログインするレシピ（login.inApp：K-LMS）だけ。
+  // 2 段階認証をパレットノートの画面に写すのは、アプリの中でログインするレシピ（login.inApp）だけ。
   // ほかのレシピ（manabo など）は従来どおり、本人の入力が要る画面になったら止めて、ログインの窓を開いてもらう（v0.27.5）
   const challenge = recipeIn.login?.inApp ? ask : null;
   const compileSection = (sec) => {
@@ -294,11 +294,6 @@ export function createRecipeExecutor(
       if (ctx.context) await session.save(ctx.connection, ctx.context);
     },
 
-    /** この接続のブラウザの文脈（保存した Cookie を戻したもの）。API 型のレシピ（canvas.js）が窓口を呼ぶのに使う */
-    async _context(ctx) {
-      ctx.context ??= await session.open(ctx.connection, {allowedHosts: ctx.allowedHosts});
-      return ctx.context;
-    },
     async _page(ctx) {
       ctx.context ??= await session.open(ctx.connection, {allowedHosts: ctx.allowedHosts});
       const page = await ctx.context.newPage();

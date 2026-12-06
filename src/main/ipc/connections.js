@@ -120,7 +120,7 @@ export function register({handle, ctx, repo, registry, secrets, log}) {
     const conn = repo.get('connection', cid) ?? bad('接続がありません');
     const connector = registry.forConnection(conn);
     const c = await connector.createContext(conn);
-    // ID・パスワードを保存していて、レシピが「アプリの中でログイン」（login.inApp：K-LMS）なら、窓を開かずに入る。
+    // ID・パスワードを保存していて、レシピが「アプリの中でログイン」（login.inApp）なら、窓を開かずに入る。
     // 2 段階認証などはパレットノートの画面に写す（browser/challenge.js）。自動で入れないページ（初めて通るホストなど）なら窓を開く
     if (mode === 'visible' && conn.kind === 'recipe' && conn.save_password && connector.recipe?.login?.inApp) {
       try {

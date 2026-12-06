@@ -37,17 +37,9 @@ const univKey = (university) =>
     .replace(/\s+/g, '');
 /**
  * 大学の LMS とつなげる大学（本人が入れた大学名で選ぶ）。name は画面に出す LMS の名前、url はつなぐ画面に最初から入れておく URL。
- * manabo（中京大学。v0.17.0）・K-LMS（慶應義塾大学。Canvas。v0.27.2）
+ * LMS からの授業資料の自動取り込みは、中京大学の manabo だけ（v0.17.0。v0.32.3 で慶應義塾大学の K-LMS〔v0.27.2〕はやめた）
  */
-export const LMS_SERVICES = [
-  {id: 'manabo', name: 'manabo', url: MANABO_URL, test: (u) => /^中京大(学)?$/.test(u)},
-  {
-    id: 'canvas',
-    name: 'K-LMS',
-    url: 'https://lms.keio.jp/',
-    test: (u) => /^慶[應応](義塾)?(大学?)?$/.test(u) || /^keio(university)?$/i.test(u)
-  }
-];
+export const LMS_SERVICES = [{id: 'manabo', name: 'manabo', url: MANABO_URL, test: (u) => /^中京大(学)?$/.test(u)}];
 /** その大学でつなげる LMS（なければ null） */
 export const lmsFor = (university) => LMS_SERVICES.find((s) => s.test(univKey(university))) ?? null;
 

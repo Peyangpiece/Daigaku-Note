@@ -126,7 +126,8 @@ export class JobRunner {
             (c) =>
               (job.payload.connectionId ? c.id === job.payload.connectionId : true) &&
               c.status !== 'disabled' &&
-              c.kind !== 'manual'
+              c.kind !== 'manual' &&
+              (registry.supports?.(c) ?? true)
           );
         const totals = {courses: 0, materials: 0, failures: 0, status: 'ok', messages: [], details: []};
         for (const connection of connections) {
@@ -182,7 +183,9 @@ export class JobRunner {
       }
       case 'login': {
         // 起動したとき（更新のあとを含む）：同期を待たずに、各接続のセッションを確かめて切れていれば自動でログインする
-        const connections = repo.listConnections().filter((c) => c.status !== 'disabled' && c.kind !== 'manual');
+        const connections = repo
+          .listConnections()
+          .filter((c) => c.status !== 'disabled' && c.kind !== 'manual' && (registry.supports?.(c) ?? true));
         const result = {loggedIn: 0, failures: 0, messages: []};
         if (connections.length && !termsAccepted(repo))
           return {...result, status: 'terms-required', message: TERMS_MESSAGE};
