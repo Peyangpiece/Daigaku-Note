@@ -3,7 +3,10 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
-import {apply, collect, deviceId, lastSeq, prune, relParts, removedNoteFiles} from '../src/shared/changes.js';
+import {apply, collect, deviceId, prune, relParts, removedNoteFiles, renameNoteFiles} from '../src/shared/changes.js';
+
+/** 変更の記録の最後の番号（当てた変更を記録していないか確かめる） */
+const lastSeq = (db) => db.prepare('SELECT MAX(seq) AS s FROM change_log').get()?.s ?? 0;
 
 async function device(name) {
   const {db} = await openDatabase(':memory:');
@@ -227,4 +230,32 @@ test('自分のフォルダの資料：フォルダの中の場所（rel）を�
   assert.equal(pc.repo.get('material', m.id).path, '/pc/新しい付箋/ノート.pdf');
   assert.deepEqual(relParts('../../etc/x/./ノート.pdf'), ['etc', 'x', 'ノート.pdf']);
   assert.equal(relParts(''), null);
+});
+
+test('ほかの端末で名前を変えたノート：この端末のファイルの名前もそろえる。同じ名前があれば (2)。ノートでない・ファイルがないものはそのまま', async () => {
+  const files = new Set(['/pad/f/ノート.pdf', '/pad/f/経営学メモ.pdf', '/pad/f/資料.pdf']);
+  const paths = {};
+  const io = {
+    exists: async (p) => files.has(p),
+    list: async (dir) => [...files].filter((p) => p.startsWith(`${dir}/`)).map((p) => p.slice(dir.length + 1)),
+    rename: async (a, b) => {
+      files.delete(a);
+      files.add(b);
+    },
+    setPath: (id, p) => (paths[id] = p)
+  };
+  const row = (id, name, path, source = 'note') => ({t: 'material', k: id, op: 'u', row: {id, name, path, source}});
+  const n = await renameNoteFiles(
+    [
+      row('A', '経営学メモ.pdf', '/pad/f/ノート.pdf'), // 名前を変えた（同じ名前がある → (2)）
+      row('B', '資料2.pdf', '/pad/f/資料.pdf', 'lms'), // ノートでない
+      row('C', '新しい.pdf', '/pad/f/ない.pdf'), // ファイルがない
+      row('D', '経営学メモ.pdf', '/pad/f/経営学メモ.pdf') // 名前は同じ
+    ],
+    io
+  );
+  assert.equal(n, 1);
+  assert.deepEqual(paths, {A: '/pad/f/経営学メモ (2).pdf'});
+  assert.ok(files.has('/pad/f/経営学メモ (2).pdf') && !files.has('/pad/f/ノート.pdf'));
+  assert.ok(files.has('/pad/f/資料.pdf'), 'ノートでないものは変えない');
 });

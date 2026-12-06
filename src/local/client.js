@@ -6,7 +6,7 @@
 import {createPadApi, createPadHub} from '../main/mobile/pad.js';
 import {setPadTap, tapPad} from '../main/frames.js';
 import {createRelay} from '../shared/relay.js';
-import {relParts, removedNoteFiles} from '../shared/changes.js';
+import {relParts, removedNoteFiles, renameNoteFiles} from '../shared/changes.js';
 import {LAN_NAME, signRing} from '../shared/doorbell.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
@@ -198,6 +198,15 @@ async function boot() {
     onRemote: (r) => {
       // ほかの端末で消したノート：この iPad のファイルも消す（残すと、自分のフォルダの読み直しでまた出てくる）
       for (const file of removedNoteFiles(local_.db, r.touched)) fsp.rm(file, {force: true}).catch(() => {});
+      // ほかの端末で名前を変えたノート：この iPad のファイルの名前もそろえる
+      renameNoteFiles(r.touched, {
+        exists: async (p) => !!vfs.stat(p),
+        list: (dir) => fsp.readdir(dir).catch(() => []),
+        rename: (a, b) => fsp.rename(a, b),
+        setPath: (id, file) => repo.updateMaterial(id, {path: file})
+      })
+        .then((n) => n && save())
+        .catch((e) => console.warn('ノートのファイルの名前をそろえられませんでした', e.message));
       save();
       let state = false;
       const shas = new Set();

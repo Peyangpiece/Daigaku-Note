@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {MANABO_URL, cleanUses, features, importFor, isChukyo, isRole} from '../src/shared/profile.js';
+import {MANABO_URL, cleanUses, features, importFor, isRole} from '../src/shared/profile.js';
 
 test('使う人と使い方から、出す機能を決める', () => {
   assert.ok(isRole('student') && isRole('worker') && !isRole('') && !isRole('toString'));
@@ -38,8 +38,6 @@ test('使う人と使い方から、出す機能を決める', () => {
     terms: false,
     foldersFirst: true
   });
-  assert.ok(isChukyo('中京大学') && isChukyo(' 中京大 ') && isChukyo('中京大学'.normalize('NFKC')));
-  assert.ok(!isChukyo('愛知教育大学') && !isChukyo('中京学院大学') && !isChukyo('') && !isChukyo(null));
   // ほかの人の使い方や知らない鍵は外す
   assert.deepEqual(cleanUses('student', ['lms', 'cert', 'lms', 'x']), ['lms']);
   assert.deepEqual(cleanUses('worker', 'cert'), []);

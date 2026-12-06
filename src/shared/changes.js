@@ -5,6 +5,8 @@
 // - 端末ごとのもの（資料の置き場所・LMS のログインの状態・この端末だけの設定）は送らず、当てるときも上書きしない
 // 副作用は渡したデータベースだけ
 
+import {uniqueName} from './naming.js';
+
 /** そろえる表と主キー（親が先。当てるときもこの順） */
 export const SYNC_TABLES = {
   term: 'id',
@@ -56,9 +58,6 @@ export function deviceId(db, make = () => crypto.randomUUID()) {
   }
   return id;
 }
-
-/** 記録の最後の番号（ここまでを送った、を覚えるのに使う） */
-export const lastSeq = (db) => db.prepare('SELECT MAX(seq) AS s FROM change_log').get()?.s ?? 0;
 
 const strip = (tbl, row) => {
   const out = {...row};
@@ -247,4 +246,28 @@ export function removedNoteFiles(db, touched) {
     out.push(x.row.path);
   }
   return out;
+}
+
+/**
+ * ほかの端末で名前を変えたノートの、この端末のファイルの名前もそろえる（v0.32.2）。当てた変更（apply の touched）のうち、
+ * 記録の名前（name）と置き場所のファイルの名前が違うノートを、同じフォルダの中で名前を変え、この端末の置き場所（path。送らない列）を直す。
+ * 同じ名前のファイルがあれば「(2)」。io：{exists(道), list(フォルダ) → 名前の配列, rename(前, 後), setPath(id, 道)}。戻り：変えた数
+ */
+export async function renameNoteFiles(touched, io) {
+  let n = 0;
+  for (const x of touched ?? []) {
+    const row = x.row;
+    if (x.t !== 'material' || x.op !== 'u' || row?.source !== 'note' || !row.path || !row.name) continue;
+    const cut = Math.max(row.path.lastIndexOf('/'), row.path.lastIndexOf('\\'));
+    const base = row.path.slice(cut + 1);
+    if (base === row.name || /[/\\]/.test(row.name) || !(await io.exists(row.path))) continue;
+    const dir = row.path.slice(0, cut);
+    const fold = (v) => v.normalize('NFC').toLowerCase();
+    const taken = new Set(((await io.list(dir)) ?? []).filter((v) => v !== base).map(fold));
+    const to = `${dir}${row.path[cut]}${uniqueName(row.name, (c) => taken.has(fold(c)))}`;
+    await io.rename(row.path, to);
+    io.setPath(x.k, to);
+    n++;
+  }
+  return n;
 }

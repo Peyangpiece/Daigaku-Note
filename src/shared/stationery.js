@@ -969,16 +969,6 @@ export function notePapers(raw) {
   return [...mine, ...books];
 }
 
-/** 円もポイントも要らない品を入手する（カートを通らない近道。いまははじめから持っている品だけが当たる）。入手できなければ Error */
-export function acquire(raw, id) {
-  const st = stationeryState(raw);
-  const item = itemOf(id);
-  if (!item) throw new Error('その文房具はありません');
-  if (item.price !== 0 || item.points !== 0) throw new Error('この文房具はカートからレジへ進んでください');
-  if (st.owned.includes(id)) return st;
-  return stationeryState({...st, owned: [...st.owned, id]});
-}
-
 /** カートの合計（円。ない品は数えない） */
 export function cartTotal(ids) {
   return (Array.isArray(ids) ? ids : []).reduce((sum, id) => sum + (itemOf(id)?.price ?? 0), 0);

@@ -30,17 +30,6 @@ export const MANABO_URL = 'https://manabo.cnc.chukyo-u.ac.jp/';
 /** 授業資料の自動取り込みを使える人（社会人には出さない。v0.17.6） */
 export const importFor = (role) => role !== 'worker';
 
-/**
- * manabo とつなげる大学か（v0.17.0）。大学の LMS とつなぐ機能は manabo だけにし、manabo を使う中京大学の学生にだけ出す。
- * 大学名は本人が入れたもの（「中京大学」「中京大」。前後の空白・全角半角の違いは見ない）
- */
-export const isChukyo = (university) =>
-  /^中京大(学)?$/.test(
-    String(university ?? '')
-      .normalize('NFKC')
-      .replace(/\s+/g, '')
-  );
-
 /** 大学名を比べる形（前後と途中の空白・全角半角の違いは見ない） */
 const univKey = (university) =>
   String(university ?? '')

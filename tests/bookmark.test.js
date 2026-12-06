@@ -2,14 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
-import {nextBookmarkName, normalizeBookmark} from '../src/shared/bookmark.js';
+import {normalizeBookmark} from '../src/shared/bookmark.js';
 import {normalizeAnnotation} from '../src/shared/annotation.js';
-
-test('しおりの既定の名前は「しおり1」「しおり2」…（名前を変えたものは数えない）', () => {
-  assert.equal(nextBookmarkName([]), 'しおり1');
-  assert.equal(nextBookmarkName(['しおり1', 'しおり2']), 'しおり3');
-  assert.equal(nextBookmarkName(['しおり1', '第3章', 'しおり 5']), 'しおり6');
-});
 
 test('しおりの検査：ページ・位置・名前', () => {
   assert.deepEqual(normalizeBookmark({page: 2, y: 0.25, name: '  第 3 章  '}), {page: 2, y: 0.25, name: '第 3 章'});
