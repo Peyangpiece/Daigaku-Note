@@ -113,11 +113,6 @@ export function overlapping(terms, term) {
   return terms.filter((t) => t.id !== term.id && startOf(t) <= endOf(term) && startOf(term) <= endOf(t));
 }
 
-/** 学期の終わり 30 日前からは「次の学期の設定」を促す */
-export function termEndingSoon(term, today, days = 30) {
-  return !!term && addDays(endOf(term), -days) <= today && today <= endOf(term);
-}
-
 /**
  * 学期がまだないとき（LMS をつながずに使い始めたとき）の仮の学期。4〜9 月は春学期、10〜3 月は秋学期（1〜3 月は前の年度）。
  * 期間は defaultTermDates のまま。あとで 設定 → 授業と資料 → 学期 で直せる

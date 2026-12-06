@@ -5,7 +5,7 @@ import {promises as fsp, readFileSync, writeFileSync, mkdirSync} from 'node:fs';
 import {randomUUID, createHash} from 'node:crypto';
 import path from 'node:path';
 import {readBase} from '../pdf-save.js';
-import {relParts, removedNoteFiles} from '../../shared/changes.js';
+import {relParts, removedNoteFiles, renameNoteFiles} from '../../shared/changes.js';
 
 /** この端末の番号（初めてなら作って覚える） */
 export function pcDeviceId(userData) {
@@ -69,6 +69,13 @@ export function pcRelayDeps({ctx, userData, log = () => {}}) {
         exists(file)
           .then((has) => has && ctx.files.trash(file))
           .catch((e) => log(`cloud relay: ノートのファイルを片付けられませんでした：${e.message}`));
+      // ほかの端末で名前を変えたノート：このパソコンのファイルの名前もそろえる
+      renameNoteFiles(r.touched, {
+        exists,
+        list: (dir) => fsp.readdir(dir).catch(() => []),
+        rename: (a, b) => fsp.rename(a, b),
+        setPath: (id, file) => repo.updateMaterial(id, {path: file})
+      }).catch((e) => log(`cloud relay: ノートのファイルの名前をそろえられませんでした：${e.message}`));
       const shas = new Set();
       let state = false;
       for (const x of r.touched) {

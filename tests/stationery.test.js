@@ -12,7 +12,6 @@ import {
   STARTER,
   STARTER_CASE,
   STARTER_SLOTS,
-  acquire,
   arrange,
   cartPoints,
   cartTotal,
@@ -152,9 +151,6 @@ test('カートとレジ：合計は品の値段の和。ポイントの品は�
   assert.throws(() => purchase(free.stationery, ['pen-wood-07']), /持っています/);
   assert.throws(() => purchase(null, []), /空/);
   assert.throws(() => purchase(null, ['gold-pen']), /ありません/);
-  // 近道（acquire）は円の品もポイントの品も断る（カートからレジへ）
-  assert.throws(() => acquire(null, 'atelier-trio'), /カート/);
-  assert.throws(() => acquire(null, 'pen-wood-07'), /カート/);
   // 有料の品がカートに混ざっていれば、ポイントの品も含めて何も買えない（ポイントも引かない）
   assert.throws(() => purchase(null, ['atelier-clear-red', 'pen-green-05'], {method: 'demo'}), /発売前/);
   // ポイントの品をまとめて買える
@@ -177,13 +173,6 @@ test('はじめの状態：6 本の筆箱と帆布のペンケース。はじめ
   });
   assert.deepEqual(odd.slots, [null, 'pen-red-05', null, null, null, null], '知らない品・同じ品・ペンケースは入れない');
   assert.equal(odd.caseId, STARTER_CASE);
-});
-
-test('ショップ：近道（acquire）で入手できるのは円もポイントも要らない品だけ。2 回入手しても 1 つ。ない品は入手できない', () => {
-  const a = acquire(null, 'pen-black-05');
-  assert.equal(a.owned.filter((id) => id === 'pen-black-05').length, 1);
-  assert.equal(acquire(a, 'pen-black-05').owned.filter((id) => id === 'pen-black-05').length, 1);
-  assert.throws(() => acquire(a, 'gold-pen'), /ありません/);
 });
 
 test('筆箱：持っている道具だけを 6 本まで入れる。ペンケースを変えられる', () => {
@@ -308,7 +297,6 @@ test('有料の棚のペン（アトリエ）：オリジナルの品。発売�
     /発売前/,
     '有料の品は、売り始めるまで買えない'
   );
-  assert.throws(() => acquire(null, 'gold-pen'), /ありません/);
   assert.equal(itemOf('atelier-clear-red').model, 'atelier-clear');
   assert.equal(itemOf('atelier-clear-red').width, 1.25, 'ゲルインクの線は少し太い');
 });

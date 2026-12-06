@@ -1,16 +1,6 @@
 // しおり：PDF のページの位置に名前を付ける。注釈と同じくファイルの SHA-256 に結び付ける。副作用なし
 export const NAME_MAX = 40;
 
-/** 次の既定の名前（しおり 1、しおり 2…）。いまある「しおりN」のいちばん大きい番号の次 */
-export function nextBookmarkName(names) {
-  let n = 0;
-  for (const s of names) {
-    const m = String(s).match(/^しおり\s*(\d+)$/);
-    if (m) n = Math.max(n, Number(m[1]));
-  }
-  return `しおり${n + 1}`;
-}
-
 /** レンダラから受け取ったしおりを確かめて整える。おかしければ Error */
 export function normalizeBookmark(b, {pages = Infinity} = {}) {
   const page = Number(b?.page);

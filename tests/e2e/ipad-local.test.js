@@ -444,6 +444,26 @@ test(
         {status: 'ok', rel: path.join(fnote.sub, 'ノート.pdf'), has: true},
         'パソコン：同じ付箋の下に置く'
       );
+      // iPad でノートの名前を変える → パソコンのファイルの名前もそろう（v0.32.2）
+      const renamedPad = await pg.evaluate(
+        async (id) => (await window.daigaku['note.rename']({materialId: id, name: 'ゼミの記録'})).name,
+        fnote.id
+      );
+      assert.equal(renamedPad, 'ゼミの記録.pdf');
+      await pg.evaluate(() => window.daigaku['cloud.push']());
+      pcDeps.onRemote(await pcRelay.receive());
+      let pcAfter = null;
+      for (let i = 0; i < 20; i++) {
+        const row = repo.get('material', fnote.id);
+        pcAfter = {name: row.name, file: path.basename(row.path), has: fs.existsSync(row.path)};
+        if (pcAfter.file === 'ゼミの記録.pdf') break;
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      assert.deepEqual(
+        pcAfter,
+        {name: 'ゼミの記録.pdf', file: 'ゼミの記録.pdf', has: true},
+        'パソコンのファイルの名前もそろう'
+      );
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

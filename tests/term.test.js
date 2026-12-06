@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {currentTerm, defaultTermDates, roundDates, termEndingSoon, termFolder, termId} from '../src/shared/term.js';
+import {currentTerm, defaultTermDates, roundDates, termFolder, termId} from '../src/shared/term.js';
 
 test('学期名からの既定の期間', () => {
   assert.deepEqual(defaultTermDates('秋学期', 2026), {start: '2026-10-01', end: '2027-03-31'});
@@ -46,8 +46,6 @@ test('今日の学期と終わりの判定', () => {
   ];
   assert.equal(currentTerm(terms, '2026-10-17').id, 'b');
   assert.equal(currentTerm(terms, '2027-04-01'), null);
-  assert.equal(termEndingSoon(terms[1], '2027-03-05'), true);
-  assert.equal(termEndingSoon(terms[1], '2027-02-01'), false);
 });
 
 test('DB の行（start_date/end_date）でも今日の学期を選べる', () => {
@@ -56,7 +54,6 @@ test('DB の行（start_date/end_date）でも今日の学期を選べる', () =
     {id: 'b', start_date: '2026-10-01', end_date: '2027-03-31'}
   ];
   assert.equal(currentTerm(rows, '2026-10-17').id, 'b');
-  assert.equal(termEndingSoon(rows[1], '2027-03-10'), true);
 });
 
 test('LMS をつながずに使い始めたときの仮の学期：4〜9 月は春学期、10〜3 月は秋学期（1〜3 月は前の年度）', async () => {
