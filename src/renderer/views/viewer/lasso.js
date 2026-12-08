@@ -1,9 +1,10 @@
 // PDF の編集画面：投げ縄ペン（ショップの品。筆箱に入れて持つ）。Viewer のメソッド（viewer.js が prototype に足す。this は Viewer）
 // - なぞって囲むと、囲んだ中の書き込みを選ぶ：ペンの線（点の半分以上が中）と、ほかの注釈（真ん中が中）
-// - 選んだものは、囲みの四角の中をつかんでまとめて動かす・「消す」（Delete でも）。取り消しは 1 手にまとめる
+// - 選んだものは、囲みの四角の中をつかんでまとめて動かす・右下のつまみで大きさを変える・複製・色を変える・「消す」（Delete でも）。
+//   どれも取り消しは 1 手にまとめる
 // - 選択の道具の四角とちがい、ペンの線も選べる（手書きの字・図を動かす）
-import {encodePoints} from '../../../shared/ink.js';
-import {SVG_NS} from './shared.js';
+import {WIDTH_MAX, WIDTH_MIN, boundsOf, encodePoints} from '../../../shared/ink.js';
+import {SVG_NS, clampSize} from './shared.js';
 
 /** 囲みの点の間引き（画面の px） */
 const LASSO_GAP = 2;
@@ -11,6 +12,20 @@ const LASSO_GAP = 2;
 const INK_INSIDE = 0.5;
 /** 囲みの四角のまわりの余白（px） */
 const BOX_PAD = 6;
+/** 複製をずらす量（画面の px） */
+const COPY_STEP = 16;
+/** 大きさの倍率の範囲 */
+const SCALE_MIN = 0.2,
+  SCALE_MAX = 5;
+/** 色を変えるときの色（ペンの線・文字入れ・コメント・マーカー）。文字隠しと貼りものは変えない */
+const COLORS = [
+  ['#222222', '黒'],
+  ['#d93025', '赤'],
+  ['#1a5fd0', '青'],
+  ['#188038', '緑'],
+  ['#e37400', 'オレンジ']
+];
+const RECOLOR = ['ink', 'text', 'note', 'line'];
 
 /** 点 (x, y) が多角形 poly（[[x, y]…]）の中か（偶奇の規則） */
 export function inPolygon(poly, x, y) {
@@ -26,7 +41,7 @@ export function inPolygon(poly, x, y) {
 export const methods = {
   /** 投げ縄ペンで押した：選んだ囲みの中ならまとめて動かす。ほかは囲み始める */
   startLasso(e) {
-    if (e.target.closest('.lasso-box__del')) return; // 「消す」は押したときに（click）
+    if (e.target.closest('.lasso-bar')) return; // 上の並びのボタンは押したときに（click）
     // ペンを使ったあとの指：囲まずに、1 本指でスクロールする（ペンと同じ）
     if (e.pointerType === 'touch' && this.penSeen) {
       if (!this.lasso && !this.lassoDrag) this.pan = {pointer: e.pointerId, x: e.clientX, y: e.clientY};
@@ -36,6 +51,7 @@ export const methods = {
     this.finishEdit();
     this.select(null);
     const sel = this.lassoSel;
+    if (sel && e.target.closest('.lasso-box__grip')) return this.grabLasso(e, true);
     if (sel && this.inLassoBox(e)) return this.grabLasso(e);
     this.clearLasso();
     const pageEl = e.target.closest('.pdf-page');
@@ -142,8 +158,22 @@ export const methods = {
     if (!sel.el) {
       sel.el = document.createElement('div');
       sel.el.className = 'lasso-box';
-      sel.el.innerHTML = '<button type="button" class="btn btn--small btn--danger lasso-box__del">消す</button>';
-      sel.el.querySelector('button').addEventListener('click', () => this.removeLassoPicked());
+      const colors = COLORS.map(
+        ([c, name]) =>
+          `<button type="button" class="lasso-bar__color" data-lasso-color="${c}" style="--swatch: ${c}" title="${name}にする" aria-label="${name}にする"></button>`
+      ).join('');
+      sel.el.innerHTML = `<div class="lasso-bar" role="toolbar" aria-label="選んだもの">
+          <button type="button" class="btn btn--small" data-lasso="copy">複製</button>
+          ${sel.items.some((a) => RECOLOR.includes(a.kind)) ? `<span class="lasso-bar__colors">${colors}</span>` : ''}
+          <button type="button" class="btn btn--small btn--danger" data-lasso="del">消す</button>
+        </div><span class="lasso-box__grip" title="大きさを変える"></span>`;
+      sel.el.querySelector('.lasso-bar').addEventListener('click', (e) => {
+        const b = e.target.closest('button');
+        if (!b) return;
+        if (b.dataset.lasso === 'del') this.removeLassoPicked();
+        else if (b.dataset.lasso === 'copy') this.copyLassoPicked();
+        else if (b.dataset.lassoColor) this.recolorLassoPicked(b.dataset.lassoColor);
+      });
       sel.p.el.append(sel.el);
     }
     const b = sel.bounds;
@@ -161,10 +191,12 @@ export const methods = {
     return !!r && e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
   },
 
-  /** 選んだものをつかむ */
-  grabLasso(e) {
+  /** 選んだものをつかむ。resize が真なら右下のつまみ（大きさを変える） */
+  grabLasso(e, resize = false) {
     const sel = this.lassoSel;
     this.lassoDrag = {
+      resize,
+      f: 1,
       pointer: e.pointerId,
       x: e.clientX,
       y: e.clientY,
@@ -198,6 +230,7 @@ export const methods = {
     const sel = this.lassoSel;
     const vp = sel.p.viewport;
     const b = sel.bounds;
+    if (d.resize) return this.resizeLassoDrag(e);
     // ページの外へは出さない（囲みの四角がページに収まる分だけ）
     const dx = Math.min(Math.max(e.clientX - d.x, -b.left - BOX_PAD), vp.width - b.right + BOX_PAD);
     const dy = Math.min(Math.max(e.clientY - d.y, -b.top - BOX_PAD), vp.height - b.bottom + BOX_PAD);
@@ -217,11 +250,77 @@ export const methods = {
     if (d.before.some((g) => g.a.kind === 'mask')) this.syncCovers();
   },
 
+  /** 右下のつまみを引いている：囲みの左上を止めて、縦横同じ倍率で大きさを変えて見せる */
+  resizeLassoDrag(e) {
+    const d = this.lassoDrag;
+    const sel = this.lassoSel;
+    const vp = sel.p.viewport;
+    const b = sel.bounds;
+    const w = b.right - b.left,
+      h = b.bottom - b.top;
+    let f = Math.max((w + e.clientX - d.x) / w, (h + e.clientY - d.y) / h);
+    // ページの外へははみ出さない
+    f = Math.min(f, (vp.width - b.left) / w, (vp.height - b.top) / h);
+    f = Math.min(SCALE_MAX, Math.max(SCALE_MIN, f));
+    if (!d.moved && Math.abs(f - 1) < 0.02) return;
+    d.moved = true;
+    d.f = f;
+    const [ax, ay] = vp.convertToPdfPoint(b.left, b.top);
+    for (const g of d.before) {
+      if (g.a.kind === 'ink')
+        g.a.el.setAttribute('transform', `translate(${ax} ${ay}) scale(${f}) translate(${-ax} ${-ay})`);
+      else {
+        g.a.el.style.transformOrigin = `${b.left - g.left}px ${b.top - g.top}px`;
+        g.a.el.style.transform = `scale(${f})`;
+      }
+    }
+    sel.el.style.transformOrigin = '0 0';
+    sel.el.style.transform = `scale(${f})`;
+  },
+
+  /** 大きさを変え終えた：左上を止めて f 倍にした形を書き込んで保存する（1 手） */
+  endLassoResize(d) {
+    const sel = this.lassoSel;
+    const vp = sel.p.viewport;
+    const f = d.f;
+    const [ax, ay] = vp.convertToPdfPoint(sel.bounds.left, sel.bounds.top);
+    const at = (x, y) => [ax + (x - ax) * f, ay + (y - ay) * f];
+    const steps = d.before.map(({a, snap}) => {
+      if (a.kind === 'ink') {
+        a.el.removeAttribute('transform');
+        const width = Math.min(WIDTH_MAX, Math.max(WIDTH_MIN, a.style.width * f));
+        a.points = (a.points ?? []).map(([x, y, pr]) => [...at(x, y), pr]);
+        a.body = encodePoints(a.points);
+        a.style = {...a.style, width};
+        a.rect = boundsOf(a.points, width);
+        this.applyStyle(a);
+      } else {
+        a.el.style.transform = '';
+        a.el.style.transformOrigin = '';
+        const [x, y] = at(a.rect.x, a.rect.y);
+        // コメントはアイコンの大きさのまま（置く場所だけ）
+        a.rect = a.kind === 'note' ? {...a.rect, x, y} : {x, y, w: a.rect.w * f, h: a.rect.h * f};
+        if (a.kind === 'text') a.style = {...a.style, size: clampSize(a.style.size * f)};
+        if (a.kind === 'stamp' && a.style.type === 'memo') a.style = {...a.style, size: clampSize(a.style.size * f)};
+        if (a.kind === 'text') this.renderText(a);
+        this.applyStyle(a);
+        this.place(a);
+        if (a.kind === 'text') this.measure?.(a);
+      }
+      this.scheduleSave(a, 0);
+      return {key: a.key, before: snap, after: this.snap(a)};
+    });
+    this.recordGroup(steps);
+    if (d.before.some((g) => g.a.kind === 'mask')) this.syncCovers();
+    this.drawLassoBox();
+  },
+
   /** 離した：動かした分を注釈に書き込んで保存する（1 手） */
   endLassoDrag() {
     const d = this.lassoDrag;
     this.lassoDrag = null;
     if (!d.moved) return;
+    if (d.resize) return this.endLassoResize(d);
     const [px, py] = this.lassoPdfDelta(d.dx, d.dy);
     const steps = d.before.map(({a, snap}) => {
       if (a.kind === 'ink') {
@@ -240,6 +339,51 @@ export const methods = {
     this.recordGroup(steps);
     if (d.before.some((g) => g.a.kind === 'mask')) this.syncCovers();
     this.drawLassoBox();
+  },
+
+  /** 選んだものの複製を、少し右下にずらして作り、複製のほうを選ぶ（1 手） */
+  copyLassoPicked() {
+    const sel = this.lassoSel;
+    if (!sel) return;
+    const [px, py] = this.lassoPdfDelta(COPY_STEP, COPY_STEP);
+    const made = sel.items
+      .filter((a) => !a.removed)
+      .map((a) => {
+        const s = this.snap(a);
+        const shift = (x, y) => [x + px, y + py];
+        if (a.kind === 'ink') s.body = encodePoints((a.points ?? []).map(([x, y, pr]) => [...shift(x, y), pr]));
+        s.rect = {...s.rect, x: s.rect.x + px, y: s.rect.y + py};
+        const b = this.addAnno({key: `k${this.seq++}`, id: null, ...s});
+        this.scheduleSave(b, 0);
+        return b;
+      });
+    if (!made.length) return;
+    this.recordGroup(made.map((a) => ({key: a.key, before: null, after: this.snap(a)})));
+    if (made.some((a) => a.kind === 'mask')) this.syncCovers();
+    const p = sel.p;
+    this.clearLasso();
+    this.lassoSel = {p, items: made};
+    this.drawLassoBox();
+    this.announce?.(`${made.length} 個を複製しました`);
+  },
+
+  /** 選んだものの色を変える（ペンの線・文字入れ・コメント・マーカー。1 手） */
+  recolorLassoPicked(color) {
+    const sel = this.lassoSel;
+    if (!sel) return;
+    const steps = [];
+    for (const a of sel.items) {
+      if (a.removed || !RECOLOR.includes(a.kind) || a.style.color === color) continue;
+      const before = this.snap(a);
+      const style = {...a.style, color};
+      if (a.kind === 'text') delete style.runs; // 一部だけの色も、選んだ色にそろえる
+      a.style = style;
+      if (a.kind === 'text') this.renderText(a);
+      this.applyStyle(a);
+      this.scheduleSave(a, 0);
+      steps.push({key: a.key, before, after: this.snap(a)});
+    }
+    this.recordGroup(steps);
   },
 
   /** 選んだものを消す（1 手） */
@@ -261,7 +405,10 @@ export const methods = {
       this.lasso = null;
     }
     if (this.lassoDrag) {
-      for (const g of this.lassoDrag.before) if (g.a.kind === 'ink') g.a.el.removeAttribute('transform');
+      for (const g of this.lassoDrag.before) {
+        if (g.a.kind === 'ink') g.a.el.removeAttribute('transform');
+        else g.a.el.style.transform = '';
+      }
       this.lassoDrag = null;
     }
     this.lassoSel?.el?.remove();

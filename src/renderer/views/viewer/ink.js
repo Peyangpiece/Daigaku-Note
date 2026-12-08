@@ -1,5 +1,6 @@
 // PDF の編集画面：ペンの線・マーカー・消しゴム。Viewer のメソッド（viewer.js が prototype に足す。this は Viewer）
 import {snapRange} from '../../../shared/text-snap.js';
+import {recognize} from '../../../shared/shape.js';
 import {
   boundsOf,
   createCapture,
@@ -10,10 +11,16 @@ import {
   encodePoints,
   modeStyle,
   speedPressure,
+  strokePath,
   syntheticMove,
   touchesStroke
 } from '../../../shared/ink.js';
 import {lineOf, ERASER_PX, SVG_NS} from './shared.js';
+
+/** 書き終わりでペン先をこの時間止めると、図形に直す（ms。Apple のメモと同じくらい） */
+const HOLD_MS = 600;
+/** これより動いたら「止めた」とみなさない（画面の px。ペン先の小さなふるえは数えない） */
+const HOLD_PX = 4;
 
 export const methods = {
   // ---- ペン・マーカー・消しゴム（§9.8）----
@@ -81,6 +88,39 @@ export const methods = {
     this.drawInk();
   },
 
+  /**
+   * ペン先を止めたかを見張る（書いている間の動きのたびに）。止めたまま HOLD_MS たったら、書いた線を図形に直す（snapShape）。
+   * 定規に沿わせて書いている線は直さない
+   */
+  watchHold(d, e) {
+    if (d.shape || d.rule) return;
+    const h = d.hold;
+    if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) < HOLD_PX) return;
+    clearTimeout(h?.timer);
+    d.hold = {x: e.clientX, y: e.clientY, timer: setTimeout(() => this.snapShape(d), HOLD_MS)};
+  },
+
+  /** 書いた線を図形（直線・矢印・円・四角形など。shared/shape.js）に直して見せる。離すとその形で残る */
+  snapShape(d) {
+    if (this.drawing !== d || d.shape) return;
+    const shape = recognize(d.cap.points, {yUp: true});
+    if (!shape) return;
+    d.shape = shape;
+    cancelAnimationFrame(this.inkFrame);
+    this.inkFrame = 0;
+    d.el.replaceChildren();
+    const path = document.createElementNS(SVG_NS, 'path');
+    path.setAttribute(
+      'd',
+      strokePath(
+        shape.points.map(([x, y]) => [x, y, 0.5]),
+        d.item.width,
+        {pressure: 'even'}
+      )
+    );
+    d.el.append(path);
+  },
+
   /** 画面の点 → PDF の点と筆圧。筆圧の取れない道具では動く速さから作る */
   inkPoint(d, ev) {
     const [cx, cy] = this.onRule(d, ev.clientX, ev.clientY);
@@ -104,6 +144,8 @@ export const methods = {
     // 押していない動き（buttons が 0）は線に入れない：ページの並びが変わった・スクロールしたあとに、ブラウザが押していない
     // 合成の動きを送ることがあり（位置がずれていることもある）、書いていない線が出る（v0.16.28）
     if (syntheticMove(e)) return;
+    if (d.shape) return; // 図形に直したあとは、離すまで線を足さない
+    this.watchHold(d, e);
     // ページの画面の位置は、書いている間にスクロールしたときだけ取り直す（線が離れた所へ飛ばない。毎回測ると描き直しのたびに
     // 配置の計算をやり直させて重いので、スクロールの位置が変わったときだけ。v0.16.29）
     if (d.sx !== window.scrollX || d.sy !== window.scrollY) {
@@ -125,7 +167,7 @@ export const methods = {
     this.inkFrame = requestAnimationFrame(() => {
       this.inkFrame = 0;
       const d = this.drawing;
-      if (d?.kind !== 'ink') return;
+      if (d?.kind !== 'ink' || d.shape) return;
       // 固めた区切りは足すだけで、描き直すのは尾だけ（長い線でも重くならない）。描くのは書いた点だけ
       const {frozen, live} = d.draft.update(d.cap.points);
       for (const f of frozen) {
@@ -144,14 +186,21 @@ export const methods = {
     this.inkFrame = 0;
     d.el.remove();
     d.box = d.p.el.getBoundingClientRect();
+    clearTimeout(d.hold?.timer);
+    // 図形に直した線は、その形で、どこも同じ太さ（筆圧なし）で残す
+    const pressure = d.shape ? 'even' : d.pressure;
     // 途中で取り消された（pointercancel：OS・ブラウザが操作を引き取った）ときは、そこまで書いた線を残す（最後の点は足さない）
-    const points = e?.type === 'pointercancel' ? d.cap.points : d.cap.finish(...this.inkPoint(d, e));
+    const points = d.shape
+      ? d.shape.points.map(([x, y]) => [x, y, 0.5])
+      : e?.type === 'pointercancel'
+        ? d.cap.points
+        : d.cap.finish(...this.inkPoint(d, e));
     if (!points.length) return;
     const style = {
       color: d.item.color,
       width: d.item.width,
-      ...modeStyle(d.pressure),
-      ...feelStyle(d.item.feel, d.pressure)
+      ...modeStyle(pressure),
+      ...feelStyle(d.item.feel, pressure)
     };
     const a = this.addAnno({
       key: `k${this.seq++}`,

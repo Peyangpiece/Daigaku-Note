@@ -1633,12 +1633,47 @@ svg[data-flat] > ellipse {
   cursor: move;
   touch-action: none;
 }
-.lasso-box__del {
+.lasso-bar {
   position: absolute;
-  top: -36px;
+  bottom: calc(100% + 8px);
   left: 50%;
   transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 999px;
+  background: var(--surface, #fff);
+  box-shadow: 0 2px 10px rgb(0 0 0 / 18%);
   white-space: nowrap;
+  cursor: default;
+}
+.lasso-bar__colors {
+  display: flex;
+  gap: 4px;
+  padding: 0 4px;
+}
+.lasso-bar__color {
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  --swatch: #222222; /* 色は要素の style で入れる */
+  background: var(--swatch);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 20%);
+  cursor: pointer;
+}
+.lasso-box__grip {
+  position: absolute;
+  right: -7px;
+  bottom: -7px;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--focus, #3d7bc4);
+  border-radius: 50%;
+  background: #fff;
+  cursor: nwse-resize;
 }
 .viewer-pages[data-tool='lasso'] .pdf-page {
   cursor: crosshair;
