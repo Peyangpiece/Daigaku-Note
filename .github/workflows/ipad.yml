@@ -31,7 +31,7 @@ jobs:
   build:
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
         with:
           fetch-depth: 2
       # 送るか：手で印を付けた・既定のブランチで版が上がった push（前のコミットと package.json の版が違う）
@@ -55,7 +55,7 @@ jobs:
           echo "upload=$up" >> "$GITHUB_OUTPUT"
           echo "版 $v・TestFlight に送る：$up"
       - if: steps.d.outputs.skip != 'true'
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: 22
           cache: npm

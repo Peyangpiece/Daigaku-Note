@@ -135,12 +135,88 @@ const newer = (a, b) => {
   return a.at > b.at || (a.at === b.at && (da === db || da > db));
 };
 
-const COLS = new Map(); // 表 → 列の名前（1 回だけ読む）
-function columnsOf(db, tbl) {
-  const key = `${tbl}`;
-  if (!COLS.has(key))
-    COLS.set(
-      key,
+/** 取っておいた変更の印（sync_meta の k の頭。PARK + 表 + ':' + 主キー） */
+export const PARK = 'park:';
+const parkable = (c) => typeof c?.t === 'string' && /^[a-z_][a-z0-9_]*$/.test(c.t) && typeof c.k === 'string' && !!c.at;
+
+/** 当てきれなかった変更を取っておく。同じ行の古いものは新しいもので置き換える */
+function park(db, c) {
+  const k = `${PARK}${c.t}:${c.k}`;
+  const old = db.prepare('SELECT v FROM sync_meta WHERE k = ?').get(k)?.v;
+  if (old) {
+    try {
+      if (!newer(c, JSON.parse(old))) return;
+    } catch {
+      // 壊れた控えは置き換える
+    }
+  }
+  setMeta(db, k, JSON.stringify(c));
+}
+
+/**
+ * 版を上げて表・列が分かるようになった、取っておいた変更を当てる（v0.32.11）。前は知らない表・列の変更を捨てていたので、
+ * 古い版の端末が受けたあとで版を上げても、その変更は届かないままだった。
+ * - 知らない表：ふつうに当てる（あとでこの端末か別の端末が変えていれば、新しいほうを残す）
+ * - 知らない列：その行をそのあと誰も変えていなければ（時刻が同じ）、残りの列を当てる。変えていれば、新しいほうのままにする
+ * 戻り：{applied, kept}（kept：まだ分からないので取っておくもの）
+ */
+export function replayParked(db, {localValues = () => ({})} = {}) {
+  const out = {applied: 0, kept: 0};
+  const rows = db.prepare('SELECT k, v FROM sync_meta WHERE k LIKE ?').all(`${PARK}%`);
+  for (const {k, v} of rows) {
+    let c = null;
+    try {
+      c = JSON.parse(v);
+    } catch {
+      c = null;
+    }
+    const pk = c && SYNC_TABLES[c.t];
+    if (!pk) {
+      if (c && parkable(c)) out.kept++;
+      else setMeta(db, k, null);
+      continue;
+    }
+    const known = columnsOf(db, c.t, true);
+    const local = LOCAL_COLUMNS[c.t] ?? [];
+    const cols = Object.keys(c.row ?? {}).filter((x) => !local.includes(x));
+    if (c.op !== 'd' && cols.some((x) => !known.has(x))) {
+      out.kept++; // まだ知らない列がある（版がまだ古い）
+      continue;
+    }
+    setMeta(db, k, null);
+    const clock = db.prepare('SELECT at, dev FROM row_clock WHERE tbl = ? AND pk = ?').get(c.t, c.k);
+    if (!clock || (newer(c, clock) && !(clock.at === c.at && String(clock.dev ?? '') === String(c.dev ?? '')))) {
+      out.applied += apply(db, [c], {localValues}).applied;
+      continue;
+    }
+    // 分かる列は当ててある：そのあと誰も変えていなければ、残りの列を当てる
+    if (c.op === 'd' || clock.at !== c.at || String(clock.dev ?? '') !== String(c.dev ?? '')) continue;
+    const exists = db.prepare(`SELECT 1 AS x FROM ${c.t} WHERE ${pk} = ?`).get(c.k);
+    const set = cols.filter((x) => x !== pk);
+    if (!exists || !set.length) continue;
+    setMeta(db, 'applying', '1');
+    try {
+      db.prepare(`UPDATE ${c.t} SET ${set.map((x) => `${x} = ?`).join(', ')} WHERE ${pk} = ?`).run(
+        ...set.map((x) => c.row[x]),
+        c.k
+      );
+      out.applied++;
+    } catch {
+      // 入れられない（重なりなど）：この端末のものを残す
+    } finally {
+      setMeta(db, 'applying', null);
+    }
+  }
+  return out;
+}
+
+const COLS = new WeakMap(); // データベース → (表 → 列の名前)。1 回だけ読む（版を上げたあとは fresh で読み直す）
+function columnsOf(db, tbl, fresh = false) {
+  let cols = COLS.get(db);
+  if (!cols) COLS.set(db, (cols = new Map()));
+  if (fresh || !cols.has(tbl))
+    cols.set(
+      tbl,
       new Set(
         db
           .prepare(`PRAGMA table_info(${tbl})`)
@@ -148,7 +224,7 @@ function columnsOf(db, tbl) {
           .map((c) => c.name)
       )
     );
-  return COLS.get(key);
+  return cols.get(tbl);
 }
 
 /**
@@ -157,7 +233,7 @@ function columnsOf(db, tbl) {
  * 外部キーは当てている間だけ止める（親と子の順が前後しても入れられる）。重なり（UNIQUE）で入れられない行は、この端末のものを残す
  */
 export function apply(db, changes, {localValues = () => ({})} = {}) {
-  const result = {applied: 0, skipped: 0, conflicts: [], touched: []};
+  const result = {applied: 0, skipped: 0, parked: 0, conflicts: [], touched: []};
   if (!changes?.length) return result;
   const fk = db.prepare('PRAGMA foreign_keys').get()?.foreign_keys;
   db.exec('PRAGMA foreign_keys=OFF');
@@ -168,6 +244,11 @@ export function apply(db, changes, {localValues = () => ({})} = {}) {
       for (const c of changes) {
         const pk = SYNC_TABLES[c.t];
         if (!pk || typeof c.k !== 'string' || !c.at) {
+          // 新しい版の端末から届いた、この版の知らない表：捨てずに取っておき、版を上げたあとで当てる（replayParked）
+          if (!pk && parkable(c)) {
+            park(db, c);
+            result.parked++;
+          }
           result.skipped++;
           continue;
         }
@@ -189,6 +270,11 @@ export function apply(db, changes, {localValues = () => ({})} = {}) {
           } else {
             const known = columnsOf(db, c.t);
             const local = LOCAL_COLUMNS[c.t] ?? [];
+            // この版の知らない列（新しい版で足した列）：分かる列だけ当て、変更は取っておく（版を上げたあとで残りの列を当てる）
+            if (Object.keys(c.row ?? {}).some((k) => !known.has(k) && !local.includes(k))) {
+              park(db, c);
+              result.parked++;
+            }
             const row = Object.fromEntries(
               Object.entries(c.row ?? {}).filter(([k]) => known.has(k) && !local.includes(k))
             );

@@ -54,10 +54,18 @@ export function pcRelayDeps({ctx, userData, log = () => {}}) {
       /\.pdf$/i.test(m.path) ? (await readBase(m, path.join(userData, 'originals'))).bytes : fsp.readFile(m.path),
     hasFile: (m) => exists(m.path),
     /** 受けた中身を置く。同じ名前で中身の違うファイルがあれば、名前を変えて置き、記録の場所も直す */
-    placeFile: async (m, bytes) => {
+    placeFile: async (m, bytes, {replace = false} = {}) => {
       const dir = path.dirname(m.path);
       await fsp.mkdir(dir, {recursive: true});
       const hash = createHash('sha256').update(bytes).digest('hex');
+      // この資料の古い中身（ほかの端末で中身が変わった）：古いファイルはゴミ箱へ（戻せる）入れ、同じ場所に置き換える。
+      // ほかの資料も同じ場所を使っていれば、置き換えずに別の名前で置く
+      const shared = ctx.db.prepare('SELECT 1 FROM material WHERE path = ? AND id != ? LIMIT 1').get(m.path, m.id);
+      if (replace && !shared && (await exists(m.path))) {
+        await ctx.files.trash(m.path).catch(() => fsp.rm(m.path, {force: true}));
+        await ctx.files.writeAtomic(m.path, bytes);
+        return;
+      }
       const {path: file, existed} = await ctx.files.uniquePath(dir, path.basename(m.path), hash);
       if (!existed) await ctx.files.writeAtomic(file, bytes);
       if (file !== m.path) repo.updateMaterial(m.id, {path: file});

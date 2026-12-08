@@ -2,6 +2,7 @@
 import {ulid} from '../../shared/ids.js';
 import {normalizeTemplate} from '../../shared/skin.js';
 import {normText} from '../../shared/search.js';
+import {LOCAL_COLUMNS} from '../../shared/changes.js';
 
 /** 行を列の値ごとにまとめる（{値: [行…]}） */
 function groupBy(rows, key) {
@@ -163,6 +164,13 @@ export const COLUMNS = {
 
 const now = () => new Date().toISOString();
 
+/** この端末だけの列（ほかの端末へ送らない列）しか変えないか。updated_at は数えない */
+function onlyLocal(table, keys) {
+  const local = LOCAL_COLUMNS[table];
+  const ks = keys.filter((k) => k !== 'updated_at');
+  return !!local && ks.length > 0 && ks.every((k) => local.includes(k));
+}
+
 function pick(table, row) {
   const cols = COLUMNS[table];
   if (!cols) throw new Error(`知らない表: ${table}`);
@@ -192,9 +200,25 @@ export class Repo {
     const r = pick(table, patch);
     const keys = Object.keys(r);
     if (!keys.length) return;
-    this.db
-      .prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE ${idColumn} = ?`)
-      .run(...keys.map((k) => r[k]), id);
+    const run = () =>
+      this.db
+        .prepare(`UPDATE ${table} SET ${keys.map((k) => `${k} = ?`).join(', ')} WHERE ${idColumn} = ?`)
+        .run(...keys.map((k) => r[k]), id);
+    // この端末だけの列（資料の置き場所など）しか変えないときは、変更として記録しない（ほかの端末へ送らない）。
+    // 前は行ごと送り、受けた端末で、その端末のもっと新しい名前の変更などを古い値で上書きすることがあった（v0.32.10）
+    if (onlyLocal(table, keys)) return this.quietly(run);
+    run();
+  }
+  /** 変更の記録（change_log・row_clock のトリガ）を止めて fn を呼ぶ */
+  quietly(fn) {
+    const prev = this.db.prepare("SELECT v FROM sync_meta WHERE k = 'applying'").get()?.v ?? null;
+    if (prev === '1') return fn();
+    this.db.prepare("INSERT INTO sync_meta (k, v) VALUES ('applying', '1') ON CONFLICT(k) DO UPDATE SET v = '1'").run();
+    try {
+      return fn();
+    } finally {
+      this.db.prepare("DELETE FROM sync_meta WHERE k = 'applying'").run();
+    }
   }
   get(table, id, idColumn = 'id') {
     if (!COLUMNS[table]) throw new Error(`知らない表: ${table}`);
@@ -457,7 +481,8 @@ export class Repo {
     return this.db.prepare('SELECT * FROM connection ORDER BY created_at').all();
   }
   updateConnection(id, patch) {
-    this.update('connection', id, {...patch, updated_at: now()});
+    // この端末だけの列（ログインの記録）だけなら、更新の時刻も変えない（ほかの端末へ送らない）
+    this.update('connection', id, onlyLocal('connection', Object.keys(patch)) ? patch : {...patch, updated_at: now()});
   }
 
   // ---- term ----
@@ -518,7 +543,7 @@ export class Repo {
     });
   }
   updateCourse(id, patch) {
-    this.update('course', id, {...patch, updated_at: now()});
+    this.update('course', id, onlyLocal('course', Object.keys(patch)) ? patch : {...patch, updated_at: now()});
     return this.get('course', id);
   }
 

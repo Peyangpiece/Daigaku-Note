@@ -5,7 +5,7 @@
 //   新しく来た・中身の変わった資料は、まだこの端末になければ取ってきて置く（placeFile）
 // - 片付け（cleanup）：自分のかたまりは 30 日たったら消す（それより長く離れていた端末は、目録とデータベースの写しから始め直す）
 // ドライブに置く名前に入るのは、端末の番号（乱数）と時刻だけ。中身は暗号化している
-import {apply, collect, deviceId, prune} from './changes.js';
+import {apply, collect, deviceId, prune, replayParked} from './changes.js';
 import {openJson, sealBlob, sealJson, openBlob} from './vault.js';
 import {blobName} from './vault-keys.js';
 
@@ -30,7 +30,8 @@ const setMeta = (db, k, v) =>
 /**
  * drive：{list(): [{id, name, size}], get(id): Uint8Array, put(name, bytes, id?): {id}, remove(id)}
  * keys：deriveKeys(鍵)（enc・name）。readFile(material)：資料の中身（PDF は元の PDF）。読めなければ null
- * placeFile(material, bytes)：受けた資料の中身を、この端末の置き場所に置く。hasFile(material)：この端末にもうあるか
+ * placeFile(material, bytes, {replace})：受けた資料の中身を、この端末の置き場所に置く（replace が真なら、この資料の古い中身と置き換える）。
+ * hasFile(material)：この端末にもうあるか
  * localValues(t, row)：新しく入れる行の、端末ごとの列（資料の置き場所など。changes.js の apply）
  * device：この端末の番号（データベースの外に覚えたもの。ほかの端末の写しを読み込んでも変わらないように、ここで書き直す）
  */
@@ -76,19 +77,30 @@ export function createRelay({
    */
   async function fetchFile(row, fileName) {
     const key = `${PENDING}${row.id}`;
-    if (await hasFile(row)) return void delMeta(db, key);
+    // もうあるなら、中身が同じか確かめる（中身の名前は中身から作るので、同じ名前なら同じ中身）。
+    // 前はあれば取らなかったので、ほかの端末で中身が変わった資料（ほかのアプリで直した PDF など）が古いままだった（v0.32.11）
+    const has = await hasFile(row);
+    if (has && (await sameContent(row, fileName))) return void delMeta(db, key);
     const blob = (await byName()).get(fileName);
     if (!blob) {
       log(`relay: 資料の中身がドライブにありません（${row.name}）`);
       return void setMeta(db, key, fileName);
     }
     try {
-      await placeFile(row, openBlob(keys.enc, await drive.get(blob.id), fileName));
+      await placeFile(row, openBlob(keys.enc, await drive.get(blob.id), fileName), {replace: has});
       delMeta(db, key);
     } catch (e) {
       log(`relay: 資料を置けませんでした（${row.name}）：${e.message}`);
       setMeta(db, key, fileName);
     }
+  }
+
+  /** この端末にある資料の中身が、中身の名前 fileName のものと同じか（読めなければ違うとみなして取り直す） */
+  async function sameContent(row, fileName) {
+    const plain = await Promise.resolve()
+      .then(() => readFile(row))
+      .catch(() => null);
+    return !!plain && blobName(keys.name, plain) === fileName;
   }
 
   const api = {
@@ -127,6 +139,9 @@ export function createRelay({
         .filter((f) => f.p && f.p.dev !== dev)
         .sort((a, b) => (a.name < b.name ? -1 : 1));
       const out = {applied: 0, files: 0, conflicts: [], touched: []};
+      // 新しい版の端末から届き、この版では当てられずに取っておいた変更：版を上げて分かるようになったものを当てる（v0.32.11）
+      const replayed = replayParked(db, {localValues});
+      out.applied += replayed.applied;
       // 前に置けなかった資料の中身を、置き直す
       for (const {k, v} of db.prepare("SELECT k, v FROM sync_meta WHERE k LIKE 'pending:%'").all()) {
         const row = db.prepare('SELECT * FROM material WHERE id = ?').get(k.slice(PENDING.length));

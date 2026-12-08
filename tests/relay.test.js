@@ -195,3 +195,44 @@ test('資料の中身を置けなかったら「待ち」に覚え、次に受�
   assert.equal(pending(), null, '置けたら待ちから外す');
   assert.deepEqual(pad.disk.get('/ipad/a.pdf'), pdf);
 });
+
+test('資料の中身がほかの端末で変わった：受けた端末にもうあっても、取り直して置き換える。同じ中身なら取らない（v0.32.11）', async () => {
+  const drive = memDrive();
+  const pc = await device('pc', drive);
+  const placed = [];
+  const pad = await device('ipad', drive, {
+    placeFile: async (m, bytes, opts) => {
+      placed.push(opts?.replace ?? false);
+      pad.disk.set(m.path, bytes);
+    }
+  });
+  pc.repo.upsertTerm(term);
+  const c = pc.repo.createCourse({term_id: term.id, name: '管理会計', folder_name: '管理会計'});
+  const v1 = new TextEncoder().encode('%PDF-1.7 v1');
+  pc.disk.set('/Users/me/a.pdf', v1);
+  const m = pc.repo.createMaterial({
+    course_id: c.id,
+    name: 'a.pdf',
+    path: '/Users/me/a.pdf',
+    sha256: 'h1',
+    size: v1.length,
+    source: 'lms',
+    downloaded_at: '2026-10-01T00:00:00Z'
+  });
+  await pc.relay.send();
+  await pad.relay.receive();
+  assert.deepEqual(placed, [false]);
+  // 名前だけ変えた：中身は同じなので取らない
+  pc.repo.updateMaterial(m.id, {name: 'a2.pdf'});
+  await pc.relay.send();
+  await pad.relay.receive();
+  assert.deepEqual(placed, [false], '同じ中身は取り直さない');
+  // ほかのアプリで直した PDF：中身が変わった
+  const v2 = new TextEncoder().encode('%PDF-1.7 v2 changed');
+  pc.disk.set('/Users/me/a.pdf', v2);
+  pc.repo.updateMaterial(m.id, {sha256: 'h2', size: v2.length});
+  await pc.relay.send();
+  await pad.relay.receive();
+  assert.deepEqual(placed, [false, true], '置き換えとして置く');
+  assert.deepEqual(pad.disk.get(pad.repo.get('material', m.id).path), v2);
+});
