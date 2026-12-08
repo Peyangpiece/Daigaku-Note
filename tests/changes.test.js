@@ -266,3 +266,36 @@ test('ほかの端末で名前を変えたノート：この端末のファイ�
   assert.ok(files.has('/pad/f/経営学メモ (2).pdf') && !files.has('/pad/f/ノート.pdf'));
   assert.ok(files.has('/pad/f/資料.pdf'), 'ノートでないものは変えない');
 });
+
+test('この端末だけの列（資料の置き場所・授業のフォルダ）だけを変えた：変更として記録しない（ほかの端末の新しい変更を古い値で上書きしない。v0.32.10）', async () => {
+  const pc = await device('pc');
+  pc.repo.upsertTerm(term);
+  const c = pc.repo.createCourse({term_id: term.id, name: '管理会計', folder_name: '管理会計'});
+  const m = pc.repo.createMaterial({
+    course_id: c.id,
+    name: 'a.pdf',
+    path: '/Users/me/a.pdf',
+    sha256: 'h1',
+    size: 10,
+    source: 'lms',
+    downloaded_at: '2026-10-01T00:00:00Z'
+  });
+  const s = lastSeq(pc.db);
+  const clock = pc.db.prepare("SELECT at FROM row_clock WHERE tbl = 'material' AND pk = ?").get(m.id)?.at;
+  await tick();
+  pc.repo.updateMaterial(m.id, {path: '/Users/me/b.pdf'});
+  const before = pc.repo.get('course', c.id).updated_at;
+  pc.repo.updateCourse(c.id, {dir: '/Users/me/管理会計'});
+  assert.equal(lastSeq(pc.db), s, '記録しない');
+  assert.equal(pc.db.prepare("SELECT at FROM row_clock WHERE tbl = 'material' AND pk = ?").get(m.id)?.at, clock);
+  assert.equal(pc.repo.get('material', m.id).path, '/Users/me/b.pdf', '値は変わる');
+  assert.equal(pc.repo.get('course', c.id).updated_at, before, '更新の時刻も変えない');
+  assert.equal(
+    pc.db.prepare("SELECT v FROM sync_meta WHERE k = 'applying'").get(),
+    undefined,
+    '記録を止めたままにしない'
+  );
+  // ほかの列も一緒に変えたら、いつもどおり記録する
+  pc.repo.updateMaterial(m.id, {path: '/Users/me/c.pdf', name: 'c.pdf'});
+  assert.ok(lastSeq(pc.db) > s);
+});

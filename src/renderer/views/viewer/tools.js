@@ -314,6 +314,9 @@ export const methods = {
     for (const b of this.root.querySelectorAll('[data-note-color]'))
       b.setAttribute('aria-pressed', String(b.dataset.noteColor === nc));
     this.$('note-custom').value = nc;
+    // 投げ縄ペンを持っているとき：貼り付け（キーボードのない iPad でも貼れるように。コピーは囲みの上の帯）
+    this.root.querySelector('[data-group="lasso"]').hidden = this.tool !== 'lasso';
+    this.$('lasso-paste').disabled = !this.hasClip?.();
     // 多機能ペンを持っているとき：芯の切り替え
     const rg = this.root.querySelector('[data-group="refill"]');
     const multi = this.tool === 'ink' && this.penItem?.refills ? this.penItem : null;
@@ -427,6 +430,7 @@ export const methods = {
       else if (t.dataset.v === 'find-close') this.closeFind();
       else if (t.dataset.v === 'pin') this.pinCase(!this.casePinned);
       else if (t.dataset.v === 'shape-snap') this.setShapeSnap(!this.shapeSnap);
+      else if (t.dataset.v === 'lasso-paste') this.pasteLastClip();
       else if (t.dataset.v === 'zoom-in') this.zoomStep('in');
       else if (t.dataset.v === 'zoom-out') this.zoomStep('out');
       else if (t.dataset.v === 'fit') this.fitWidth();

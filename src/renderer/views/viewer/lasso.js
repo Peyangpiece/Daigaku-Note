@@ -3,8 +3,9 @@
 // - 選んだものは、囲みの四角の中をつかんでまとめて動かす・右下のつまみで大きさを変える・複製・色を変える・「消す」（Delete でも）。
 //   どれも取り消しは 1 手にまとめる
 // - 選択の道具の四角とちがい、ペンの線も選べる（手書きの字・図を動かす）
+// - コピー・切り取り・貼り付けもできる（⌘C・⌘X・⌘V と、帯の「コピー」。viewer/clipboard.js。v0.32.10）
 import {WIDTH_MAX, WIDTH_MIN, boundsOf, encodePoints} from '../../../shared/ink.js';
-import {SVG_NS, clampSize} from './shared.js';
+import {MOD, SVG_NS, clampSize, key} from './shared.js';
 
 /** 囲みの点の間引き（画面の px） */
 const LASSO_GAP = 2;
@@ -163,6 +164,7 @@ export const methods = {
           `<button type="button" class="lasso-bar__color" data-lasso-color="${c}" style="--swatch: ${c}" title="${name}にする" aria-label="${name}にする"></button>`
       ).join('');
       sel.el.innerHTML = `<div class="lasso-bar" role="toolbar" aria-label="選んだもの">
+          <button type="button" class="btn btn--small" data-lasso="clip" title="コピー（${key(MOD, 'C')}）。貼るのは、投げ縄ペンを持っているときの下の帯の「貼り付け」か ${key(MOD, 'V')}">コピー</button>
           <button type="button" class="btn btn--small" data-lasso="copy">複製</button>
           ${sel.items.some((a) => RECOLOR.includes(a.kind)) ? `<span class="lasso-bar__colors">${colors}</span>` : ''}
           <button type="button" class="btn btn--small btn--danger" data-lasso="del">消す</button>
@@ -172,6 +174,7 @@ export const methods = {
         if (!b) return;
         if (b.dataset.lasso === 'del') this.removeLassoPicked();
         else if (b.dataset.lasso === 'copy') this.copyLassoPicked();
+        else if (b.dataset.lasso === 'clip') this.copyLassoToClip();
         else if (b.dataset.lassoColor) this.recolorLassoPicked(b.dataset.lassoColor);
       });
       sel.p.el.append(sel.el);

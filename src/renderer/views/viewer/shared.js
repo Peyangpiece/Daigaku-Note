@@ -209,7 +209,7 @@ export const BAR = `
         <strong>ペンの使い方</strong>
         <dl>
           <dt>書き終わりで止める</dt><dd>ペン先を離さずに少し止めると、直線・円・四角形・矢印などに直します（そのまま動かすと書いた線に戻ります。筆箱の「図形に直す」で切れます）</dd>
-          <dt>投げ縄ペン</dt><dd>囲むと選べます。中をつかんで動かす・右下のつまみで大きさ・上の帯で色・複製・消す</dd>
+          <dt>投げ縄ペン</dt><dd>囲むと選べます。中をつかんで動かす・右下のつまみで大きさ・上の帯で色・コピー・複製・消す。コピーしたものは下の帯の「貼り付け」（${key(MOD, 'V')}）でほかのページ・ノートにも貼れます</dd>
           <dt>コメントにペンで書く</dt><dd>開いたコメントにペンで書き始めると、そのまま手書きになります</dd>
         </dl>
       </div>
@@ -228,6 +228,10 @@ export const BAR = `
       <span class="muted">コメントの色</span>
       <span class="swatches">${swatches(NOTE_COLORS, 'note-color')}</span>
       <input type="color" data-v="note-custom" title="ほかの色" aria-label="コメントのほかの色" />
+    </div>
+    <div class="viewer-bar__group viewer-sub__group" data-group="lasso" hidden>
+      <span class="muted">投げ縄ペン</span>
+      <button type="button" class="btn btn--small" data-v="lasso-paste" title="コピーしたものを、見ているページに貼る（${key(MOD, 'V')}）">貼り付け</button>
     </div>
     <div class="viewer-bar__group viewer-sub__group viewer-bar__refills" data-group="refill" role="group" aria-label="多機能ペンの芯" hidden></div>
     <div class="viewer-bar__group viewer-sub__group viewer-bar__sizes" data-group="pensize" role="group" aria-label="ペンの太さ" hidden></div>

@@ -1076,6 +1076,40 @@ test(
       await pg.waitForTimeout(1200);
       assert.equal(await inks(), count, '「消す」で選んだ線（複製）を消す');
       assert.ok(await inkNow(), '元の線は残る');
+      // 投げ縄で選んだ線をコピーして貼る：帯の「コピー」→ 下の帯の「貼り付け」（キーボードのない iPad）・⌘X（v0.32.10）
+      assert.equal(
+        await pg.$eval('[data-v="lasso-paste"]', (b) => b.closest('[data-group]').hidden),
+        false,
+        '投げ縄ペンで下の帯が出る'
+      );
+      const nowBox = await pg.evaluate(() => {
+        const b = [...document.querySelectorAll('.pdf-page svg path')]
+          .find((x) => x.dataset.key)
+          .getBoundingClientRect();
+        return {cx: (b.left + b.right) / 2, cy: (b.top + b.bottom) / 2, w: b.width, h: b.height};
+      });
+      await loop(nowBox);
+      await pg.click('[data-lasso="clip"]');
+      assert.equal(await pg.$eval('[data-v="lasso-paste"]', (b) => b.disabled), false, 'コピーしたら貼り付けを押せる');
+      await pg.click('[data-v="lasso-paste"]');
+      await pg.waitForTimeout(1200);
+      assert.equal(await inks(), count + 1, '「貼り付け」でペンの線が増える');
+      const pasted = await pg.evaluate(() => window.__viewer.lassoSel?.items.map((a) => a.kind));
+      assert.deepEqual(pasted, ['ink'], '貼った線を投げ縄で選んだままにする');
+      const shifted = await pg.evaluate(async (id) => {
+        const list = ((await window.daigaku['annotation.list']({materialId: id})).annotations ?? []).filter(
+          (x) => x.kind === 'ink'
+        );
+        return list.map((a) => JSON.parse(a.body)[0]);
+      }, made.id);
+      assert.ok(
+        shifted.length === 2 && shifted[1] - shifted[0] > 5 && shifted[1] - shifted[0] < 20,
+        `貼った線は元の線から少しずらす：${JSON.stringify(shifted)}`
+      );
+      await pg.keyboard.press('Control+x');
+      await pg.waitForTimeout(1200);
+      assert.equal(await inks(), count, '⌘X で投げ縄で選んだ線を切り取る');
+      assert.equal(await pg.$('.lasso-box'), null, '切り取ったら囲みも消える');
       // コメント：ペン（Apple Pencil）で本文に書き始めたら、筆箱のペンに持ち替えて手書きになる
       await pg.keyboard.press('Control+m');
       await pg.mouse.click(inkBox.cx - 200, inkBox.cy);
