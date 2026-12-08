@@ -3,7 +3,17 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
-import {apply, collect, deviceId, prune, relParts, removedNoteFiles, renameNoteFiles} from '../src/shared/changes.js';
+import {
+  SYNC_TABLES,
+  apply,
+  collect,
+  deviceId,
+  prune,
+  relParts,
+  removedNoteFiles,
+  renameNoteFiles,
+  replayParked
+} from '../src/shared/changes.js';
 
 /** 変更の記録の最後の番号（当てた変更を記録していないか確かめる） */
 const lastSeq = (db) => db.prepare('SELECT MAX(seq) AS s FROM change_log').get()?.s ?? 0;
@@ -298,4 +308,62 @@ test('この端末だけの列（資料の置き場所・授業のフォルダ�
   // ほかの列も一緒に変えたら、いつもどおり記録する
   pc.repo.updateMaterial(m.id, {path: '/Users/me/c.pdf', name: 'c.pdf'});
   assert.ok(lastSeq(pc.db) > s);
+});
+
+test('新しい版の端末から届いた、知らない表・列の変更：捨てずに取っておき、版を上げたら当てる（v0.32.11）', async () => {
+  const pc = await device('pc');
+  const pad = await device('ipad');
+  pc.repo.upsertTerm(term);
+  const c = pc.repo.createCourse({term_id: term.id, name: '管理会計', folder_name: '管理会計'});
+  apply(pad.db, collect(pc.db).changes);
+  const at = '2099-01-01T00:00:00.000Z';
+  const fromNew = [
+    {
+      t: 'course',
+      k: c.id,
+      op: 'u',
+      at,
+      dev: 'pc',
+      row: {...pc.repo.get('course', c.id), name: '管理会計Ⅱ', emoji: '📘'}
+    },
+    {t: 'future_note', k: 'f1', op: 'u', at, dev: 'pc', row: {id: 'f1', body: 'あたらしい'}}
+  ];
+  const r = apply(pad.db, fromNew);
+  assert.equal(r.parked, 2, '2 つとも取っておく');
+  assert.equal(pad.repo.get('course', c.id).name, '管理会計Ⅱ', '分かる列は当てる');
+  assert.deepEqual(replayParked(pad.db), {applied: 0, kept: 2}, '版が古いままなら取っておく');
+  // 版を上げた：列と表ができた
+  pad.db.exec('ALTER TABLE course ADD COLUMN emoji TEXT');
+  pad.db.exec('CREATE TABLE future_note (id TEXT PRIMARY KEY, body TEXT)');
+  SYNC_TABLES.future_note = 'id';
+  try {
+    const s = lastSeq(pad.db);
+    assert.deepEqual(replayParked(pad.db), {applied: 2, kept: 0});
+    assert.equal(pad.db.prepare('SELECT emoji FROM course WHERE id = ?').get(c.id).emoji, '📘', '残りの列を当てる');
+    assert.equal(pad.db.prepare("SELECT body FROM future_note WHERE id = 'f1'").get().body, 'あたらしい');
+    assert.equal(lastSeq(pad.db), s, '当てたものは記録しない（送り返さない）');
+    assert.deepEqual(replayParked(pad.db), {applied: 0, kept: 0}, '当てたら片付ける');
+  } finally {
+    delete SYNC_TABLES.future_note;
+  }
+});
+
+test('取っておいた列の変更：そのあとでこの端末が同じ行を変えていたら、古い値で上書きしない（v0.32.11）', async () => {
+  const pc = await device('pc');
+  const pad = await device('ipad');
+  pc.repo.upsertTerm(term);
+  const c = pc.repo.createCourse({term_id: term.id, name: '統計', folder_name: '統計'});
+  apply(pad.db, collect(pc.db).changes);
+  await tick();
+  const old = new Date().toISOString();
+  apply(pad.db, [
+    {t: 'course', k: c.id, op: 'u', at: old, dev: 'pc', row: {...pc.repo.get('course', c.id), color: 2, tone: 'x'}}
+  ]);
+  assert.equal(pad.repo.get('course', c.id).color, 2, '分かる列は当てた');
+  await tick();
+  pad.repo.update('course', c.id, {color: 5});
+  pad.db.exec('ALTER TABLE course ADD COLUMN tone TEXT');
+  assert.deepEqual(replayParked(pad.db), {applied: 0, kept: 0});
+  assert.equal(pad.db.prepare('SELECT tone FROM course WHERE id = ?').get(c.id).tone, null);
+  assert.equal(pad.repo.get('course', c.id).color, 5);
 });
