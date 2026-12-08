@@ -549,7 +549,7 @@ function detail(s, id) {
   else if (it.type === 'lasso')
     rows.push([
       '使い方',
-      '筆箱に入れて持ち、書き込みをなぞって囲むと選べます（ペンの線も）。囲みの中をつかむとまとめて動き、「消す」で消せます'
+      '筆箱に入れて持ち、書き込みをなぞって囲むと選べます（ペンの線も）。囲みの中をつかむとまとめて動き、右下のつまみで大きさを変えられます。色の変更・複製・「消す」もできます'
     ]);
   else if ((it.type === 'case' && CASE_INFO[it.style]) || (it.type === 'pouch' && POUCH_INFO[it.style])) {
     const c = (it.type === 'case' ? CASE_INFO : POUCH_INFO)[it.style];

@@ -987,7 +987,9 @@ test(
           async ({id, inkId}) => {
             const list = (await window.daigaku['annotation.list']({materialId: id})).annotations ?? [];
             const a = list.find((x) => x.id === inkId);
-            return a ? {first: JSON.parse(a.body).slice(0, 2), rect: a.rect} : null;
+            return a
+              ? {first: JSON.parse(a.body).slice(0, 2), rect: a.rect, color: a.style.color, width: a.style.width}
+              : null;
           },
           {id: made.id, inkId: inkSaved}
         );
@@ -1004,10 +1006,42 @@ test(
       await pg.keyboard.press('Control+z');
       await pg.waitForTimeout(1200);
       assert.deepEqual((await inkNow())?.first, [300, 600], '取り消すと元の位置に戻る');
+      // 色を変える・大きさを変える・複製する・消す（v0.32.7）
+      const inks = async () =>
+        pg.evaluate(
+          async (id) =>
+            ((await window.daigaku['annotation.list']({materialId: id})).annotations ?? []).filter(
+              (x) => x.kind === 'ink'
+            ).length,
+          made.id
+        );
       await loop(inkBox);
-      await pg.click('.lasso-box__del');
+      await pg.click('.lasso-bar__color[data-lasso-color="#d93025"]');
       await pg.waitForTimeout(1200);
-      assert.equal(await inkNow(), null, '「消す」で囲んだ線を消す');
+      assert.equal((await inkNow())?.color, '#d93025', '選んだ線の色を変える');
+      const small = await inkNow();
+      const grip = await pg.evaluate(() => {
+        const b = document.querySelector('.lasso-box__grip').getBoundingClientRect();
+        return {x: (b.left + b.right) / 2, y: (b.top + b.bottom) / 2};
+      });
+      await pg.mouse.move(grip.x, grip.y);
+      await pg.mouse.down();
+      for (let i = 1; i <= 6; i++) await pg.mouse.move(grip.x + i * 16, grip.y + i * 8);
+      await pg.mouse.up();
+      await pg.waitForTimeout(1200);
+      const big = await inkNow();
+      assert.ok(
+        big.rect.w > small.rect.w * 1.3 && big.width > small.width * 1.3,
+        `右下のつまみで大きくする（線の太さも）：${JSON.stringify({small, big})}`
+      );
+      const count = await inks();
+      await pg.click('[data-lasso="copy"]');
+      await pg.waitForTimeout(1200);
+      assert.equal(await inks(), count + 1, '複製する');
+      await pg.click('[data-lasso="del"]');
+      await pg.waitForTimeout(1200);
+      assert.equal(await inks(), count, '「消す」で選んだ線（複製）を消す');
+      assert.ok(await inkNow(), '元の線は残る');
       // コメント：ペン（Apple Pencil）で本文に書き始めたら、筆箱のペンに持ち替えて手書きになる
       await pg.keyboard.press('Control+m');
       await pg.mouse.click(inkBox.cx - 200, inkBox.cy);
@@ -1049,6 +1083,59 @@ test(
         `ペンで書き始めたらペンに持ち替える：${JSON.stringify(noted)}`
       );
       assert.ok(noted.strokes >= 1, `書き始めた線がそのまま入る：${JSON.stringify(noted)}`);
+      // ペン先を止めると図形に直す（v0.32.7）：丸は円に、線は直線に
+      await pg.evaluate(async () => {
+        const {itemOf} = await import('/m/p/src/shared/stationery.js');
+        const v = window.__viewer;
+        for (const a of v.annos.values()) if (a.kind === 'note') v.openNote(a, false);
+        v.usePen(itemOf(v.st.slots.find((id) => itemOf(id)?.type === 'pen')));
+      });
+      const drawHold = async (pts) => {
+        await pg.mouse.move(...pts[0]);
+        await pg.mouse.down();
+        for (const p of pts.slice(1)) await pg.mouse.move(...p);
+        await pg.waitForTimeout(1000); // 止める
+        await pg.mouse.up();
+        await pg.waitForTimeout(1200);
+        return pg.evaluate(async (id) => {
+          const list = ((await window.daigaku['annotation.list']({materialId: id})).annotations ?? []).filter(
+            (x) => x.kind === 'ink'
+          );
+          const a = list.at(-1);
+          const f = JSON.parse(a.body);
+          const pts = [];
+          for (let i = 0; i < f.length; i += 3) pts.push([f[i], f[i + 1]]);
+          return {pressure: a.style.pressure ?? null, pts};
+        }, made.id);
+      };
+      const cx = inkBox.cx,
+        cy = inkBox.cy + 170;
+      const circle = await drawHold(
+        Array.from({length: 42}, (_, k) => {
+          const t = (Math.PI * 2 * k) / 40;
+          return [cx + 60 * Math.cos(t) + (k % 3) - 1, cy + 55 * Math.sin(t) + (k % 2)];
+        })
+      );
+      const c0 = circle.pts
+        .slice(1)
+        .reduce((a, p) => [a[0] + p[0], a[1] + p[1]], [0, 0])
+        .map((v) => v / (circle.pts.length - 1));
+      const radii = circle.pts.map((p) => Math.hypot(p[0] - c0[0], p[1] - c0[1]));
+      assert.equal(circle.pressure, 'even', '図形は同じ太さの線');
+      assert.ok(
+        Math.max(...radii) - Math.min(...radii) < Math.max(...radii) * 0.03,
+        `止めた丸は円になる：${JSON.stringify({min: Math.min(...radii), max: Math.max(...radii)})}`
+      );
+      const line = await drawHold(Array.from({length: 20}, (_, k) => [cx - 100 + k * 10, cy + 120 + (k % 2) * 3]));
+      const [p0, p1] = [line.pts[0], line.pts.at(-1)];
+      const off = Math.max(
+        ...line.pts.map(
+          (p) =>
+            Math.abs((p1[0] - p0[0]) * (p0[1] - p[1]) - (p0[0] - p[0]) * (p1[1] - p0[1])) /
+            Math.hypot(p1[0] - p0[0], p1[1] - p0[1])
+        )
+      );
+      assert.ok(off < 0.05, `止めた線は直線になる（ずれ ${off}）`);
       // iPad で出さないもの・直したもの（v0.32.4）：設定のスマホ・クイズのタブ、パソコンでしか動かない項目、版、シール帳のつまみ
       const {version} = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
       await pg.setViewportSize({width: 1180, height: 820});
