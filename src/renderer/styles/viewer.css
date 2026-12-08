@@ -225,6 +225,7 @@
 .viewer-pages[data-tool='ink'] .pdf-page,
 .viewer-pages[data-tool='line'] .pdf-page,
 .viewer-pages[data-tool='eraser'] .pdf-page,
+.viewer-pages[data-tool='lasso'] .pdf-page,
 .anno-line,
 .anno-text,
 .anno-note,
@@ -445,7 +446,14 @@
   cursor: grabbing;
 }
 /* ペン・マーカー・消しゴム・文字隠し・メモのときは、文字入れを素通しにする（上から線を引ける。動かしたり選んだりしない） */
-.viewer-pages:is([data-tool='ink'], [data-tool='line'], [data-tool='eraser'], [data-tool='mask'], [data-tool='note'])
+.viewer-pages:is(
+    [data-tool='ink'],
+    [data-tool='line'],
+    [data-tool='eraser'],
+    [data-tool='mask'],
+    [data-tool='note'],
+    [data-tool='lasso']
+  )
   .anno-text:not(.is-editing) {
   pointer-events: none;
 }
@@ -1597,4 +1605,41 @@ svg[data-flat] > ellipse {
   border: 1.5px dashed var(--focus, #3d7bc4);
   background: color-mix(in srgb, var(--focus, #3d7bc4) 10%, transparent);
   pointer-events: none;
+}
+
+/* 投げ縄ペン（viewer/lasso.js）：なぞっている囲みと、選んだものの四角 */
+.lasso-path {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 30;
+  overflow: visible;
+  pointer-events: none;
+}
+.lasso-path path {
+  fill: color-mix(in srgb, var(--focus, #3d7bc4) 8%, transparent);
+  stroke: var(--focus, #3d7bc4);
+  stroke-width: 1.5;
+  stroke-dasharray: 5 4;
+  stroke-linejoin: round;
+}
+.lasso-box {
+  position: absolute;
+  z-index: 30;
+  border: 1.5px dashed var(--focus, #3d7bc4);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--focus, #3d7bc4) 6%, transparent);
+  cursor: move;
+  touch-action: none;
+}
+.lasso-box__del {
+  position: absolute;
+  top: -36px;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+.viewer-pages[data-tool='lasso'] .pdf-page {
+  cursor: crosshair;
 }

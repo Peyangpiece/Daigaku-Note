@@ -6,7 +6,7 @@
 // - ペンを持っている間は下書きの層が指・マウスを受ける（下のボタンは押せない）。もう一度押す・Esc・「ペンを置く」で置く
 // - 下書きの線と貼りものは、ページと一緒にスクロールする（文書の座標で持つ）
 // - 赤シート（ポーチ・⌘R）：赤を乗算で重ねる。赤い字は消え、文字隠しペンの線は黒くなる
-import {isTyping} from './ui-kit.js';
+import {isTyping, toast} from './ui-kit.js';
 import {createRedSheet} from './red-sheet.js';
 import {state} from './store.js';
 import {dressCase, refreshArt} from './model3d.js';
@@ -170,6 +170,7 @@ class Desk extends DeskTools {
   hold(what) {
     if (typeof what === 'number') {
       const it = itemOf(this.st.slots[what]);
+      if (it?.type === 'lasso') return void toast('投げ縄ペンは、資料・ノートの画面で書き込みを囲んで選ぶ道具です');
       this.held = it ? {item: heldPen(it, this.st.refills?.[it.id], this.st.sizes?.[it.id]), i: what} : null;
     } else this.held = what;
     for (const b of this.root.querySelectorAll('[data-slot]'))

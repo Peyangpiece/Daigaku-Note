@@ -87,6 +87,7 @@ export const methods = {
   },
 
   undo() {
+    this.clearLasso();
     this.finishEdit();
     this.figEditor?.close();
     if (this.pageBusy) return; // ノートのページを足し引きしている途中
@@ -100,6 +101,7 @@ export const methods = {
   },
 
   redo() {
+    this.clearLasso();
     this.finishEdit();
     this.figEditor?.close();
     if (this.pageBusy) return;

@@ -46,6 +46,7 @@ import {methods as findMethods} from './viewer/find.js';
 import {methods as memorizeMethods} from './viewer/memorize.js';
 import {methods as splitMethods} from './viewer/split.js';
 import {methods as clipboardMethods} from './viewer/clipboard.js';
+import {methods as lassoMethods} from './viewer/lasso.js';
 import {
   api,
   FONT,
@@ -387,6 +388,7 @@ const MIXINS = [
   notesMethods,
   exportMethods,
   clipboardMethods,
+  lassoMethods,
   keysMethods,
   findMethods,
   memorizeMethods,

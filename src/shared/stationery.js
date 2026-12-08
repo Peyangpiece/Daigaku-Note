@@ -14,14 +14,15 @@ import {NOTEBOOKS, STARTER_NOTEBOOKS, MY_NOTES_MAX, cleanDesign, cleanMyNotes} f
 export const SLOTS = 6;
 // 種類（kind）：ショップの絞り込み・一覧の見出しの分け方。シャープペンシルは書く道具としてはペン（type: 'pen'）で、
 // 線が黒鉛の灰色になるだけなので、種類だけを分ける（pencil: true の品。kindOf）
-export const TYPES = ['pen', 'pencil', 'marker', 'hider', 'case', 'pouch', 'calc', 'timer', 'notebook'];
-export const TOOL_TYPES = ['pen', 'marker', 'hider'];
-export const TOOL_KINDS = ['pen', 'pencil', 'marker', 'hider'];
+export const TYPES = ['pen', 'pencil', 'marker', 'hider', 'lasso', 'case', 'pouch', 'calc', 'timer', 'notebook'];
+export const TOOL_TYPES = ['pen', 'marker', 'hider', 'lasso'];
+export const TOOL_KINDS = ['pen', 'pencil', 'marker', 'hider', 'lasso'];
 export const TYPE_LABEL = {
   pen: 'ボールペン',
   pencil: 'シャープペンシル',
   marker: 'マーカー',
   hider: '文字隠しペン',
+  lasso: '投げ縄ペン',
   case: 'ペンケース',
   pouch: 'ポーチ',
   calc: '電卓',
@@ -148,7 +149,7 @@ const cuteTimer = (id, name, base, trim, motif, note) => ({
 /** 品の種類の名前 */
 export const typeLabel = (item) => TYPE_LABEL[kindOf(item)];
 /** 道具の種類 → 編集画面の注釈の種類（shared/annotation.js） */
-export const KIND_OF = {pen: 'ink', marker: 'line', hider: 'mask'};
+export const KIND_OF = {pen: 'ink', marker: 'line', hider: 'mask', lasso: 'lasso'};
 
 // 公式の品の見た目は 3D モデル（scripts/pens3d/build.py が形の種類ごとに作る GLB）。色は品の body・accent・color で
 // 塗り替える（renderer/model3d-three.js の tint）。model は形の種類（ファイル名）。trim: 'gold' は天冠・ノックが金色の金属
@@ -359,6 +360,19 @@ export const CATALOG = [
   hider('hider-cyan', '文字隠しペン（水色）', '#00d2ff'),
   hider('hider-green', '文字隠しペン（緑）', '#00c98d'),
   hider('hider-blue', '文字隠しペン（青）', '#0094ff'),
+  // 投げ縄ペン：書く道具ではなく、囲んで選ぶ道具（編集画面の viewer/lasso.js）。color は囲みの線の色（見た目だけ）
+  {
+    id: 'lasso-blue',
+    type: 'lasso',
+    name: '投げ縄ペン',
+    color: '#3d7bc4',
+    body: '#eef2f7',
+    accent: '#3d7bc4',
+    price: 0,
+    series: 'lasso',
+    art: 'model',
+    model: 'pen-ballpoint'
+  },
   // シャープペンシル：名前に芯の太さは入れない（太さは 0.3・0.5・0.7 から選ぶ）。前の 0.3・0.7 は色ちがいとして 1 つのシリーズに
   pencil('pencil-black-05', 'シャープペンシル（黒）', '0.5', '#2c2d30', '#55575c'),
   pencil('pencil-silver-05', 'シャープペンシル（銀）', '0.5', '#c9ced6', '#55575c'),
@@ -572,6 +586,7 @@ const POINTS = {
   'marker-pink-wide': 180,
   'hider-green': 200,
   'hider-blue': 200,
+  'lasso-blue': 300,
   'pencil-black-05': 250,
   'pencil-silver-05': 250,
   'pencil-navy-05': 250,
@@ -1094,6 +1109,7 @@ const SERIES_INFO = {
   marker: {name: 'マーカー'},
   'marker-wide': {name: 'マーカー（太）'},
   hider: {name: '文字隠しペン'},
+  lasso: {name: '投げ縄ペン'},
   'pencil-05': {name: 'シャープペンシル'},
   'case-pouch': {name: '帆布の筆箱'},
   'case-tin': {name: '缶ペンケース'},

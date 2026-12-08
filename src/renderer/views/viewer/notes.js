@@ -17,6 +17,7 @@ import {
 } from '../../../shared/ink.js';
 import {NOTE_INK_SCALE} from '../../../shared/annotation.js';
 import {NOTE_DEFAULT_PEN, SVG_NS} from './shared.js';
+import {itemOf} from '../../../shared/stationery.js';
 
 export const methods = {
   /** メモの書き方を、持っている道具に合わせる：筆箱のペン（ink）なら手書き、消しゴムなら手書きを消す、ほかは文字を打つ */
@@ -24,6 +25,19 @@ export const methods = {
     const pop = a.el.querySelector('.anno-note__pop');
     pop.dataset.mode = this.tool === 'ink' ? 'pen' : this.tool === 'eraser' ? 'erase' : 'text';
     if (pop.dataset.mode !== 'text' && pop.contains(document.activeElement)) document.activeElement.blur();
+  },
+
+  /**
+   * コメントにペンで書き始めた：筆箱のペン（持っていたペン、なければ筆箱の最初のペン）を持つ。
+   * 筆箱にペンがなければ、道具はそのままで、このコメントだけ手書きにする（黒の 0.5 で書く）
+   */
+  holdNotePen(a) {
+    const slots = this.st?.slots ?? [];
+    let i = this.penItem?.type === 'pen' ? slots.indexOf(this.penItem.id) : -1;
+    if (i < 0) i = slots.findIndex((id) => itemOf(id)?.type === 'pen');
+    document.activeElement?.blur?.();
+    if (i >= 0) this.usePen(itemOf(slots[i]), i);
+    else a.el.querySelector('.anno-note__pop').dataset.mode = 'pen';
   },
 
   // ---- メモの中の手書き：吹き出しの中の SVG に、筆箱のボールペン（持っていなければ黒の 0.5）で書く ----
@@ -65,8 +79,7 @@ export const methods = {
       this.applyNotePop(a);
     };
     const mode = () => svg.closest('.anno-note__pop')?.dataset.mode;
-    svg.addEventListener('pointerdown', (e) => {
-      if (e.button !== 0) return;
+    const begin = (e) => {
       e.stopPropagation();
       e.preventDefault();
       this.finishEdit();
@@ -97,6 +110,15 @@ export const methods = {
       const [x, y, pr] = point(e, d.box, d.pressure);
       d.cap.add(x, y, pr);
       draw();
+    };
+    svg.addEventListener('pointerdown', (e) => {
+      if (e.button === 0) begin(e);
+    });
+    // 文字を打つ書き方のときに、ペン（Apple Pencil など）で本文に触れた：筆箱のペンに持ち替えて、そのまま手書きを始める
+    svg.previousElementSibling?.addEventListener('pointerdown', (e) => {
+      if (e.pointerType !== 'pen' || e.button !== 0 || mode() !== 'text') return;
+      this.holdNotePen(a);
+      if (mode() === 'pen') begin(e);
     });
     svg.addEventListener('pointermove', (e) => {
       if (erasing?.pointer === e.pointerId) {
