@@ -75,7 +75,7 @@ jobs:
           sudo xcode-select -s "/Applications/Xcode_$v.app"
           xcodebuild -version
           sdk=$(xcrun --sdk iphoneos --show-sdk-version)
-          echo "Xcode $v・iOS SDK $sdk"
+          echo "Xcode ${v}・iOS SDK ${sdk}"
           if [ "${sdk%%.*}" -lt 27 ] && [ "$(date -u +%Y%m%d)" -ge 20270301 ]; then
             echo "::warning::iOS $sdk の SDK で作っています。2027 年 4 月からは iOS 27 の SDK（Xcode 27）で作らないと TestFlight に送れません"
           fi

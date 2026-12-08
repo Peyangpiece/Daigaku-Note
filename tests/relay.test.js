@@ -162,3 +162,36 @@ test('受ける：かたまりを取れなかった（通信の失敗）とき�
   const relay = createRelay({db: pad.db, drive, keys, device: 'ipad'});
   assert.equal((await relay.receive()).files, 2, '取れなかったかたまりも、あとの分も読む');
 });
+
+test('資料の中身を置けなかったら「待ち」に覚え、次に受けるときに置き直す（v0.32.9）', async () => {
+  const drive = memDrive();
+  const pc = await device('pc', drive);
+  pc.repo.upsertTerm(term);
+  const c = pc.repo.createCourse({term_id: term.id, name: '管理会計', folder_name: '管理会計'});
+  const pdf = new TextEncoder().encode('%PDF-1.7 hello');
+  pc.disk.set('/Users/me/a.pdf', pdf);
+  const m = pc.repo.createMaterial({
+    course_id: c.id,
+    name: 'a.pdf',
+    path: '/Users/me/a.pdf',
+    sha256: 'h1',
+    size: pdf.length,
+    source: 'lms',
+    downloaded_at: '2026-10-01T00:00:00Z'
+  });
+  await pc.relay.send();
+  let fail = true;
+  const pad = await device('ipad', drive, {
+    placeFile: async (row, bytes) => {
+      if (fail) throw new Error('置けない');
+      pad.disk.set(row.path, bytes);
+    }
+  });
+  await pad.relay.receive();
+  const pending = () => pad.db.prepare('SELECT v FROM sync_meta WHERE k = ?').get(`pending:${m.id}`)?.v ?? null;
+  assert.ok(pending(), '待ちに覚えた');
+  fail = false;
+  await pad.relay.receive();
+  assert.equal(pending(), null, '置けたら待ちから外す');
+  assert.deepEqual(pad.disk.get('/ipad/a.pdf'), pdf);
+});

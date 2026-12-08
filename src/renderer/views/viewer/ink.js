@@ -60,6 +60,7 @@ export const methods = {
     }
     const byPen = e.pointerType === 'pen';
     if (tool === 'eraser') {
+      this.clearLasso?.(); // 消すと、投げ縄で選んでいたものが消えても囲みが残るので、選ぶのをやめる（v0.32.9）
       this.drawing = {kind: 'eraser', p, pointer: e.pointerId, byPen, steps: [], el: this.eraserRing()};
       return this.eraseAt(e);
     }

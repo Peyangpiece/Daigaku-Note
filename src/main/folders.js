@@ -277,8 +277,15 @@ export function createFolders({repo, rootDir, today = () => todayJst(), log = ()
     if (JSON.stringify(map[course.id] ?? null) !== JSON.stringify(before[course.id] ?? null))
       repo.setSetting('folder.copies', map);
     let removed = 0;
+    // ほかの端末から記録だけ届き、中身をまだ置けていない資料（shared/relay.js の pending:）は、消えたことにしない（v0.32.9）
+    const pending = new Set(
+      repo.db
+        .prepare("SELECT k FROM sync_meta WHERE k LIKE 'pending:%'")
+        .all()
+        .map((r) => r.k.slice('pending:'.length))
+    );
     for (const m of known) {
-      if (keep.has(m.id) || m.status === 'trashed' || m.status === 'removed') continue;
+      if (keep.has(m.id) || m.status === 'trashed' || m.status === 'removed' || pending.has(m.id)) continue;
       // 数が多くて打ち切ったときは、読まなかっただけのファイルを消したことにしない
       if (truncated && !present.has(m.path) && (await fsp.stat(m.path).catch(() => null))?.isFile()) continue;
       repo.updateMaterial(m.id, {status: 'trashed'});

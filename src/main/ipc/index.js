@@ -4,6 +4,7 @@ import {createSerial} from '../serial.js';
 import {createScanRelay} from '../scan-relay.js';
 import {sendAll, tapPad} from '../frames.js';
 import {PAD_QUIET} from '../../shared/pad-channels.js';
+import {fromApp} from './origin.js';
 import * as stateIpc from './state.js';
 import * as connectionsIpc from './connections.js';
 import * as termsIpc from './terms.js';
@@ -28,6 +29,12 @@ export function registerIpc(ctx, {getWindow = () => null} = {}) {
   const handle = (channel, fn) => {
     handlers.set(channel, fn);
     return ipcMain.handle(channel, async (_e, arg) => {
+      // アプリの画面（file: で開いた index.html と、その中の並べた画面）からだけ受ける。窓はほかのサイトへ移らない
+      // （guardWindow）が、念のため送ってきた画面も確かめる（v0.32.9）
+      if (!fromApp(_e)) {
+        log.warn(`ipc ${channel}: アプリの外の画面からの呼び出しを断りました`);
+        return {error: 'この画面からは使えません'};
+      }
       try {
         const r = await fn(arg ?? {}, _e);
         // パソコンの画面で変えた：パソコンと同じ画面の iPad に「変わった」を知らせる（docs/MOBILE.md §8）

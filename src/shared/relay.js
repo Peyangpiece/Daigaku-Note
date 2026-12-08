@@ -21,6 +21,9 @@ export function parseChangeName(name) {
 }
 
 const meta = (db, k) => db.prepare('SELECT v FROM sync_meta WHERE k = ?').get(k)?.v ?? null;
+const delMeta = (db, k) => db.prepare('DELETE FROM sync_meta WHERE k = ?').run(k);
+/** 中身を待っている資料の印（sync_meta の k の頭） */
+export const PENDING = 'pending:';
 const setMeta = (db, k, v) =>
   db.prepare('INSERT INTO sync_meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v').run(k, v);
 
@@ -67,6 +70,27 @@ export function createRelay({
     return {name, size: plain.length};
   }
 
+  /**
+   * 受けた資料の中身を置く。置けなかった（まだドライブにない・通信の失敗）ときは sync_meta に pending:<資料> = 中身の名前 を残す。
+   * 待ちの資料は、フォルダの読み直しでゴミ箱の印にしない（folders.js。前は届く前に消したことにし、ほかの端末へも送っていた。v0.32.9）
+   */
+  async function fetchFile(row, fileName) {
+    const key = `${PENDING}${row.id}`;
+    if (await hasFile(row)) return void delMeta(db, key);
+    const blob = (await byName()).get(fileName);
+    if (!blob) {
+      log(`relay: 資料の中身がドライブにありません（${row.name}）`);
+      return void setMeta(db, key, fileName);
+    }
+    try {
+      await placeFile(row, openBlob(keys.enc, await drive.get(blob.id), fileName));
+      delMeta(db, key);
+    } catch (e) {
+      log(`relay: 資料を置けませんでした（${row.name}）：${e.message}`);
+      setMeta(db, key, fileName);
+    }
+  }
+
   const api = {
     device: dev,
     /** この端末の変更を送る。戻り：{sent: 行の数, name?}（変更がなければ sent: 0） */
@@ -103,6 +127,12 @@ export function createRelay({
         .filter((f) => f.p && f.p.dev !== dev)
         .sort((a, b) => (a.name < b.name ? -1 : 1));
       const out = {applied: 0, files: 0, conflicts: [], touched: []};
+      // 前に置けなかった資料の中身を、置き直す
+      for (const {k, v} of db.prepare("SELECT k, v FROM sync_meta WHERE k LIKE 'pending:%'").all()) {
+        const row = db.prepare('SELECT * FROM material WHERE id = ?').get(k.slice(PENDING.length));
+        if (!row || row.status === 'trashed' || row.status === 'removed') delMeta(db, k);
+        else await fetchFile(row, v);
+      }
       const stalled = new Set(); // 取れなかった端末：その端末の続きは、次に受けるときに順に読む（飛ばさない。v0.32.8）
       for (const f of files) {
         if (stalled.has(f.p.dev)) continue;
@@ -126,21 +156,14 @@ export function createRelay({
           continue;
         }
         const r = apply(db, batch.changes ?? [], {localValues});
-        // 資料の中身：この端末になければ取ってきて置く
+        // 重なり（同じ名前の授業など）で入れられなかった行は、この端末のものを残す。黙って捨てず、記録に残す（v0.32.9）
+        for (const c of r.conflicts) log(`relay: ほかの端末の変更を入れられませんでした（${c.t}：${c.message}）`);
+        // 資料の中身：この端末になければ取ってきて置く。置けなかったものは「待ち」に覚え、次に受けるときに置き直す
         for (const c of batch.changes ?? []) {
           if (c.t !== 'material' || c.op !== 'u' || !c.file?.name) continue;
           const row = db.prepare('SELECT * FROM material WHERE id = ?').get(c.k);
-          if (!row || (await hasFile(row))) continue;
-          const blob = (await byName()).get(c.file.name);
-          if (!blob) {
-            log(`relay: 資料の中身がドライブにありません（${row.name}）`);
-            continue;
-          }
-          try {
-            await placeFile(row, openBlob(keys.enc, await drive.get(blob.id), c.file.name));
-          } catch (e) {
-            log(`relay: 資料を置けませんでした（${row.name}）：${e.message}`);
-          }
+          if (!row) continue;
+          await fetchFile(row, c.file.name);
         }
         setMeta(db, `cur:${f.p.dev}`, f.name);
         out.applied += r.applied;

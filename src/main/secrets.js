@@ -2,21 +2,42 @@
 // Mac の safeStorage の鍵はキーチェーンの「<アプリ名> Safe Storage」にあり、読めるのは許可したアプリの署名だけ。
 // v0.18.0 でアプリ名を「大学ノート」から「パレットノート」に変えたので、前の版で保存したログインは Mac では読めなくなる（もう一度ログインする）。
 // 署名が変わった版やキーチェーンの確認で「拒否」したときは復号できない。そのときも暗号文は消さない（許可すれば読める）
-import {readFileSync, writeFileSync, mkdirSync} from 'node:fs';
+import {readFileSync, writeFileSync, mkdirSync, renameSync, copyFileSync} from 'node:fs';
 import path from 'node:path';
 
 export function createSecrets(file, log, safeStorageImpl = null) {
   const ss = safeStorageImpl ?? (async () => (await import('electron')).safeStorage);
+  let broken = false; // 読めない（壊れた）ファイル：書き直す前に写しを残す
   const load = () => {
+    let text;
     try {
-      return JSON.parse(readFileSync(file, 'utf8'));
+      text = readFileSync(file, 'utf8');
     } catch {
+      return {}; // まだない
+    }
+    try {
+      return JSON.parse(text);
+    } catch {
+      // 前は空として扱い、次に書いたときにほかの秘密（ログイン・ドライブの鍵）ごと消していた（v0.32.9）
+      if (!broken) log?.warn?.('秘密のファイルを読めません。写しを残して作り直します');
+      broken = true;
       return {};
     }
   };
+  // 書き終えてから入れ替える：書いている途中で落ちても、前のファイルが残る（v0.32.9）
   const save = (all) => {
     mkdirSync(path.dirname(file), {recursive: true});
-    writeFileSync(file, JSON.stringify(all), {mode: 0o600});
+    if (broken) {
+      try {
+        copyFileSync(file, `${file}.broken`);
+      } catch {
+        // 写しを残せなくても続ける
+      }
+      broken = false;
+    }
+    const tmp = `${file}.tmp`;
+    writeFileSync(tmp, JSON.stringify(all), {mode: 0o600});
+    renameSync(tmp, file);
   };
   const storage = async () => (typeof ss === 'function' ? ss() : ss);
   const locked = new Set(); // 保存してあるのに復号できなかった鍵

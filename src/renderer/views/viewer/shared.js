@@ -179,7 +179,7 @@ export const BAR = `
     <button type="button" class="muted viewer-bar__status" data-v="status" aria-live="polite" title="変更は自動で上書き保存します（${key(MOD, 'S')} ですぐに保存）"></button>
     <button type="button" class="viewer-bar__export" data-v="export" title="注釈を描き込んで印刷する（${key(MOD, 'P')}）。文字隠しのマーカーは水色のまま刷るので、赤シートで隠れます"><span class="ico ico--print" aria-hidden="true"></span><span class="lbl">印刷…</span></button>
     <div class="viewer-bar__help">
-      <button type="button" data-v="help" aria-expanded="false" aria-haspopup="true" title="キーボードの操作（${key(MOD, '/')}）" aria-label="キーボードの操作"><span class="ico ico--help" aria-hidden="true"></span><span class="lbl">操作</span></button>
+      <button type="button" data-v="help" aria-expanded="false" aria-haspopup="true" title="操作の一覧（${key(MOD, '/')}）" aria-label="操作の一覧"><span class="ico ico--help" aria-hidden="true"></span><span class="lbl">操作</span></button>
       <div class="help-panel" data-v="help-panel" hidden>
         <strong>キーボードの操作</strong>
         <dl>
@@ -206,6 +206,12 @@ export const BAR = `
         </dl>
         <p class="help-panel__note">変更は自動で保存されます（右上の「保存しました」が目印）。赤シートは、マーカーのところを黒く隠し、赤い字・赤ペンの線を見えなくします。</p>
         <p class="help-panel__note">画面の四隅：左上にシール帳、左下に素材、右上に筆箱、右下にポーチ（赤シート・電卓・メモ帳）。端のつまみを押すか、マウスを画面の端へ動かすと出ます。</p>
+        <strong>ペンの使い方</strong>
+        <dl>
+          <dt>書き終わりで止める</dt><dd>ペン先を離さずに少し止めると、直線・円・四角形・矢印などに直します（そのまま動かすと書いた線に戻ります。筆箱の「図形に直す」で切れます）</dd>
+          <dt>投げ縄ペン</dt><dd>囲むと選べます。中をつかんで動かす・右下のつまみで大きさ・上の帯で色・複製・消す</dd>
+          <dt>コメントにペンで書く</dt><dd>開いたコメントにペンで書き始めると、そのまま手書きになります</dd>
+        </dl>
       </div>
     </div>
   </div>

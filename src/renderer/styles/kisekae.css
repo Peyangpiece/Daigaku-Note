@@ -1055,6 +1055,20 @@
   background: color-mix(in srgb, var(--paper-ink) 10%, transparent);
   color: var(--paper-ink);
 }
+/* 指で使う画面（iPad）：乗せることができないので、いつも見せる。押せる所は 44px ほどに広げる（見た目は小さいまま。v0.32.9） */
+@media (pointer: coarse) {
+  .rename-btn {
+    position: relative;
+    min-width: 28px;
+    min-height: 28px;
+    opacity: 1;
+  }
+  .rename-btn::before {
+    content: '';
+    position: absolute;
+    inset: -8px;
+  }
+}
 .rename-pop {
   position: fixed;
   z-index: 100;

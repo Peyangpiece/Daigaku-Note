@@ -313,6 +313,10 @@ button.fb-card {
   border-radius: var(--radius-s);
   background: #fff;
 }
+/* 品のページの見本は大きく（札の中の 26px のままだと、字も線も小さくて分からなかった。v0.32.9） */
+.fb-detail .fb-sample {
+  height: 64px;
+}
 /* 文房具の 3D モデル（renderer/model3d.js）。札の中でドラッグして回せる */
 .fb-card__art .model-view {
   width: 100%;

@@ -1104,9 +1104,11 @@ function openMenu(label, items, x, y, onPick) {
 async function deleteCourse(course) {
   const folder = course.kind === 'folder';
   const where = folder ? `パソコンのフォルダ（${course.dirName ?? course.name}）` : 'パソコンの授業フォルダ';
+  // iPad にはパソコンのフォルダがないので、残るものの案内は出さない（v0.32.9。前は iPad でも「パソコンの…」と出た）
+  const keeps = api.pad ? '' : `${where}とファイルはそのまま残ります。`;
   if (
     !(await confirmDialog(
-      `「${course.name}」を消しますか？\nパレットノートからは消え、ホームにも出なくなります（メモ・クイズの記録も消えます）。${where}とファイルはそのまま残ります。${folder ? '' : 'LMS の同期でも、もう取り込みません'}`,
+      `「${course.name}」を消しますか？\nパレットノートからは消え、ホームにも出なくなります（メモ・クイズの記録も消えます）。${keeps}${folder ? '' : 'LMS の同期でも、もう取り込みません'}`,
       {ok: '消す', danger: true}
     ))
   )
@@ -1116,7 +1118,11 @@ async function deleteCourse(course) {
     toast(r.error, {error: true});
     return false;
   }
-  toast(`「${course.name}」を消しました（パソコンのファイルはそのまま残っています）`);
+  toast(
+    api.pad
+      ? `「${course.name}」を消しました`
+      : `「${course.name}」を消しました（パソコンのファイルはそのまま残っています）`
+  );
   await reload();
   return true;
 }

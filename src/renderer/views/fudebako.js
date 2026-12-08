@@ -523,8 +523,7 @@ function swapButtons(s, it) {
 /** 文房具の詳細ページ：大きな絵（3D モデルは拡大・回転）・説明・線の見本・色ちがい・入手・試し書き */
 function detail(s, id) {
   const it = itemOf(id);
-  if (!it)
-    return `<p class="muted">その文房具はありません。</p><p><button type="button" class="btn-back" data-action="nav" data-route="${SHOP}">ショップ</button></p>`;
+  if (!it) return `<p class="muted">その文房具はありません。</p>`;
   const rows = [];
   if (it.type !== 'notebook') rows.push(['種類', typeLabel(it)]); // ノートは名前と表紙でわかる
   if (it.refills) {
@@ -579,8 +578,7 @@ function detail(s, id) {
           )
           .join('')}</div>`
       : '';
-  return `<p><button type="button" class="btn-back" data-action="nav" data-route="${SHOP}">ショップ</button></p>
-    <div class="fb-detail" data-model-box>
+  return `<div class="fb-detail" data-model-box>
       <div class="fb-detail__stage">${art(it, {big: true})}</div>
       <div class="fb-detail__info">
         ${ribbons(it)}
@@ -701,7 +699,6 @@ function checkout(s) {
         <h4>注文内容</h4>
         <ul class="shop-rows">${items.map((it) => orderRow(it)).join('')}</ul>
         ${totals(items)}
-        <p><button type="button" class="btn-back" data-action="nav" data-route="/fudebako/cart">カート</button></p>
       </div>
       <aside class="shop-side">${pay}</aside>
     </div>`;
@@ -796,8 +793,7 @@ function pointsPage() {
         )
         .join('')}</ul>`
     : '<p class="muted">まだありません</p>';
-  return `<p><button type="button" class="btn-back" data-action="nav" data-route="${SHOP}">ショップ</button></p>
-    <div class="pts">
+  return `<div class="pts">
       <section class="pts-balance"><span class="muted">いまのポイント</span><b>${ICON.coin}${p.balance.toLocaleString('ja-JP')}<small> pt</small></b></section>
       <section><h3 class="shop-h">シークレットコード</h3>
         <form class="pts-code" data-pts-code>
@@ -849,8 +845,15 @@ export function renderFudebako(_state, route) {
                     : notesPage()
                   : mine(s);
   // 持ち物（筆箱・ポーチ・ノート）は右上にショップへのボタン。ショップの中は左に「← 持ち物」と見出し（設定の「← ホーム 設定」と同じ並び）、右にカート
+  // ショップの中のページ（品・カート・ポイント・注文）は、上の戻るでショップへ（レジはカートへ）。前は上の「‹ 持ち物」と
+  // 中の「‹ ショップ」の 2 つが並んでいた（v0.32.9）
+  const [backTo, backLabel] = isShop
+    ? ['/fudebako', '持ち物']
+    : isCheckout
+      ? ['/fudebako/cart', 'カート']
+      : [SHOP, 'ショップ'];
   const head = inShop
-    ? `<div class="fb-head fb-head--shop"><div class="fb-head__title"><button type="button" class="btn-back" data-action="nav" data-route="/fudebako">持ち物</button><h2>ショップ</h2></div><div class="fb-head__side">${pointsButton()}${cartButton()}</div></div>`
+    ? `<div class="fb-head fb-head--shop"><div class="fb-head__title"><button type="button" class="btn-back" data-action="nav" data-route="${backTo}">${backLabel}</button><h2>ショップ</h2></div><div class="fb-head__side">${pointsButton()}${cartButton()}</div></div>`
     : `<div class="fb-head"><h2>持ち物</h2>${tabs(isPouch ? 'pouch' : isNotes ? 'notes' : 'case')}<div class="fb-head__side">${pointsButton()}${shopButton()}</div></div>`;
   return `<div class="fudebako">
     ${head}
