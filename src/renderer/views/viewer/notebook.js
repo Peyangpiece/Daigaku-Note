@@ -72,6 +72,7 @@ export const methods = {
     if (!side && course?.name) this.$('back').textContent = course.name;
     if (material.trial) this.$('back').textContent = '戻る';
     else if (this.backLabel) this.$('back').textContent = this.backLabel; // さがす画面から開いた
+    if (!side) this.$('back').title = `${this.$('back').textContent}へ戻る`; // 長い名前は … で切るので、全部はここに
     const from = this.isNote && !side && !material.trial ? noteFrom(this.materialId) : null;
     const back = this.$('note-back');
     back.hidden = !from;

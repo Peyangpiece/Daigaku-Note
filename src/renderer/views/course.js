@@ -176,7 +176,8 @@ export function quizLine(round, list, course, quiz, gen, hasKey, _where = 'こ�
   if (!extractable) return '';
   // AI を選んでいないとき：授業の画面では回ごとに案内しない（上の「⋯」から）。自分のフォルダの画面だけ 1 行出す
   if (!hasKey)
-    return hintWhenNoKey
+    // iPad では AI の設定（設定のクイズのタブ）を出さないので、案内しない（v0.32.8。前は押すと行き止まりだった）
+    return hintWhenNoKey && !globalThis.window?.daigaku?.pad
       ? `<div class="round-quiz"><button class="btn btn--small" data-action="nav" data-route="/settings?focus=quiz">AI を設定して問題を作る</button>${cloze}</div>`
       : cloze && `<div class="round-quiz">${cloze}</div>`;
   return `<div class="round-quiz"><button class="btn btn--small" data-action="quiz-generate" data-rounds="${esc(round.id)}">問題を作る</button>${cloze}</div>`;

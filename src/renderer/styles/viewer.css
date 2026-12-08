@@ -855,6 +855,25 @@
   margin-top: 8px;
   text-align: center;
 }
+/* 「ペンを入れ替える」：ケースの色（紺・明るい色）に関わらず読めるよう、白い札に黒い字（v0.32.8。前は明るい表示で紺の上に黒い字だった） */
+.fude-side__swap > .btn {
+  background: rgba(255, 255, 255, 0.92);
+  color: #26262a;
+  --focus: #fff;
+}
+.fude-side__swap > .btn:hover:not(:disabled) {
+  background: #fff;
+}
+/* 筆箱の下の切り替え（図形に直す）。押しやすい高さ */
+.fude-side__opts {
+  margin-top: 8px;
+  text-align: center;
+}
+.fude-side__opts .fude-side__pin {
+  margin-left: 0;
+  min-height: 32px;
+  padding: 4px 12px;
+}
 @media (max-width: 700px) {
   .fude-side {
     width: 250px;
@@ -1316,6 +1335,38 @@
     -webkit-mask: var(--ico-close) center / contain no-repeat;
     mask: var(--ico-close) center / contain no-repeat;
   }
+}
+/* 窓は広くても 1 段に収まらないとき（授業の名前が長いなど。tools.js の watchBarFit が付ける）：上と同じく絵だけにする（v0.32.8） */
+.viewer-bar.is-compact
+  :is(
+    button[data-v='photo'],
+    button[data-v='spread'],
+    button[data-v='notebook'],
+    button[data-v='note-side'],
+    button[data-v='note-pdfs'],
+    button[data-v='rotate'],
+    button[data-v='find'],
+    button[data-v='delete'],
+    button[data-v='fit'],
+    button[data-v='export'],
+    button[data-v='help']
+  )
+  .lbl {
+  display: none;
+}
+/* 戻るボタンは、ツールバーでは短く（長い授業の名前は末尾を … で切る。全部は title に出す）。
+   字を … で切るには箱がブロックである必要がある（inline-flex のままだと、ボタンの中央寄せで名前の頭が切れていた） */
+.viewer-bar .btn-back:not([hidden]) {
+  display: block;
+  max-width: 11em;
+  flex-shrink: 1;
+  min-width: max(36px, 8.5em); /* これより縮めるより先に、ほかのボタンを絵だけにする（tools.js の watchBarFit） */
+  text-align: left;
+}
+.viewer-bar .btn-back::before {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: 0.15em;
 }
 @media (max-width: 1000px) {
   .viewer-bar {

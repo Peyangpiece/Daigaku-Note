@@ -259,6 +259,9 @@ export const BAR = `
       <button type="button" class="btn btn--small" data-v="case" aria-expanded="false" aria-haspopup="true">ペンを入れ替える</button>
       <div class="case-panel" data-v="case-panel" hidden></div>
     </div>
+    <div class="fude-side__opts">
+      <button type="button" class="fude-side__pin" data-v="shape-snap" aria-pressed="true" title="ペン先を離さずに止めると、書いた線を直線・円・四角形・矢印などに直します">図形に直す</button>
+    </div>
   </aside>
 ${cornersHtml()}
   <div class="viewer-pages" data-v="pages"><p class="muted">読み込み中…</p></div>`;

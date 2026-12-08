@@ -21,6 +21,19 @@ import {lineOf, ERASER_PX, SVG_NS} from './shared.js';
 const HOLD_MS = 600;
 /** これより動いたら「止めた」とみなさない（画面の px。ペン先の小さなふるえは数えない） */
 const HOLD_PX = 4;
+/** 図形に直したあと、ここまで動いたら直すのをやめて、ふつうの線に戻す（画面の px。書いている途中で止めただけのとき。v0.32.8） */
+const RESUME_PX = 10;
+/** これより小さい線（縦横の長いほうが画面でこの px 未満）は図形に直さない：字を書き終えて止めただけで形にならない（v0.32.8） */
+const SHAPE_MIN_PX = 40;
+/** 図形に直すかどうか（筆箱の「図形に直す」。ふだんは直す） */
+const SHAPE_KEY = 'viewer.shapeSnap';
+const shapeSnapOn = () => {
+  try {
+    return localStorage.getItem(SHAPE_KEY) !== '0';
+  } catch {
+    return true;
+  }
+};
 
 export const methods = {
   // ---- ペン・マーカー・消しゴム（§9.8）----
@@ -93,7 +106,7 @@ export const methods = {
    * 定規に沿わせて書いている線は直さない
    */
   watchHold(d, e) {
-    if (d.shape || d.rule) return;
+    if (d.shape || d.rule || !this.shapeSnap) return;
     const h = d.hold;
     if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) < HOLD_PX) return;
     clearTimeout(h?.timer);
@@ -103,9 +116,24 @@ export const methods = {
   /** 書いた線を図形（直線・矢印・円・四角形など。shared/shape.js）に直して見せる。離すとその形で残る */
   snapShape(d) {
     if (this.drawing !== d || d.shape) return;
-    const shape = recognize(d.cap.points, {yUp: true});
+    const pts = d.cap.points;
+    if (pts.length < 2) return;
+    // 小さな線（字の大きさ）は直さない
+    let x0 = Infinity,
+      y0 = Infinity,
+      x1 = -Infinity,
+      y1 = -Infinity;
+    for (const [x, y] of pts) {
+      if (x < x0) x0 = x;
+      if (x > x1) x1 = x;
+      if (y < y0) y0 = y;
+      if (y > y1) y1 = y;
+    }
+    if (Math.max(x1 - x0, y1 - y0) * d.p.viewport.scale < SHAPE_MIN_PX) return;
+    const shape = recognize(pts, {yUp: true});
     if (!shape) return;
     d.shape = shape;
+    d.shapeAt = {x: d.hold.x, y: d.hold.y};
     cancelAnimationFrame(this.inkFrame);
     this.inkFrame = 0;
     d.el.replaceChildren();
@@ -119,6 +147,33 @@ export const methods = {
       )
     );
     d.el.append(path);
+  },
+
+  /** 図形に直したあとで、また動かした：直すのをやめ、書いた線をそのまま見せて続ける（途中で止めただけ。線は捨てない） */
+  unsnapShape(d) {
+    d.shape = null;
+    d.shapeAt = null;
+    d.hold = null;
+    d.el.replaceChildren(d.live);
+    d.draft = createDraft(d.item.width, {pressure: d.pressure, feel: d.item.feel});
+    this.drawInk();
+  },
+
+  /** 図形に直すか（このパソコン・iPad の中だけ覚える）を読み、筆箱のボタンに出す */
+  initShapeSnap() {
+    this.shapeSnap = shapeSnapOn();
+    this.$('shape-snap')?.setAttribute('aria-pressed', String(this.shapeSnap));
+  },
+
+  /** 筆箱の「図形に直す」を切り替える */
+  setShapeSnap(on) {
+    this.shapeSnap = !!on;
+    try {
+      localStorage.setItem(SHAPE_KEY, on ? '1' : '0');
+    } catch {
+      // 覚えられなくても使える
+    }
+    this.$('shape-snap')?.setAttribute('aria-pressed', String(this.shapeSnap));
   },
 
   /** 画面の点 → PDF の点と筆圧。筆圧の取れない道具では動く速さから作る */
@@ -144,7 +199,11 @@ export const methods = {
     // 押していない動き（buttons が 0）は線に入れない：ページの並びが変わった・スクロールしたあとに、ブラウザが押していない
     // 合成の動きを送ることがあり（位置がずれていることもある）、書いていない線が出る（v0.16.28）
     if (syntheticMove(e)) return;
-    if (d.shape) return; // 図形に直したあとは、離すまで線を足さない
+    if (d.shape) {
+      // 図形に直したあとは、止めたままなら線を足さない。大きく動かしたら直すのをやめ、ふつうに書き続ける
+      if (Math.hypot(e.clientX - d.shapeAt.x, e.clientY - d.shapeAt.y) < RESUME_PX) return;
+      this.unsnapShape(d);
+    }
     this.watchHold(d, e);
     // ページの画面の位置は、書いている間にスクロールしたときだけ取り直す（線が離れた所へ飛ばない。毎回測ると描き直しのたびに
     // 配置の計算をやり直させて重いので、スクロールの位置が変わったときだけ。v0.16.29）

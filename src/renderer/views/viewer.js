@@ -240,9 +240,11 @@ class Viewer extends DeskTools {
       this.casePinned = false;
     }
     this.applyPin();
+    this.initShapeSnap();
     this.on(window, 'resize', () => this.applyPin());
     this.fitObserver = new ResizeObserver(() => this.refit());
     this.fitObserver.observe(this.pagesEl);
+    this.watchBarFit();
     const r = await api['pdf.open']({materialId: this.materialId});
     if (this.destroyed) return;
     if (r?.error) return this.fail(r.error);
@@ -357,6 +359,7 @@ class Viewer extends DeskTools {
     this.barObserver?.disconnect();
     this.sideObserver?.disconnect();
     this.fitObserver?.disconnect();
+    this.barFitObserver?.disconnect();
     clearTimeout(this.tuckTimer);
     this.toggleSheet(false);
     this.figEditor?.close();

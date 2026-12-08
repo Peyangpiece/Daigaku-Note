@@ -43,6 +43,8 @@ export function createRelay({
   now = () => Date.now(),
   log = () => {}
 }) {
+  // 写しを読み込んだあとなら、データベースに入っている端末の番号は写しを作った端末のもの（startFrom で使う）
+  const origin0 = meta(db, 'device');
   if (device) setMeta(db, 'device', device);
   const dev = deviceId(db);
   let listed = null; // 1 回の send・receive の中では、ドライブの一覧を 1 度だけ読む
@@ -101,12 +103,23 @@ export function createRelay({
         .filter((f) => f.p && f.p.dev !== dev)
         .sort((a, b) => (a.name < b.name ? -1 : 1));
       const out = {applied: 0, files: 0, conflicts: [], touched: []};
+      const stalled = new Set(); // 取れなかった端末：その端末の続きは、次に受けるときに順に読む（飛ばさない。v0.32.8）
       for (const f of files) {
+        if (stalled.has(f.p.dev)) continue;
         const cur = meta(db, `cur:${f.p.dev}`);
         if (cur && f.name <= cur) continue;
+        let bytes;
+        try {
+          bytes = await drive.get(f.id);
+        } catch (e) {
+          // 通信の失敗など：読んだ所を進めない（進めると、そのかたまりの変更が二度と当たらない）
+          log(`relay: 変更を取れませんでした（${f.name}）：${e.message}`);
+          stalled.add(f.p.dev);
+          continue;
+        }
         let batch;
         try {
-          batch = openJson(keys.enc, await drive.get(f.id), f.name);
+          batch = openJson(keys.enc, bytes, f.name);
         } catch (e) {
           log(`relay: 変更を読めませんでした（${f.name}）：${e.message}`);
           setMeta(db, `cur:${f.p.dev}`, f.name); // 壊れたかたまりで止まり続けない
@@ -153,17 +166,28 @@ export function createRelay({
     },
 
     /**
-     * 目録とデータベースの写しから始めた（読み込んだ・取り込んだ）ときの区切り：その時点でドライブにあるかたまりは、
-     * 写しに入っているので読まない。この端末の記録も、写しの前のものは送らない
+     * 目録とデータベースの写しから始めた（読み込んだ・取り込んだ）ときの区切り：写しに入っているかたまりは読まない。
+     * この端末の記録も、写しの前のものは送らない。
+     * 写しに入っているのは、写しを作った端末（origin）の送ったところ（sent）までと、その端末が読んだところ（cur:*）まで。
+     * それより新しいかたまり（写しのあとで書いたもの）は、ふつうに受けて当てる（前は全部を読んだことにして落としていた。v0.32.8）
      */
     async startFrom() {
       listed = null;
+      const nowDev = meta(db, 'device');
+      const origin = nowDev && nowDev !== dev ? nowDev : origin0 && origin0 !== dev ? origin0 : null;
+      const known = db.prepare("SELECT 1 AS x FROM sync_meta WHERE k LIKE 'cur:%' LIMIT 1").get();
+      const sentByOrigin = Number(meta(db, 'sent') ?? 0);
       for (const f of await list()) {
         const p = parseChangeName(f.name);
         if (!p || p.dev === dev) continue;
+        // 写しを作った端末のかたまり：送ったところまでは写しに入っている。どの端末の写しかわからず、読んだ所も残っていない
+        // ときは、前と同じく、いまあるものを全部読んだことにする
+        const inSnapshot = origin ? p.dev === origin && p.seq <= sentByOrigin : !known;
+        if (!inSnapshot) continue;
         const cur = meta(db, `cur:${p.dev}`);
         if (!cur || f.name > cur) setMeta(db, `cur:${p.dev}`, f.name);
       }
+      if (origin) setMeta(db, 'device', dev);
       const upto = db.prepare('SELECT MAX(seq) AS s FROM change_log').get()?.s ?? 0;
       setMeta(db, 'sent', String(upto));
       prune(db, upto);
