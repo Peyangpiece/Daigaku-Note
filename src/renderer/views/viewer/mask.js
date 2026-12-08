@@ -20,7 +20,7 @@ export const methods = {
     // なぞっている行の高さ（文字の上下）。文字が読めたら下書きもその高さにそろえる
     p.textPromise
       .then((raw) => {
-        const onLine = this.screenItems(p, raw).filter((it) => y >= it.hitTop && y <= it.hitBottom);
+        const onLine = this.lineItems(p, raw).filter((it) => y >= it.hitTop && y <= it.hitBottom);
         if (!onLine.length || this.drawing !== d) return;
         d.line = lineOf(onLine);
         this.drawDraft();
@@ -127,6 +127,85 @@ export const methods = {
       .filter(Boolean);
   },
 
+  /** 文字隠しが吸い付く行：PDF の文字列と、自分で入れた文字（文字入れ）の行 */
+  lineItems(p, raw) {
+    return [...this.screenItems(p, raw), ...this.ownTextItems(p)];
+  },
+
+  /**
+   * 自分で入れた文字（文字入れ）の行（v0.32.5）。PDF の文字列ではないので pdf.js からは読めない。画面に描いた字の箱を
+   * 1 字ずつ測り、行ごとにまとめる。字の切れ目（edges）も測った箱そのまま（text-snap.js の charEdges が使う）。
+   * 傾けた文字入れは、字の箱が横に並ばないので使わない。own：自分で入れた文字の印
+   */
+  ownTextItems(p) {
+    const pageEl = p.layer?.closest('.pdf-page');
+    if (!pageEl) return [];
+    const base = pageEl.getBoundingClientRect();
+    const range = document.createRange();
+    const out = [];
+    for (const a of this.annos.values()) {
+      if (a.kind !== 'text' || a.page !== p.num || !a.el?.isConnected) continue;
+      if (getComputedStyle(a.el).transform !== 'none' && !/^matrix\(1, 0, 0, 1,/.test(getComputedStyle(a.el).transform))
+        continue;
+      let line = null;
+      const end = () => {
+        if (line?.str.trim()) out.push(line);
+        line = null;
+      };
+      for (const run of a.el.querySelectorAll('.anno-text__run')) {
+        const walk = document.createTreeWalker(run, NodeFilter.SHOW_TEXT);
+        for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+          const t = n.nodeValue;
+          for (let i = 0; i < t.length; ) {
+            const len = t.codePointAt(i) > 0xffff ? 2 : 1;
+            const ch = t.slice(i, i + len);
+            range.setStart(n, i);
+            range.setEnd(n, i + len);
+            i += len;
+            if (ch === '\n') {
+              end();
+              continue;
+            }
+            const r = [...range.getClientRects()].find((x) => x.width > 0 && x.height > 0);
+            if (!r) continue;
+            const box = {
+              left: r.left - base.left,
+              right: r.right - base.left,
+              top: r.top - base.top,
+              bottom: r.bottom - base.top
+            };
+            const mid = (box.top + box.bottom) / 2;
+            // 行が変わった（折り返し・改行）：字の上下の真ん中が、いまの行の高さの外
+            if (line && (mid < line.top || mid > line.bottom)) end();
+            if (!line)
+              line = {
+                str: '',
+                edges: [box.left],
+                left: box.left,
+                right: box.left,
+                top: box.top,
+                bottom: box.bottom,
+                own: true
+              };
+            line.str += ch;
+            line.edges.push(box.right);
+            line.right = box.right;
+            line.top = Math.min(line.top, box.top);
+            line.bottom = Math.max(line.bottom, box.bottom);
+          }
+        }
+      }
+      end();
+    }
+    for (const it of out) {
+      it.chars = Array.from(it.str); // 字の並び（textIn が使う。edges を先に渡すと charEdges は作らない）
+      const h = it.bottom - it.top;
+      it.hitTop = it.top - h * 0.1;
+      it.hitBottom = it.bottom + h * 0.1;
+    }
+    return out;
+  },
+
   /** 今の文字隠しペンの色（筆箱の外で H を押したときなどは水色） */
   maskColor() {
     return this.penItem?.type === 'hider' ? this.penItem.color : MASK_HEX;
@@ -139,7 +218,7 @@ export const methods = {
     const p = d.p;
     const raw = await p.textPromise.catch(() => []);
     if (this.destroyed) return;
-    const items = this.screenItems(p, raw);
+    const items = this.lineItems(p, raw);
     // 画面の座標で考える（左上原点、px）
     let x1 = Math.min(d.x0, d.x1),
       x2 = Math.max(d.x0, d.x1);
@@ -171,7 +250,10 @@ export const methods = {
         const bottom = Math.max(...hit.map((it) => it.bottom));
         // 見積もりの字の切れ目（同じ行の字すべて）。描かれた字のかたまりを字ごとにまとめるのに使う
         const edges = [...new Set(onLine.flatMap((it) => charEdges(it, measure)))].sort((a, b) => a - b);
-        box = this.fitMask(p, {left: x1, top, width: x2 - x1, height: bottom - top}, (bottom - top) / 1.18, edges);
+        // 自分で入れた文字は、字の箱を画面から測ってあるのでそのまま（ページの絵〔canvas〕には描かれていないので、絵に合わせない）
+        box = hit.some((it) => it.own)
+          ? {left: x1, top, width: x2 - x1, height: bottom - top}
+          : this.fitMask(p, {left: x1, top, width: x2 - x1, height: bottom - top}, (bottom - top) / 1.18, edges);
         hidden = pieces(hit, box.left, box.left + box.width);
       } else {
         const h = DEFAULT_SIZE * p.viewport.scale;

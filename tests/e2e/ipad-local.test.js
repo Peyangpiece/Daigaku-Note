@@ -870,6 +870,51 @@ test(
         '資料の画面に「‹ 資料」と資料の名前を出さない'
       );
       assert.deepEqual(over, [], `編集画面の上の並びがはみ出す幅（幅, はみ出した px）：${JSON.stringify(over)}`);
+      // 文字隠しペン（青ペン）は、自分で入れた文字（文字入れ）にも吸い付く（v0.32.5。前は PDF の文字だけだった）
+      await pg.setViewportSize({width: 1366, height: 900});
+      await pg.evaluate((id) => (location.hash = `#/viewer/${id}`), made.id);
+      await pg.waitForSelector('.pdf-page canvas', {timeout: 60000});
+      const typed = await pg.evaluate(async (id) => {
+        const opened = await window.daigaku['pdf.open']({materialId: id});
+        return window.daigaku['annotation.save']({
+          materialId: id,
+          sha256: opened.sha256,
+          annotation: {page: 1, kind: 'text', rect: {x: 60, y: 300, w: 300, h: 40}, body: '自分の答え'}
+        });
+      }, made.id);
+      assert.ok(!typed?.error, JSON.stringify(typed));
+      await pg.reload();
+      await pg.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      await pg.waitForSelector('.anno-text .anno-text__run', {timeout: 60000});
+      await pg.waitForTimeout(800);
+      const tb = await pg.evaluate(async () => {
+        document.querySelector('.anno-text').scrollIntoView({block: 'center'});
+        await new Promise((r) => setTimeout(r, 400));
+        const r = document.createRange();
+        const n = document.querySelector('.anno-text .anno-text__run').firstChild;
+        r.selectNodeContents(n);
+        const b = r.getBoundingClientRect();
+        return {left: b.left, right: b.right, top: b.top, bottom: b.bottom};
+      });
+      await pg.keyboard.press('Control+k');
+      const y = (tb.top + tb.bottom) / 2;
+      await pg.mouse.move(tb.left - 6, y);
+      await pg.mouse.down();
+      for (let i = 1; i <= 8; i++) await pg.mouse.move(tb.left - 6 + ((tb.right - tb.left + 12) * i) / 8, y);
+      await pg.mouse.up();
+      await pg.waitForTimeout(1500);
+      const masked = await pg.evaluate(async (id) => {
+        const list = (await window.daigaku['annotation.list']({materialId: id})).annotations ?? [];
+        const m = list.find((a) => a.kind === 'mask');
+        const el = document.querySelector('.anno-mask:not(.anno-mask--draft)');
+        const box = el?.getBoundingClientRect();
+        return {body: m?.body ?? null, h: box ? Math.round(box.height) : 0};
+      }, made.id);
+      assert.equal(masked.body, '自分の答え', `文字入れの字を隠す：${JSON.stringify(masked)}`);
+      assert.ok(
+        Math.abs(masked.h - Math.round(tb.bottom - tb.top)) <= 2,
+        `文字入れの行の高さに合わせる：${JSON.stringify({masked, tb})}`
+      );
       // iPad で出さないもの・直したもの（v0.32.4）：設定のスマホ・クイズのタブ、パソコンでしか動かない項目、版、シール帳のつまみ
       const {version} = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
       await pg.setViewportSize({width: 1180, height: 820});
