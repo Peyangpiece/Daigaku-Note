@@ -1,0 +1,18 @@
+# Dependabot：GitHub Actions の部品の新しい版を、月に 1 回、まとめて 1 つのプルリクエストで知らせる。
+# ワークフローの部品はコミットの番号（SHA）で固定している（v0.32.11）。そのままでは上がらないので、
+# Dependabot が番号と後ろの版のコメント（# v4.4.0 など）を書き換える。
+# npm の部品（Electron など）は対象にしない（大きな更新は確かめながら手で上げる）。
+# Dependabot のプルリクエストは package.json の版を上げないので、マージしても公開はされない（次の版の公開に入る）
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly
+    groups:
+      actions:
+        patterns:
+          - '*'
+    open-pull-requests-limit: 1
+    commit-message:
+      prefix: 'Actions'
