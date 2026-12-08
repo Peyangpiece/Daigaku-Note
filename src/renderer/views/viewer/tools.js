@@ -23,6 +23,7 @@ const PIN_MIN_WIDTH = 1100; // これより狭い窓では、開いたままに�
 export const methods = {
   // ---- 操作 ----
   setTool(tool) {
+    if (tool !== 'lasso' || this.tool !== 'lasso') this.clearLasso();
     this.tool = tool;
     if (!['ink', 'line', 'mask'].includes(tool)) this.slot = null;
     if (tool !== 'select') {
@@ -487,6 +488,12 @@ export const methods = {
       // ペンで書いている途中に OS・ブラウザが操作を引き取った：そこまで書いた線は残す（捨てると線が途切れて消える。v0.16.29）。
       // 2 本目の指が触れたとき（ピンチ）は onTouchStart が cancelPointer で書きかけを捨てる
       if (this.drawing?.kind === 'ink' && this.drawing.pointer === e.pointerId) return this.finishInk(e);
+      if (this.lassoDrag?.pointer === e.pointerId) return this.endLassoDrag(); // 動かした所までで止める
+      if (this.lasso?.pointer === e.pointerId) {
+        this.lasso.svg.remove();
+        this.lasso = null;
+        return;
+      }
       if ([this.drawing, this.drag, this.tap, this.pan].some((t) => t?.pointer === e.pointerId)) this.cancelPointer();
     });
     // 画面に触れている指（ページの外で離したときも数え落とさないよう window で受ける）

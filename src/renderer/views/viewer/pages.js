@@ -81,6 +81,7 @@ export const methods = {
 
   /** at（画面の座標）を渡すと、その下にあったページの場所を描き直したあとも同じ位置に保つ（ピンチの指の下） */
   setZoom(z, at = null) {
+    this.clearLasso(); // 投げ縄で選んだ囲みは、大きさが変わると合わなくなる
     this.fitting = false;
     // 指の下（ページとページの間なら、いちばん近いページ）
     const gap = (p) => {

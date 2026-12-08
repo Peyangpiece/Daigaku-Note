@@ -80,7 +80,7 @@ function seenSvg(ink, points, pressure) {
 
 /** 試し書きの欄（道具の詳細ページ。ペンケースには出さない） */
 export function tryout(item) {
-  if (!TOOL_TYPES.includes(item.type)) return '';
+  if (!TOOL_TYPES.includes(item.type) || item.type === 'lasso') return ''; // 投げ縄ペンは書かない（試し書きなし）
   const note = noteOf(item.id);
   const sheet = needsRedSheet(item);
   const refills = item.refills

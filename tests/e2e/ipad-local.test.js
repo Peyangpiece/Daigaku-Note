@@ -915,6 +915,140 @@ test(
         Math.abs(masked.h - Math.round(tb.bottom - tb.top)) <= 2,
         `文字入れの行の高さに合わせる：${JSON.stringify({masked, tb})}`
       );
+      // 投げ縄ペン（v0.32.6。ショップの品）：囲んだペンの線を選び、まとめて動かす・取り消す・消す
+      const inkSaved = await pg.evaluate(async (id) => {
+        const d = window.daigaku;
+        const opened = await d['pdf.open']({materialId: id});
+        const {encodePoints} = await import('/m/p/src/shared/ink.js');
+        const r = await d['annotation.save']({
+          materialId: id,
+          sha256: opened.sha256,
+          annotation: {
+            page: 1,
+            kind: 'ink',
+            rect: {x: 300, y: 600, w: 80, h: 20},
+            body: encodePoints([
+              [300, 600, 0.5],
+              [340, 620, 0.5],
+              [380, 605, 0.5]
+            ]),
+            style: {color: '#222222', width: 2, pressure: false}
+          }
+        });
+        return r.annotation?.id;
+      }, made.id);
+      assert.ok(inkSaved, 'ペンの線を入れる');
+      await pg.reload();
+      await pg.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      await pg.waitForSelector('.pdf-page canvas', {timeout: 60000});
+      await pg.waitForTimeout(800);
+      // 投げ縄ペンを持つ（ポイントで買う品なので、テストでは画面の道具を直接持たせる）
+      await pg.evaluate(async () => {
+        const {DeskTools} = await import('/m/p/src/renderer/desk-tools.js');
+        const open = DeskTools.prototype.openCorner;
+        DeskTools.prototype.openCorner = function (...args) {
+          window.__viewer = this;
+          return open.apply(this, args);
+        };
+      });
+      await pg.keyboard.press('Escape');
+      await pg.evaluate(async () => {
+        const {itemOf} = await import('/m/p/src/shared/stationery.js');
+        window.__viewer.usePen(itemOf('lasso-blue'));
+      });
+      const inkBox = await pg.evaluate(async () => {
+        const el = [...document.querySelectorAll('.pdf-page svg path')].find((x) => x.dataset.key);
+        el.scrollIntoView({block: 'center'});
+        await new Promise((r) => setTimeout(r, 400));
+        const b = el.getBoundingClientRect();
+        return {cx: (b.left + b.right) / 2, cy: (b.top + b.bottom) / 2, w: b.width, h: b.height};
+      });
+      const loop = async (b) => {
+        const rx = b.w / 2 + 30,
+          ry = b.h / 2 + 30;
+        await pg.mouse.move(b.cx + rx, b.cy);
+        await pg.mouse.down();
+        for (let i = 1; i <= 24; i++)
+          await pg.mouse.move(
+            b.cx + rx * Math.cos((i / 24) * 2 * Math.PI),
+            b.cy + ry * Math.sin((i / 24) * 2 * Math.PI)
+          );
+        await pg.mouse.up();
+      };
+      await loop(inkBox);
+      assert.ok(await pg.$('.lasso-box'), '囲んだら選んだ四角が出る');
+      await pg.mouse.move(inkBox.cx, inkBox.cy);
+      await pg.mouse.down();
+      for (let i = 1; i <= 6; i++) await pg.mouse.move(inkBox.cx + i * 10, inkBox.cy + i * 5);
+      await pg.mouse.up();
+      await pg.waitForTimeout(1200);
+      const inkNow = async () =>
+        pg.evaluate(
+          async ({id, inkId}) => {
+            const list = (await window.daigaku['annotation.list']({materialId: id})).annotations ?? [];
+            const a = list.find((x) => x.id === inkId);
+            return a ? {first: JSON.parse(a.body).slice(0, 2), rect: a.rect} : null;
+          },
+          {id: made.id, inkId: inkSaved}
+        );
+      const moved = await inkNow();
+      const scale = await pg.evaluate(() => window.__viewer.pages[0].viewport.scale);
+      assert.ok(
+        moved && Math.abs(moved.first[0] - (300 + 60 / scale)) < 1 && Math.abs(moved.first[1] - (600 - 30 / scale)) < 1,
+        `囲んだ線をまとめて動かす：${JSON.stringify({moved, scale})}`
+      );
+      assert.ok(
+        Math.abs(moved.rect.x - (moved.first[0] - 1)) < 1.5,
+        `線を囲む四角も一緒に動く：${JSON.stringify(moved)}`
+      );
+      await pg.keyboard.press('Control+z');
+      await pg.waitForTimeout(1200);
+      assert.deepEqual((await inkNow())?.first, [300, 600], '取り消すと元の位置に戻る');
+      await loop(inkBox);
+      await pg.click('.lasso-box__del');
+      await pg.waitForTimeout(1200);
+      assert.equal(await inkNow(), null, '「消す」で囲んだ線を消す');
+      // コメント：ペン（Apple Pencil）で本文に書き始めたら、筆箱のペンに持ち替えて手書きになる
+      await pg.keyboard.press('Control+m');
+      await pg.mouse.click(inkBox.cx - 200, inkBox.cy);
+      await pg.waitForSelector('.anno-note.is-open textarea');
+      const noted = await pg.evaluate(async () => {
+        const ta = document.querySelector('.anno-note.is-open textarea');
+        const before = ta.closest('.anno-note__pop').dataset.mode;
+        const b = ta.getBoundingClientRect();
+        const ev = (type, target, x) =>
+          target.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 1,
+              pointerType: 'pen',
+              isPrimary: true,
+              button: type === 'pointermove' ? -1 : 0,
+              buttons: type === 'pointerup' ? 0 : 1,
+              pressure: 0.5,
+              clientX: b.left + x,
+              clientY: b.top + 20
+            })
+          );
+        ev('pointerdown', ta, 20);
+        const svg = ta.closest('.anno-note__body').querySelector('.anno-note__ink');
+        for (let x = 25; x <= 80; x += 5) ev('pointermove', svg, x);
+        ev('pointerup', svg, 80);
+        await new Promise((r) => setTimeout(r, 300));
+        return {
+          before,
+          after: ta.closest('.anno-note__pop').dataset.mode,
+          tool: window.__viewer.tool,
+          strokes: ta.closest('.anno-note__body').querySelectorAll('.anno-note__ink path').length
+        };
+      });
+      assert.deepEqual(
+        {before: noted.before, after: noted.after, tool: noted.tool},
+        {before: 'text', after: 'pen', tool: 'ink'},
+        `ペンで書き始めたらペンに持ち替える：${JSON.stringify(noted)}`
+      );
+      assert.ok(noted.strokes >= 1, `書き始めた線がそのまま入る：${JSON.stringify(noted)}`);
       // iPad で出さないもの・直したもの（v0.32.4）：設定のスマホ・クイズのタブ、パソコンでしか動かない項目、版、シール帳のつまみ
       const {version} = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
       await pg.setViewportSize({width: 1180, height: 820});

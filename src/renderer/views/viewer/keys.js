@@ -61,6 +61,9 @@ export const methods = {
       this.openCorner(null);
       this.select(null);
       this.setTool('select');
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.lassoSel) {
+      e.preventDefault();
+      this.removeLassoPicked();
     } else if ((e.key === 'Delete' || e.key === 'Backspace') && this.selected) {
       e.preventDefault();
       // いくつか選んでいれば全部を消す（取り消しは 1 手で全部戻る）

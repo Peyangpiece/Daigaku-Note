@@ -127,6 +127,7 @@ export const methods = {
     const penEraser = e.pointerType === 'pen' && (e.button === 5 || (e.buttons & 32) !== 0);
     if (penEraser || DRAW_TOOLS.includes(this.tool)) return this.startDraw(e, penEraser);
     if (e.button !== 0) return;
+    if (this.tool === 'lasso') return this.startLasso(e); // 投げ縄ペン（viewer/lasso.js）
     let a = this.annoOf(e.target);
     // 貼りもの（図・シール・紙）は下敷き：選択の道具のときだけ選んで動かす。ほかの道具では上に文字・メモ・文字隠しを置く
     if (a?.kind === 'stamp' && this.tool !== 'select') a = null;
@@ -524,6 +525,8 @@ export const methods = {
       return this.drawDraft();
     }
     if (this.marquee?.pointer === e.pointerId) return this.moveMarquee(e);
+    if (this.lasso?.pointer === e.pointerId) return this.moveLasso(e);
+    if (this.lassoDrag?.pointer === e.pointerId) return this.moveLassoDrag(e);
     const d = this.drag;
     if (!d || d.pointer !== e.pointerId) return;
     const dx = e.clientX - d.x,
@@ -589,6 +592,8 @@ export const methods = {
       return void this.createAt(this.tool, t.p, e.clientX - box.left, e.clientY - box.top);
     }
     if (this.marquee?.pointer === e.pointerId) return void this.endMarquee();
+    if (this.lasso?.pointer === e.pointerId) return void this.endLasso();
+    if (this.lassoDrag?.pointer === e.pointerId) return void this.endLassoDrag();
     const d = this.drag;
     if (!d || d.pointer !== e.pointerId) return;
     this.drag = null;
