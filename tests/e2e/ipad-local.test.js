@@ -79,6 +79,16 @@ function capacitorStub() {
           persist();
           return {};
         },
+        stat: async ({path: p}) => {
+          if (!(p in mem)) throw new Error('なし');
+          return {type: 'file'};
+        },
+        rename: async ({from, to}) => {
+          if (!(from in mem)) throw new Error('なし');
+          mem[to] = mem[from];
+          delete mem[from];
+          persist();
+        },
         deleteFile: async ({path: p}) => {
           delete mem[p];
           persist();
@@ -870,6 +880,30 @@ test(
         '資料の画面に「‹ 資料」と資料の名前を出さない'
       );
       assert.deepEqual(over, [], `編集画面の上の並びがはみ出す幅（幅, はみ出した px）：${JSON.stringify(over)}`);
+      // 授業の名前が長くても、1366px 以上で 1 段に収まる（v0.32.8。前は戻るボタンが伸び、PDF で 177px はみ出した）
+      const overLong = [];
+      for (const [w, h] of [
+        [1366, `#/viewer/${made.id}`],
+        [1366, `#/viewer/${barNote}`],
+        [1440, `#/viewer/${made.id}`]
+      ]) {
+        await pg.setViewportSize({width: w, height: 800});
+        await pg.evaluate((x) => (location.hash = x), h);
+        await pg.waitForSelector('.viewer-bar');
+        await pg.waitForTimeout(1500);
+        // LMS の授業は名前を変えられないので、戻るボタンの字（授業の名前）を長くして確かめる
+        await pg.evaluate(() => {
+          document.querySelector('.viewer-bar [data-v="back"]').textContent =
+            '経営学特論III（月曜2限・とても長い授業名のテスト用）';
+        });
+        await pg.waitForTimeout(300);
+        const px = await pg.evaluate(() => {
+          const b = document.querySelector('.viewer-bar');
+          return b.scrollWidth - b.clientWidth;
+        });
+        if (px > 0) overLong.push([w, h, px]);
+      }
+      assert.deepEqual(overLong, [], `長い授業の名前で、上の並びがはみ出す：${JSON.stringify(overLong)}`);
       // 文字隠しペン（青ペン）は、自分で入れた文字（文字入れ）にも吸い付く（v0.32.5。前は PDF の文字だけだった）
       await pg.setViewportSize({width: 1366, height: 900});
       await pg.evaluate((id) => (location.hash = `#/viewer/${id}`), made.id);
@@ -1136,6 +1170,50 @@ test(
         )
       );
       assert.ok(off < 0.05, `止めた線は直線になる（ずれ ${off}）`);
+      // 途中で止めただけ・小さな字・切ったときは直さない（v0.32.8）。線は捨てない
+      const lastInk = () =>
+        pg.evaluate(async (id) => {
+          const list = ((await window.daigaku['annotation.list']({materialId: id})).annotations ?? []).filter(
+            (x) => x.kind === 'ink'
+          );
+          const a = list.at(-1);
+          const f = JSON.parse(a.body);
+          const xs = [],
+            ys = [];
+          for (let i = 0; i < f.length; i += 3) (xs.push(f[i]), ys.push(f[i + 1]));
+          return {
+            pressure: a.style.pressure ?? null,
+            n: list.length,
+            w: Math.max(...xs) - Math.min(...xs),
+            h: Math.max(...ys) - Math.min(...ys)
+          };
+        }, made.id);
+      const strokes = async (segs) => {
+        await pg.mouse.move(...segs[0][0]);
+        await pg.mouse.down();
+        for (const [i, seg] of segs.entries()) {
+          for (const p of seg.slice(i ? 0 : 1)) await pg.mouse.move(...p);
+          if (i < segs.length - 1 || segs.length === 1) await pg.waitForTimeout(1000); // 止める（続けて書く線の終わりは止めない）
+        }
+        await pg.mouse.up();
+        await pg.waitForTimeout(1200);
+        return lastInk();
+      };
+      const before = (await lastInk()).n;
+      const mid = await strokes([
+        Array.from({length: 12}, (_, k) => [cx - 100 + k * 10, cy + 200]),
+        Array.from({length: 12}, (_, k) => [cx + 10, cy + 210 + k * 10])
+      ]);
+      assert.ok(
+        mid.n === before + 1 && mid.pressure !== 'even' && mid.h > mid.w * 0.8,
+        `途中で止めても続けて書ける：${JSON.stringify(mid)}`
+      );
+      const tiny = await strokes([Array.from({length: 8}, (_, k) => [cx - 150, cy + 200 + k * 3])]);
+      assert.notEqual(tiny.pressure, 'even', '小さな線（字）は直さない');
+      await pg.evaluate(() => window.__viewer.setShapeSnap(false));
+      const off2 = await strokes([Array.from({length: 20}, (_, k) => [cx - 100 + k * 10, cy + 340])]);
+      assert.notEqual(off2.pressure, 'even', '「図形に直す」を切ると直さない');
+      await pg.evaluate(() => window.__viewer.setShapeSnap(true));
       // iPad で出さないもの・直したもの（v0.32.4）：設定のスマホ・クイズのタブ、パソコンでしか動かない項目、版、シール帳のつまみ
       const {version} = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
       await pg.setViewportSize({width: 1180, height: 820});

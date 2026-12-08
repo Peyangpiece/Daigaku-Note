@@ -269,6 +269,32 @@ export const methods = {
     this.updateBar();
   },
 
+  /**
+   * ツールバーが 1 段に収まらないとき（授業の名前が長い・ボタンが増えた）は、ボタンを絵だけにする（is-compact）。
+   * 窓の幅だけで決めると、1366px 以上でも名前が長いと右端が切れていた（v0.32.8）。中身・幅が変わるたびに測り直す
+   */
+  watchBarFit() {
+    const bar = this.root.querySelector('.viewer-bar');
+    if (!bar) return;
+    let frame = 0;
+    const fit = () => {
+      frame = 0;
+      if (this.destroyed) return;
+      bar.classList.remove('is-compact');
+      if (bar.scrollWidth > bar.clientWidth + 1) bar.classList.add('is-compact');
+    };
+    const later = () => (frame ||= requestAnimationFrame(fit));
+    this.barFitObserver = new MutationObserver(later);
+    this.barFitObserver.observe(bar, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributeFilter: ['hidden']
+    });
+    this.on(window, 'resize', later);
+    later();
+  },
+
   updateBar() {
     const a = this.selected;
     const textOn = this.tool === 'text' || a?.kind === 'text';
@@ -400,6 +426,7 @@ export const methods = {
       else if (t.dataset.v === 'find-prev') this.findStep(-1);
       else if (t.dataset.v === 'find-close') this.closeFind();
       else if (t.dataset.v === 'pin') this.pinCase(!this.casePinned);
+      else if (t.dataset.v === 'shape-snap') this.setShapeSnap(!this.shapeSnap);
       else if (t.dataset.v === 'zoom-in') this.zoomStep('in');
       else if (t.dataset.v === 'zoom-out') this.zoomStep('out');
       else if (t.dataset.v === 'fit') this.fitWidth();

@@ -73,28 +73,54 @@ export const http = {
 
 const fs = () => plugins().Filesystem ?? null;
 
-/** ドライブから読んだものを置く所 */
+/** 書きかけの印。置き直すときはこの名前に書いてから、元の名前に移す（書いている途中で落ちても、前のものが残る。v0.32.8） */
+const TMP = '.tmp';
+const at = (name) => ({path: `${BASE}/${name}`, directory: DIR});
+/** ファイルがあるか（読めなかったときに、無いのか・あるのに読めないのかを見分ける） */
+const exists = async (name) => {
+  try {
+    await fs().stat(at(name));
+    return true;
+  } catch {
+    return false;
+  }
+};
+const readB64 = async (name) => fromB64((await fs().readFile(at(name))).data);
+
+/** ドライブから読んだもの・この iPad で書いたもの（local-db）を置く所 */
 export const store = {
   async list() {
     const f = fs();
     if (!f) throw new Error('この iPad にファイルを置けません');
     try {
       const r = await f.readdir({path: BASE, directory: DIR});
-      return (r.files ?? []).map((x) => (typeof x === 'string' ? x : x.name));
+      return (r.files ?? []).map((x) => (typeof x === 'string' ? x : x.name)).filter((n) => !n.endsWith(TMP));
     } catch {
       return []; // まだ何も置いていない
     }
   },
+  /**
+   * 中身。無いときは null。あるのに読めないときは止める（前は null を返したので、空のデータで始めて、
+   * この iPad で書いたデータベースを上書きするおそれがあった。v0.32.8）
+   */
   async get(name) {
     try {
-      const r = await fs().readFile({path: `${BASE}/${name}`, directory: DIR});
-      return fromB64(r.data);
-    } catch {
-      return null;
+      return await readB64(name);
+    } catch (e) {
+      if (await exists(name)) throw new Error(`この iPad のファイルを読めませんでした（${name}）：${e?.message ?? e}`);
     }
+    // 置き直している途中で止まった（元の名前を消したあと）：書き終えた書きかけがあれば、それを使う
+    if (!(await exists(name + TMP))) return null;
+    const b = await readB64(name + TMP);
+    await fs()
+      .rename({from: `${BASE}/${name}${TMP}`, to: `${BASE}/${name}`, directory: DIR, toDirectory: DIR})
+      .catch(() => {});
+    return b;
   },
+  /** 置く：書きかけの名前に書き終えてから、元の名前に移す（途中で落ちても、元の中身か新しい中身のどちらかが残る） */
   async put(name, bytes) {
-    await fs().writeFile({path: `${BASE}/${name}`, directory: DIR, data: toB64(bytes), recursive: true});
+    await fs().writeFile({...at(name + TMP), data: toB64(bytes), recursive: true});
+    await fs().rename({from: `${BASE}/${name}${TMP}`, to: `${BASE}/${name}`, directory: DIR, toDirectory: DIR});
   },
   async remove(name) {
     await fs()

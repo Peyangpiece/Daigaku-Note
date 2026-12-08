@@ -72,6 +72,7 @@ export const methods = {
     if (!side && course?.name) this.$('back').textContent = course.name;
     if (material.trial) this.$('back').textContent = '戻る';
     else if (this.backLabel) this.$('back').textContent = this.backLabel; // さがす画面から開いた
+    if (!side) this.$('back').title = `${this.$('back').textContent}へ戻る`; // 長い名前は … で切るので、全部はここに
     const from = this.isNote && !side && !material.trial ? noteFrom(this.materialId) : null;
     const back = this.$('note-back');
     back.hidden = !from;
@@ -276,7 +277,7 @@ export const methods = {
       '<button type="button" class="btn btn--small btn--quiet viewer-addpage__paper" data-v="note-paper" aria-haspopup="menu" title="書いたものはそのまま残ります">紙を変える…</button>' +
       (this.material?.trial // 試し書きは保存しないので、削除はない
         ? ''
-        : '<button type="button" class="btn btn--small btn--danger btn--quiet viewer-addpage__delete" data-v="delete-note" title="ファイルはパソコンのゴミ箱へ">ノートを消す…</button>') +
+        : `<button type="button" class="btn btn--small btn--danger btn--quiet viewer-addpage__delete" data-v="delete-note" title="${window.daigaku?.pad ? 'この iPad から消します' : 'ファイルはパソコンのゴミ箱へ'}">ノートを消す…</button>`) +
       '<button type="button" class="btn btn--small btn--danger btn--quiet" data-v="remove-page" title="何も書いていない白紙のときだけ。↶ で戻せます">最後のページを消す</button>' +
       (this.material?.trial
         ? ''

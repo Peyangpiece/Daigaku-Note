@@ -290,7 +290,9 @@ function feedbackHtml(q, res, data, s = session) {
 /** 答えの画面：この問題について AI に質問する。AI を選んでいなければ設定へ */
 function askHtml(q, data) {
   if (!data.quiz?.key?.set)
-    return `<p class="qcard__ask-off"><button type="button" class="link" data-action="nav" data-route="/settings?focus=quiz">AI を設定</button>すると、この問題について質問できます</p>`;
+    return globalThis.window?.daigaku?.pad
+      ? '' // iPad では AI を使わない（設定のクイズのタブもない。v0.32.8）
+      : `<p class="qcard__ask-off"><button type="button" class="link" data-action="nav" data-route="/settings?focus=quiz">AI を設定</button>すると、この問題について質問できます</p>`;
   const thread = session.asks[q.id] ?? [];
   const busy = session.asking === q.id;
   return `<section class="qcard__ask" aria-label="この問題について質問">

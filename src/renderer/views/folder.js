@@ -124,7 +124,7 @@ export function renderFolder({data}, course) {
         : `data-action="rename" data-what="round" data-id="${esc(round?.id ?? '')}" data-value="${esc(title)}"`;
       const head = title
         ? `<span class="round-note__round">${sub ? '<span class="ico ico--folder" aria-hidden="true"></span> ' : ''}<span data-rename-target>${esc(title)}</span></span>
-        <button type="button" class="rename-btn" ${rename} title="${sub ? '付箋の名前を変える（パソコンのフォルダの名前も変わります）' : '付箋の名前を変える'}" aria-label="名前を変える">✎</button>`
+        <button type="button" class="rename-btn" ${rename} title="${sub && !window.daigaku?.pad ? '付箋の名前を変える（パソコンのフォルダの名前も変わります）' : '付箋の名前を変える'}" aria-label="名前を変える">✎</button>`
         : `<button type="button" class="round-note__placeholder" ${rename} data-rename-target title="付箋の名前を入れる">タイトルを入力</button>`;
       return `<section class="round-note round-note--folder" style="--note-color: ${colorOf(i, sub)}" data-drop="own" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-sort-key="${esc(sub)}" aria-label="${esc(title || 'この付箋')} のファイル">
       <header class="round-note__head" data-rename-box>${head}</header>
@@ -133,7 +133,7 @@ export function renderFolder({data}, course) {
         !round
           ? ''
           : `<button type="button" class="btn btn--small btn--quiet" data-action="round-notebook" data-course-id="${esc(course.id)}" data-round-id="${esc(round.id)}" data-sub="${esc(sub)}" aria-haspopup="menu" title="この付箋のノートを作る"><span class="ico ico--plus" aria-hidden="true"></span>ノート</button>`
-      }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button><button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>
+      }<button type="button" class="btn btn--small btn--quiet" data-action="upload" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" title="コピーして入れます（元のファイルは残ります）"><span class="ico ico--plus" aria-hidden="true"></span>ファイル</button><button type="button" class="btn btn--small btn--danger btn--quiet round-notebook__del" data-action="sub-remove" data-course-id="${esc(course.id)}" data-sub="${esc(sub)}" data-name="${esc(title || 'この付箋')}" title="${window.daigaku?.pad ? 'この付箋を消します（中のファイルもこの iPad から消します）' : sub ? 'この付箋を消します（パソコンのフォルダを中のファイルごとゴミ箱へ）' : 'この付箋を消します（フォルダの直下のファイルをゴミ箱へ。下のフォルダの付箋はそのまま）'}">付箋を消す</button></div>
     </section>`;
     })
     .join('');

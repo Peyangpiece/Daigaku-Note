@@ -19,6 +19,9 @@
   --paper: #fffdf6;
   --card: #ffffff;
   --note-weak: 80%;
+  /* 消す（.btn--danger）も紙の上の色：暗い表示の明るい赤（--danger-ink-on-dark）だと付箋の上で読めない（v0.32.8） */
+  --danger-ink: #a3161a;
+  --danger-ink-on-dark: #a3161a;
   position: relative;
   min-height: 200px;
   padding: 22px 16px 22px;

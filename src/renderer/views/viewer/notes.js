@@ -82,6 +82,13 @@ export const methods = {
     const begin = (e) => {
       e.stopPropagation();
       e.preventDefault();
+      if (e.pointerType === 'pen') {
+        this.penAt = performance.now(); // 手のひらを見分ける（pointer.js の palmLikely。v0.32.9）
+        if (!this.penSeen) {
+          this.penSeen = true;
+          this.pagesEl.dataset.pen = 'seen';
+        }
+      }
       this.finishEdit();
       if (mode() === 'erase') {
         erasing = {pointer: e.pointerId, before: this.snap(a)};
@@ -128,6 +135,8 @@ export const methods = {
       }
       if (!d || e.pointerId !== d.pointer) return;
       e.stopPropagation();
+      // ページの動き（pointer.js）には届かないので、ここでペンを使った時刻を覚える：手のひらを見分けるのに使う（v0.32.9）
+      if (e.pointerType === 'pen') this.penAt = performance.now();
       if (syntheticMove(e)) return; // 押していない合成の動きは線に入れない
       for (const ev of e.getCoalescedEvents?.() ?? [e]) {
         const [x, y, pr] = point(ev, d.box, d.pressure);

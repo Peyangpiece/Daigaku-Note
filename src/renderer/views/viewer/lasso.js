@@ -259,8 +259,10 @@ export const methods = {
     const w = b.right - b.left,
       h = b.bottom - b.top;
     let f = Math.max((w + e.clientX - d.x) / w, (h + e.clientY - d.y) / h);
-    // ページの外へははみ出さない
-    f = Math.min(f, (vp.width - b.left) / w, (vp.height - b.top) / h);
+    // ページの外へははみ出さない。ただし、もう端に届いている（囲みのふちの余白がページの外に出ている）ときに、外へ引くと
+    // 上限が 1 より小さくなって縮んでいたので、上限は 1 より下げない（v0.32.9）
+    const room = Math.min((vp.width + BOX_PAD - b.left) / w, (vp.height + BOX_PAD - b.top) / h);
+    f = Math.min(f, Math.max(1, room));
     f = Math.min(SCALE_MAX, Math.max(SCALE_MIN, f));
     if (!d.moved && Math.abs(f - 1) < 0.02) return;
     d.moved = true;
@@ -404,14 +406,32 @@ export const methods = {
       this.lasso.svg.remove();
       this.lasso = null;
     }
-    if (this.lassoDrag) {
-      for (const g of this.lassoDrag.before) {
-        if (g.a.kind === 'ink') g.a.el.removeAttribute('transform');
-        else g.a.el.style.transform = '';
-      }
-      this.lassoDrag = null;
-    }
+    this.dropLassoDrag();
     this.lassoSel?.el?.remove();
     this.lassoSel = null;
+  },
+
+  /**
+   * 動かしかけ・大きさを変えかけを取りやめ、元の場所・大きさに戻して見せる（保存はしていない）。
+   * 前は文字入れ・コメントなどの位置（left・top）を戻さず、動かしかけの所に見えたままだった（v0.32.9）
+   */
+  dropLassoDrag() {
+    const d = this.lassoDrag;
+    if (!d) return;
+    this.lassoDrag = null;
+    for (const g of d.before) {
+      if (g.a.kind === 'ink') g.a.el.removeAttribute('transform');
+      else {
+        g.a.el.style.transform = '';
+        g.a.el.style.transformOrigin = '';
+        if (Number.isFinite(g.left)) g.a.el.style.left = `${g.left}px`;
+        if (Number.isFinite(g.top)) g.a.el.style.top = `${g.top}px`;
+      }
+    }
+    if (this.lassoSel?.el) {
+      this.lassoSel.el.style.transform = '';
+      this.lassoSel.el.style.transformOrigin = '';
+    }
+    if (d.before.some((g) => g.a.kind === 'mask')) this.syncCovers();
   }
 };

@@ -289,7 +289,15 @@ export function createCloud({
       const r = await loginLoopback({...config, openExternal, fetch});
       await secrets.set('cloud.google', {refreshToken: r.refreshToken});
       access = {accessToken: r.accessToken, expiresAt: r.expiresAt};
-      if (!(await masterKey())) await secrets.set('cloud.key', toB64(newMasterKey()));
+      // 鍵があるのに復号できない（キーチェーンで拒否した・署名が変わった）ときは作り直さない。作り直すと、許可すれば読めた鍵を
+      // 上書きし、ドライブのデータを読めなくなる（v0.32.9）
+      if (!(await masterKey())) {
+        if (secrets.isLocked?.('cloud.key'))
+          throw new Error(
+            'ドライブの鍵を読めませんでした。キーチェーンの確認で「許可」してから、もう一度連携してください'
+          );
+        await secrets.set('cloud.key', toB64(newMasterKey()));
+      }
       repo.setSetting('cloud.account', {email: r.email, linkedAt: now().toISOString()});
       // ほかの端末（iPad だけで始めた・ほかのパソコン）が合言葉で鍵を置いていたら、その鍵を使う（合言葉を聞く）
       const remote = await remoteKeyring().catch(() => null);
