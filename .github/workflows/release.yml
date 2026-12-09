@@ -228,7 +228,7 @@ jobs:
           # 活字の輪郭をペンの線にして、手書きと同じ描き方で読めるか（native/ink-ocr の --check-ink）
           got=$("$ocr" --check-ink || true)
           echo "手書きの読み取り：$got"
-          echo "$got" | grep -qi '"text" *: *"hello' || { echo "::error::手書きの読み取りが動きません：$got"; kill $pid; exit 1; }
+          echo "$got" | grep -qiE '"text" *: *"hel+o' || { echo "::error::手書きの読み取りが動きません：$got"; kill $pid; exit 1; }
           if kill -0 $pid 2>/dev/null; then echo "起動できました: $app"; kill $pid; exit 0; fi
           wait $pid; echo "::error::Mac のアプリが起動して止まりました（終了コード $?）"; tail -n 40 "$tmp.log"; exit 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

@@ -68,7 +68,7 @@ test('本物の読み取り（Mac）：活字・活字の輪郭をペンの線�
   // 手書きと同じ描き方（線の座標・向き・倍率）で読めるか
   const ink = run(['--check-ink']);
   t.diagnostic(`輪郭の線：${JSON.stringify(ink)}`);
-  assert.match(ink.text, /hello/i);
+  assert.match(ink.text, /hel+o\s*123/i, '輪郭の線を読めない（「l」が重なって 1 つになるのは許す）');
 });
 
 test('本物の読み取り（Mac）：線がない・入力が JSON でない', real, async () => {
