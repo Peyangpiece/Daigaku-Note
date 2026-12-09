@@ -1,6 +1,7 @@
 // Mac の手書きの読み取り（main/ink-ocr.js・native/ink-ocr）
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
 import {EventEmitter} from 'node:events';
 import {existsSync} from 'node:fs';
 import path from 'node:path';
@@ -56,7 +57,11 @@ test('読み取り：線を JSON で渡し、文字を受け取る。失敗・�
 
 // 本物（Mac で npm run ink-ocr のあと。CI の test-os が作る）。ブロック体の「HI」を読めるか
 const bin = path.resolve('build/ink-ocr/ink-ocr');
-test('本物の読み取り（Mac）', {skip: process.platform !== 'darwin' || !existsSync(bin)}, async () => {
+test('本物の読み取り（Mac）', {skip: process.platform !== 'darwin' || !existsSync(bin)}, async (t) => {
+  // 活字が読めるか（文字認識そのものが動くか）
+  const check = execFileSync(bin, ['--check'], {encoding: 'utf8'});
+  t.diagnostic(`活字：${check}`);
+  assert.match(JSON.parse(check).text, /hello/i, '活字を読めない');
   const line = (x1, y1, x2, y2) => {
     const p = [];
     for (let i = 0; i <= 20; i++) p.push(x1 + ((x2 - x1) * i) / 20, y1 + ((y2 - y1) * i) / 20);
@@ -71,5 +76,6 @@ test('本物の読み取り（Mac）', {skip: process.platform !== 'darwin' || !
     line(70, 90, 90, 90)
   ];
   const text = await createInkOcr({bin})({strokes});
+  t.diagnostic(`手書き：${JSON.stringify(text)}`);
   assert.match(text, /H/i);
 });

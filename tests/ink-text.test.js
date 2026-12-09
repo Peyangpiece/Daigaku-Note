@@ -43,10 +43,14 @@ test('ページごとの線・しるし・読み取りに渡す線', async () =>
     ]
   );
   assert.match(pages[0].sig, /^[0-9a-f]{8}$/);
-  assert.deepEqual(strokesOf(pages[0].rows), [
-    {w: 2, p: [10, 20, 30, 40]},
-    {w: 3, p: [50, 60]}
-  ]);
+  // 並びは id 順（同じ時刻に作った線の順は決まらないので、太さで並べて比べる）
+  assert.deepEqual(
+    strokesOf(pages[0].rows).sort((x, y) => x.w - y.w),
+    [
+      {w: 2, p: [10, 20, 30, 40]},
+      {w: 3, p: [50, 60]}
+    ]
+  );
   // 線を書き換えるとしるしが変わる
   const before = pages[0].sig;
   db.prepare("UPDATE annotation SET updated_at = '2099-01-01' WHERE id = ?").run(a.id);

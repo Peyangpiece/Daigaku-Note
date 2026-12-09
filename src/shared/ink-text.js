@@ -1,7 +1,7 @@
 // 手書きの文字（v0.33.0。migrations/0017_ink_text.sql）：ページごとのペンの線を読み取り、文字にして ink_text に残す。
 // 資料をまたいで探すとき（main/search.js）に使う。読み取るのは Apple の文字認識（iPad：ipad/ios/App/App/InkText.swift、
 // Mac：同じものを使う小さなプログラム native/ink-ocr。main/ink-ocr.js）。読み取れない端末（Windows）は、同期で届いた文字で探す。
-// - 線が変わったページだけ読み直す（sig：線の id と更新の時刻から作るしるし。どの端末でも同じになる）
+// - 線が変わったページだけ読み直す（sig：線の id・更新の時刻・点の並びから作るしるし。どの端末でも同じになる）
 // - 線がなくなったページの文字は消す
 // - 読み取りに失敗したページは、開いているあいだは読み直さない（毎回失敗して止まらないように）
 // node:sqlite と sql.js（iPad）の両方で動く。副作用は渡したデータベースだけ
@@ -34,7 +34,8 @@ export function inkPages(db) {
     if (!pages.has(k)) pages.set(k, {id: k, sha256: r.sha256, page: r.page, rows: []});
     pages.get(k).rows.push(r);
   }
-  for (const p of pages.values()) p.sig = fnv(p.rows.map((r) => `${r.id}@${r.updated_at}`).join('|'));
+  for (const p of pages.values())
+    p.sig = fnv(p.rows.map((r) => `${r.id}@${r.updated_at}@${fnv(r.body ?? '')}`).join('|'));
   return [...pages.values()];
 }
 
