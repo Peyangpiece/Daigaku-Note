@@ -10,6 +10,7 @@ import {Repo} from './db/repo.js';
 import {createSecrets} from './secrets.js';
 import {createLogger} from './log.js';
 import {registerIpc} from './ipc/index.js';
+import {createInkOcr, inkOcrPath} from './ink-ocr.js';
 import {createDevices} from './mobile/devices.js';
 import {createMobileApi} from './mobile/api.js';
 import {sendMain} from './frames.js';
@@ -438,6 +439,8 @@ app.whenReady().then(async () => {
       log: (m) => log.info(m)
     });
     ctx.importer.refresh().catch((e) => log.warn(`取り込みの見張りを始められませんでした: ${e.message}`));
+    // 手書きの文字の読み取り（Mac だけ。Apple の文字認識。main/ink-ocr.js・shared/ink-text.js）
+    ctx.inkRecognize = createInkOcr({bin: inkOcrPath({root: app.getAppPath()})}) ?? undefined;
     registerIpc(ctx, {getWindow: () => win});
     // Google ドライブでそろえる（docs/SYNC.md）。連携しているあいだは 30 分ごとに変わったものを送る
     const {DatabaseSync} = await import('node:sqlite');

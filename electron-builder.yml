@@ -47,6 +47,10 @@ mac:
   extraResources:
     - from: build/mac-locale/ja.lproj
       to: ja.lproj
+    # 手書きの文字を読み取る小さなプログラム（v0.33.0。scripts/build-ink-ocr.sh が build/ink-ocr/ink-ocr に作る。src/main/ink-ocr.js）
+    - from: build/ink-ocr
+      to: .
+      filter: [ink-ocr]
   extendInfo:
     CFBundleDisplayName: パレットノート
     LSHasLocalizedDisplayName: true

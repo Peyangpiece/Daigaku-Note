@@ -41,5 +41,8 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # Mac：手書きの文字を読み取る小さなプログラムを作る（tests/ink-ocr.test.js が実際に読ませて確かめる）
+      - if: runner.os == 'macOS'
+        run: sh scripts/build-ink-ocr.sh
       - run: node --test "tests/*.test.js"
         shell: bash

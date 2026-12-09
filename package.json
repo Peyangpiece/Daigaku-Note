@@ -1,7 +1,7 @@
 {
   "name": "daigaku-note",
   "productName": "パレットノート",
-  "version": "0.32.11",
+  "version": "0.33.0",
   "description": "大学の LMS の授業資料を授業ごと・回ごとのフォルダにそろえ、PDF に書き込み、資料からクイズを作って復習する電子ノート",
   "private": true,
   "type": "module",
@@ -17,7 +17,8 @@
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "build": "electron-builder --publish never",
-    "install:mac": "bash scripts/install-mac.sh"
+    "install:mac": "bash scripts/install-mac.sh",
+    "ink-ocr": "sh scripts/build-ink-ocr.sh"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "0.135.0",

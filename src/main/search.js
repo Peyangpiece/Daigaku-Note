@@ -1,4 +1,5 @@
-// 資料をまたいで探す（SPEC §8.1 ホームの検索）。名前（授業・回・資料）、資料の本文、書き込んだ文字、回のメモを探す。
+// 資料をまたいで探す（SPEC §8.1 ホームの検索）。名前（授業・回・資料）、資料の本文、書き込んだ文字、手書きの文字（ink_text。
+// shared/ink-text.js が読み取ったもの。v0.33.0）、回のメモを探す。
 // 本文は material_text（クイズと同じ置き場。中身のハッシュごと）を使う。まだ読んでいない資料は、裏で 1 つずつ読んで足す。
 // 探し方は PDF の編集画面の検索（renderer/views/viewer/find.js）と同じ：空白は無視し、全角・半角と大文字・小文字の違いも無視する（NFKC）
 import {annoKey} from './pdf-save.js';
@@ -138,14 +139,28 @@ export function createSearch({repo, extract = extractPages, log = () => {}, onPr
         if (s) addHit(m, {page: r.page, where: 'text', ...s});
       }
 
-    // 3. 書き込んだ文字（文字入れ・コメント・付箋の言葉）
+    // 3. 書き込んだ文字（文字入れ・コメント・付箋の言葉）。ペンの線（ink）の body は点の座標なので除く
+    // （前は数字で探すと、線の座標に当たることがあった。v0.33.0）
     for (const a of db
-      .prepare("SELECT sha256, page, body FROM annotation WHERE body IS NOT NULL AND body <> '' ORDER BY sha256, page")
+      .prepare(
+        "SELECT sha256, page, body FROM annotation WHERE kind <> 'ink' AND body IS NOT NULL AND body <> '' ORDER BY sha256, page"
+      )
       .all()) {
       if (!all(a.body)) continue;
       for (const m of byAnno.get(a.sha256) ?? []) {
         const s = snippetOf(a.body, terms[0]);
         if (s) addHit(m, {page: a.page, where: 'note', ...s});
+      }
+    }
+
+    // 3b. 手書きの文字（ペンの線を読み取ったもの。ページごと）
+    for (const a of db
+      .prepare("SELECT sha256, page, body FROM ink_text WHERE body <> '' ORDER BY sha256, page")
+      .all()) {
+      if (!all(a.body)) continue;
+      for (const m of byAnno.get(a.sha256) ?? []) {
+        const s = snippetOf(a.body, terms[0]);
+        if (s) addHit(m, {page: a.page, where: 'ink', ...s});
       }
     }
 

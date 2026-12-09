@@ -92,6 +92,8 @@ export function pcRelayDeps({ctx, userData, log = () => {}}) {
         } else state = true;
       }
       if (state) ctx.notifyOthers(null, 'state.changed', {});
+      // ほかの端末で書いたペンの線：手書きの文字を読み直す（shared/ink-text.js）
+      if (r.touched.some((x) => x.t === 'annotation')) ctx.inkText?.kick();
       for (const sha of shas)
         for (const m of ctx.db.prepare('SELECT id FROM material WHERE sha256 = ? OR base_sha256 = ?').all(sha, sha))
           ctx.notifyOthers(null, 'annotations.changed', {materialId: m.id, all: true});

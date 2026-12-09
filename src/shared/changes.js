@@ -16,6 +16,7 @@ export const SYNC_TABLES = {
   round_note: 'round_id',
   material: 'id',
   annotation: 'id',
+  ink_text: 'id',
   bookmark: 'id',
   quiz: 'id',
   question: 'id',
