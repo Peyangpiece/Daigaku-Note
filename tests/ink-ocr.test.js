@@ -55,29 +55,23 @@ test('読み取り：線を JSON で渡し、文字を受け取る。失敗・�
   await assert.rejects(createInkOcr({bin: '/b', spawnImpl: hang.spawnImpl, timeout: 20})({strokes}), /終わりません/);
 });
 
-// 本物（Mac で npm run ink-ocr のあと。CI の test-os が作る）。ブロック体の「HI」を読めるか
+// 本物（Mac で npm run ink-ocr のあと。CI の test-os が作る）
 const bin = path.resolve('build/ink-ocr/ink-ocr');
-test('本物の読み取り（Mac）', {skip: process.platform !== 'darwin' || !existsSync(bin)}, async (t) => {
-  // 活字が読めるか（文字認識そのものが動くか）
-  const check = execFileSync(bin, ['--check'], {encoding: 'utf8'});
-  t.diagnostic(`活字：${check}`);
-  assert.match(JSON.parse(check).text, /hello/i, '活字を読めない');
-  const line = (x1, y1, x2, y2) => {
-    const p = [];
-    for (let i = 0; i <= 20; i++) p.push(x1 + ((x2 - x1) * i) / 20, y1 + ((y2 - y1) * i) / 20);
-    return {w: 4, p};
-  };
-  const strokes = [
-    line(10, 10, 10, 90),
-    line(50, 10, 50, 90),
-    line(10, 50, 50, 50),
-    line(80, 10, 80, 90),
-    line(70, 10, 90, 10),
-    line(70, 90, 90, 90)
-  ];
-  const text = await createInkOcr({bin})({strokes});
-  t.diagnostic(`手書き：${JSON.stringify(text)}`);
-  const debug = execFileSync(bin, ['--debug'], {input: JSON.stringify({strokes}), encoding: 'utf8'});
-  t.diagnostic(`調べ：${debug}`);
-  assert.match(text, /H/i);
+const real = {skip: process.platform !== 'darwin' || !existsSync(bin)};
+const run = (args, input = '') => JSON.parse(execFileSync(bin, args, {input, encoding: 'utf8'}));
+
+test('本物の読み取り（Mac）：活字・活字の輪郭をペンの線にしたもの', real, async (t) => {
+  // 文字認識そのものが動くか
+  const printed = run(['--check']);
+  t.diagnostic(`活字：${JSON.stringify(printed)}`);
+  assert.match(printed.text, /hello/i);
+  // 手書きと同じ描き方（線の座標・向き・倍率）で読めるか
+  const ink = run(['--check-ink']);
+  t.diagnostic(`輪郭の線：${JSON.stringify(ink)}`);
+  assert.match(ink.text, /hello/i);
+});
+
+test('本物の読み取り（Mac）：線がない・入力が JSON でない', real, async () => {
+  assert.equal(await createInkOcr({bin})({strokes: []}), '');
+  assert.throws(() => execFileSync(bin, [], {input: 'x', stdio: 'pipe'}), /Command failed/);
 });

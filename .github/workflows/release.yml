@@ -222,12 +222,13 @@ jobs:
           "$exe" --user-data-dir="$tmp" --enable-logging=stderr > "$tmp.log" 2>&1 &
           pid=$!
           sleep 8
-          # 手書きの読み取り：入っていて、英字の「HI」を描いた線を読めるか
+          # 手書きの読み取り：配布物に入っているか
           ocr="$app/Contents/Resources/ink-ocr"
           [ -x "$ocr" ] || { echo "::error::手書きの読み取り（Resources/ink-ocr）が入っていません"; kill $pid; exit 1; }
-          got=$(printf '%s' '{"strokes":[{"w":3,"p":[10,10,10,60]},{"w":3,"p":[10,35,40,35]},{"w":3,"p":[40,10,40,60]},{"w":3,"p":[60,10,60,60]}]}' | "$ocr")
+          # 活字の輪郭をペンの線にして、手書きと同じ描き方で読めるか（native/ink-ocr の --check-ink）
+          got=$("$ocr" --check-ink || true)
           echo "手書きの読み取り：$got"
-          echo "$got" | grep -qi '"text" *: *"H' || echo "::warning::手書きの読み取りの結果が想定と違います：$got"
+          echo "$got" | grep -qi '"text" *: *"hello' || { echo "::error::手書きの読み取りが動きません：$got"; kill $pid; exit 1; }
           if kill -0 $pid 2>/dev/null; then echo "起動できました: $app"; kill $pid; exit 0; fi
           wait $pid; echo "::error::Mac のアプリが起動して止まりました（終了コード $?）"; tail -n 40 "$tmp.log"; exit 1
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2

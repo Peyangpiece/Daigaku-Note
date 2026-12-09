@@ -32,7 +32,7 @@ enum InkText {
     }
 
     /// 線を描いた画像（白地に黒）。線がなければ nil
-    static func render(_ strokes: [Stroke], margin: CGFloat? = nil) -> CGImage? {
+    static func render(_ strokes: [Stroke]) -> CGImage? {
         var minX = CGFloat.infinity, minY = CGFloat.infinity, maxX = -CGFloat.infinity, maxY = -CGFloat.infinity
         for s in strokes {
             var i = 0
@@ -43,7 +43,6 @@ enum InkText {
             }
         }
         guard minX.isFinite, minY.isFinite else { return nil }
-        let pad = margin ?? InkText.pad
         let w0 = maxX - minX + pad * 2, h0 = maxY - minY + pad * 2
         let k = min(scale, maxSide / max(w0, h0, 1))
         let width = max(Int(ceil(w0 * k)), 16), height = max(Int(ceil(h0 * k)), 16)
