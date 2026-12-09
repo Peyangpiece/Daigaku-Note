@@ -41,6 +41,22 @@ guard let obj = (try? JSONSerialization.jsonObject(with: input)) as? [String: An
     reply(["error": "入力が JSON ではありません"], code: 2)
 }
 let strokes = InkText.strokes(from: (obj["strokes"] as? [[String: Any]]) ?? [])
+// --debug：描いた画像の大きさ・黒い点の割合と、余白を変えたときの読み取り（調べるとき用）
+if CommandLine.arguments.contains("--debug") {
+    var lines: [String] = []
+    for m: CGFloat in [16, 40, 100, 200] {
+        guard let img = InkText.render(strokes, margin: m) else { continue }
+        var dark = 0
+        if let data = img.dataProvider?.data, let ptr = CFDataGetBytePtr(data) {
+            for y in 0..<img.height {
+                for x in 0..<img.width where ptr[y * img.bytesPerRow + x] < 128 { dark += 1 }
+            }
+        }
+        let text = (try? InkText.recognize(img)) ?? "(error)"
+        lines.append("margin=\(m) size=\(img.width)x\(img.height) bpr=\(img.bytesPerRow) bpp=\(img.bitsPerPixel) dark=\(dark) text=\(text)")
+    }
+    reply(["text": lines.joined(separator: " | ")], code: 0)
+}
 do {
     reply(["text": try InkText.read(strokes)], code: 0)
 } catch {

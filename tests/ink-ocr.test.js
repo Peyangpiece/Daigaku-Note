@@ -77,5 +77,7 @@ test('本物の読み取り（Mac）', {skip: process.platform !== 'darwin' || !
   ];
   const text = await createInkOcr({bin})({strokes});
   t.diagnostic(`手書き：${JSON.stringify(text)}`);
+  const debug = execFileSync(bin, ['--debug'], {input: JSON.stringify({strokes}), encoding: 'utf8'});
+  t.diagnostic(`調べ：${debug}`);
   assert.match(text, /H/i);
 });
