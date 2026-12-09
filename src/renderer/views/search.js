@@ -20,10 +20,12 @@ function resultsHtml(r) {
   if (!r) return '<p class="muted">さがしています…</p>';
   if (r.error) return `<p class="error-text">${esc(r.error)}</p>`;
   if (!r.terms.length)
-    return '<p class="muted">資料の名前・本文・書き込んだ文字・回のメモを、授業をまたいでさがします。言葉を空白で区切ると、すべてを含むものをさがします。</p>';
+    return '<p class="muted">資料の名前・本文・書き込んだ文字・手書きの文字・回のメモを、授業をまたいでさがします。言葉を空白で区切ると、すべてを含むものをさがします。</p>';
   const reading = r.pending
     ? `<p class="muted search__reading" role="status">資料の本文を読んでいます（あと ${r.pending} 件）。読み終わると結果が増えます。</p>`
-    : '';
+    : r.inkPending
+      ? `<p class="muted search__reading" role="status">手書きの文字を読み取っています（あと ${r.inkPending} ページ）。読み終わると結果が増えます。</p>`
+      : '';
   const none = !r.materials.length && !r.notes.length && !r.courses.length;
   if (none)
     return `${reading}<p class="search__none">「${esc(r.q.trim())}」は見つかりませんでした。${r.pending ? '' : '<span class="muted">写真だけの PDF（文字を選べない PDF）の中は、さがせません。</span>'}</p>`;
@@ -44,7 +46,7 @@ function resultsHtml(r) {
       : `data-action="open-material" data-id="${esc(m.id)}"`;
     const hits = m.hits
       .map((h) => {
-        const label = `${h.where === 'note' ? '書き込み' : '本文'}${m.pdf || h.page > 1 ? ` ${h.page} ページ` : ''}`;
+        const label = `${h.where === 'note' ? '書き込み' : h.where === 'ink' ? '手書き' : '本文'}${m.pdf || h.page > 1 ? ` ${h.page} ページ` : ''}`;
         return m.pdf
           ? `<li><button type="button" class="search__hit" data-action="nav" data-route="/viewer/${esc(m.id)}?from=search&amp;find=${q}&amp;page=${h.page}"><span class="search__page">${esc(label)}</span><span class="search__snip">${mark(h)}</span></button></li>`
           : `<li class="search__hit search__hit--plain"><span class="search__page">${esc(label)}</span><span class="search__snip">${mark(h)}</span></li>`;
@@ -97,7 +99,7 @@ async function run() {
   st.result = r;
   box().innerHTML = resultsHtml(r);
   // まだ本文を読んでいる資料がある：読み終わるまで、ときどき探し直す
-  if (!r.error && r.pending) st.poll = setTimeout(run, POLL_MS);
+  if (!r.error && (r.pending || r.inkPending)) st.poll = setTimeout(run, POLL_MS);
 }
 
 /** さがす画面を描いたあと：欄に入れた言葉で探す。打つたびに少し待って探し直す */

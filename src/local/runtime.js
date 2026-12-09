@@ -40,6 +40,9 @@ export function startLocal({SQL, bytes, db = null, log = console, onChange = () 
   ctx.browser = {state: 'none', message: ''};
   ctx.quiz = null;
   ctx.local = true;
+  // 手書きの文字の読み取り（shared/ink-text.js）：iPad のアプリの中なら Apple の文字認識（ipad/ios/App/App/InkText.swift）
+  const ink = globalThis.window?.Capacitor?.isNativePlatform?.() ? globalThis.window.Capacitor.Plugins?.InkText : null;
+  if (ink) ctx.inkRecognize = async ({strokes}) => (await ink.recognize({strokes}))?.text ?? '';
   registerIpc(ctx);
   // 窓口を呼ぶ（パソコンの ipcMain.handle と同じく、失敗は {error} で返す）。変えたら onChange
   const call = async (ch, arg, sender = null) => {

@@ -162,6 +162,7 @@ async function boot() {
     }
   });
   local_.ctx.cloud = cloudApi;
+  local_.ctx.onInkText = () => save(); // 読み取った手書きの文字を残す（shared/ink-text.js）
   const {repo} = local_;
   for (const [id, f] of Object.entries(manifest?.materials ?? {})) {
     const m = repo.get('material', id);
@@ -215,6 +216,8 @@ async function boot() {
           if (x.row?.sha256) shas.add(x.row.sha256);
         } else state = true;
       if (state) tapPad('state.changed', {});
+      // ほかの端末で書いたペンの線：手書きの文字を読み直す
+      if (r.touched.some((x) => x.t === 'annotation')) local_.ctx.inkText?.kick();
       for (const sha of shas)
         for (const m of local_.db.prepare('SELECT id FROM material WHERE sha256 = ? OR base_sha256 = ?').all(sha, sha))
           tapPad('annotations.changed', {materialId: m.id, all: true});

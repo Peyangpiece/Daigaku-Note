@@ -48,9 +48,10 @@ public class PrintPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 }
 
-/// アプリの画面。Capacitor の画面に、このアプリだけの機能（印刷）を足す
+/// アプリの画面。Capacitor の画面に、このアプリだけの機能（印刷・手書きの文字の読み取り）を足す
 class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(PrintPlugin())
+        bridge?.registerPluginInstance(InkTextPlugin()) // 手書きの文字の読み取り（InkText.swift）
     }
 }

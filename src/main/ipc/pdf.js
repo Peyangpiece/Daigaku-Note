@@ -120,6 +120,7 @@ export function register({handle, ctx, repo, log, getWindow, notifyOthers = () =
     if (m.source === 'note' && m.pages && Number(annotation?.page) > m.pages)
       bad('そのページはもうありません（開き直してください）');
     const row = repo.saveAnnotation(annoKey(m), aid, normalizeAnnotation(annotation));
+    if (row.kind === 'ink') ctx.inkText?.kick(); // 手書きの文字を読み直す（少し待ってから。shared/ink-text.js）
     if (e?.senderFrame) notifyOthers(e.senderFrame, 'annotations.changed', {materialId: m.id, all: true});
     return {annotation: annotationToClient(row)};
   });
@@ -149,6 +150,7 @@ export function register({handle, ctx, repo, log, getWindow, notifyOthers = () =
     if (trial.isTrial(materialId)) return (trial.removeTrialAnnotation(annotationId), {ok: true});
     const m = pdfMaterial(materialId);
     repo.removeAnnotation(annoKey(m), id(annotationId) ?? bad('注釈が不正です'));
+    ctx.inkText?.kick();
     if (e?.senderFrame) notifyOthers(e.senderFrame, 'annotations.changed', {materialId: m.id, all: true});
     return {ok: true};
   });

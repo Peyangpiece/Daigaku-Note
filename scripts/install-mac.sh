@@ -18,6 +18,7 @@ echo '1/5 部品をそろえます…'
 
 echo "2/5 アプリを作ります（${ARCH}）…"
 rm -rf release/mac release/mac-arm64
+sh scripts/build-ink-ocr.sh # 手書きの文字の読み取り（v0.33.0）
 npx electron-builder --mac dir "--${ARCH}" --publish never -c.productName=PaletteNote -c.electronDist=node_modules/electron/dist
 BUILT=$(ls -d release/mac*/"${APP_NAME}" | head -1)
 [ -d "${BUILT}" ] || { echo 'アプリを作れませんでした。'; exit 1; }
