@@ -28,7 +28,9 @@ export const inkTextId = (sha256, page) => `${sha256}:${page}`;
 export function inkPages(db) {
   const pages = new Map();
   for (const r of db
-    .prepare("SELECT id, sha256, page, body, style_json, updated_at FROM annotation WHERE kind = 'ink' ORDER BY sha256, page, id")
+    .prepare(
+      "SELECT id, sha256, page, body, style_json, updated_at FROM annotation WHERE kind = 'ink' ORDER BY sha256, page, id"
+    )
     .all()) {
     const k = inkTextId(r.sha256, r.page);
     if (!pages.has(k)) pages.set(k, {id: k, sha256: r.sha256, page: r.page, rows: []});
