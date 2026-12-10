@@ -380,6 +380,11 @@ const CORS = {
   'Access-Control-Allow-Headers': 'Authorization, Content-Type',
   'Access-Control-Max-Age': '86400'
 };
+/** すぐ知らせる口（WebSocket。docs/SYNC.md §19） */
+export const LIVE_PATH = '/sync/live';
+export const LIVE_PROTOCOL = 'palettenote';
+/** 行ごとの変更のかたまりの名前（src/shared/relay.js の changeName）なら、送った端末 */
+export const changeDevice = (name) => /^c-([0-9a-zA-Z-]+)-\d{15}-\d{10}$/.exec(name)?.[1] ?? null;
 export const json = (body, status = 200) =>
   new Response(status === 204 ? null : JSON.stringify(body), {
     status,
@@ -401,7 +406,17 @@ export async function routeOf(request) {
     if (!EMAIL.test(email)) throw new HttpError(400, 'メールアドレスの形が違います');
     return {acct: await accountOf(email), body: {auth: body.auth, create: body.create === true, email}};
   }
-  const m = (request.headers.get('Authorization') ?? '').match(/^Bearer ([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
+  // すぐ知らせる口（/sync/live）は WebSocket：ブラウザは見出しを付けられないので、印を副プロトコル（t.<印>）で受ける
+  const live =
+    url.pathname === LIVE_PATH
+      ? (request.headers.get('Sec-WebSocket-Protocol') ?? '')
+          .split(',')
+          .map((x) => x.trim())
+          .find((x) => x.startsWith('t.'))
+          ?.slice(2)
+      : null;
+  const header = live ? `Bearer ${live}` : (request.headers.get('Authorization') ?? '');
+  const m = header.match(/^Bearer ([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
   if (!m) throw new HttpError(401, 'ログインし直してください');
   return {acct: m[1], secret: m[2]};
 }
@@ -410,7 +425,12 @@ export async function routeOf(request) {
  * Durable Object の中で：1 つのアカウントへの頼みを受ける。
  * route：routeOf の戻り（ログインの body・印）。onDestroy：消したあとに Durable Object の中を消す
  */
-export async function handleAccount(request, account, route, {onDestroy = async () => {}} = {}) {
+export async function handleAccount(
+  request,
+  account,
+  route,
+  {onDestroy = async () => {}, onLive = null, onChanged = () => {}} = {}
+) {
   const url = new URL(request.url);
   const path = url.pathname;
   const method = request.method;
@@ -418,6 +438,11 @@ export async function handleAccount(request, account, route, {onDestroy = async 
     if (method === 'POST' && path === '/sync/login') return json(await account.login(route.body));
     const h = await account.session(route.secret);
     if (method === 'GET' && path === '/sync/me') return json(account.me());
+    if (path === LIVE_PATH) {
+      if (!onLive || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
+        throw new HttpError(426, 'WebSocket で開いてください');
+      return onLive(String(url.searchParams.get('d') ?? '').slice(0, 64));
+    }
     if (method === 'POST' && path === '/sync/logout') {
       await account.logout(route.secret);
       return json({ok: true});
@@ -446,7 +471,13 @@ export async function handleAccount(request, account, route, {onDestroy = async 
           headers: {'Content-Type': 'application/octet-stream', 'Cache-Control': 'no-store', ...CORS}
         });
       }
-      if (method === 'PUT') return json(await account.put(name, new Uint8Array(await request.arrayBuffer())));
+      if (method === 'PUT') {
+        const r = await account.put(name, new Uint8Array(await request.arrayBuffer()));
+        // 行ごとの変更のかたまり（c-<端末>-…）が届いた：ほかの端末にすぐ知らせる（送った端末には知らせない）
+        const dev = changeDevice(name);
+        if (dev) onChanged(dev);
+        return json(r);
+      }
       if (method === 'DELETE') {
         await account.remove(name);
         return json({ok: true});

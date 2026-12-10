@@ -2,7 +2,14 @@
 // ログインの印と鍵は secrets.js（OS の仕組みで暗号化）に置く：cloud.session（ログインの印）・cloud.key（中身を包む元の鍵）
 import os from 'node:os';
 import {fromB64, toB64} from '../../shared/mobile-wire.js';
-import {authKey, createSyncServer, emailProblem, fetchHttp, normalizeEmail} from '../../shared/cloud-server.js';
+import {
+  authKey,
+  connectLive,
+  createSyncServer,
+  emailProblem,
+  fetchHttp,
+  normalizeEmail
+} from '../../shared/cloud-server.js';
 import {deriveKeys, fingerprint, newMasterKey} from './keys.js';
 import {createRelay} from '../../shared/relay.js';
 import {LAN_NAME, verifyRing} from '../../shared/doorbell.js';
@@ -22,6 +29,8 @@ export const PUSH_EVERY_MS = 30 * 60 * 1000;
 /** 行ごとの変更を受け渡す間隔（docs/SYNC.md §16）。iPad で書いたものが、だいたいこの間隔で届く */
 export const RELAY_EVERY_MS = 15 * 1000;
 const CLEANUP_EVERY_MS = 6 * 3600 * 1000;
+/** このパソコンで書いたものがあるか見る間隔（あれば、すぐ行ごとに送る。docs/SYNC.md §19） */
+export const LOCAL_CHECK_MS = 2000;
 
 /**
  * @param {{repo, secrets, exportDb, materials, readMaterial, userData, openExternal, rootDir?, openDb?, maxVersion?,
@@ -68,7 +77,9 @@ export function createCloud({
   onChange = () => {},
   now = () => new Date(),
   // 行ごとの変更の受け渡し（docs/SYNC.md §16）：{db, device, readFile, hasFile, placeFile, localValues, onRemote}。なければしない
-  relayDeps = null
+  relayDeps = null,
+  // すぐ知らせる口（docs/SYNC.md §19）。なければ 15 秒ごとに受けるだけ
+  WebSocket = globalThis.WebSocket
 }) {
   let busy = null; // 送っている最中の Promise
   let timer = null;
@@ -80,6 +91,21 @@ export function createCloud({
     return k ? fromB64(k) : null;
   };
   const getToken = async () => (await secrets.get('cloud.session'))?.token ?? null;
+  /**
+   * ログインの印がないのにログインしていることになっている（v0.35 までの Google ドライブの連携の記録が残っている）・
+   * サーバーがログインを外した（401）：ログインしていないことにする（ログインの欄を出す。鍵とデータはそのまま）
+   */
+  const dropLogin = async () => {
+    await secrets.remove('cloud.session').catch(() => {});
+    repo.removeSetting('cloud.account');
+    repo.removeSetting('cloud.last');
+    onChange();
+  };
+  const checkLogin = async () => {
+    if (!account() || (await getToken()) || secrets.isLocked?.('cloud.session')) return;
+    log('cloud: ログインの印がないので、ログインしていないことにします（前の版の連携の記録）');
+    await dropLogin();
+  };
   // サーバーの置き場（ドライブと同じ形：list・get・put・remove）
   const drive = createSyncServer({http: fetchHttp(fetch), getToken, ...(serverUrl ? {base: serverUrl} : {})});
   /** ドライブの今の目録（prev）は、このパソコンが送ったもの・取り込んだものか */
@@ -251,6 +277,39 @@ export function createCloud({
     return r;
   }
 
+  // ---- すぐ知らせる口（docs/SYNC.md §19）：ほかの端末が送ったら、すぐ受ける ----
+  let live = null;
+  let localSeq = null; // このパソコンの変更の記録の最後の番号（増えたら、すぐ送る）
+  let localTimer = null;
+  const ensureLive = () => {
+    const want = !!relayDeps && !!WebSocket && !!account() && relayAllowed();
+    if (want && !live)
+      live = connectLive({
+        getToken,
+        device: relayDeps.device,
+        onChange: () => api.ring.poke(), // いま受け渡している最中なら、終わってからもう 1 度
+        WebSocket,
+        log,
+        ...(serverUrl ? {base: serverUrl} : {})
+      });
+    else if (!want && live) {
+      live.close();
+      live = null;
+    }
+  };
+  const checkLocal = () => {
+    ensureLive();
+    if (!relayDeps || !account()) return;
+    let seq = null;
+    try {
+      seq = relayDeps.db.prepare('SELECT MAX(seq) AS s FROM change_log').get()?.s ?? null;
+    } catch {
+      return;
+    }
+    if (seq != null && seq !== localSeq) api.relay();
+    localSeq = seq;
+  };
+
   const api = {
     /** 呼び鈴を受ける（mobile/server.js の ring）。鍵がない・連携していないときは受けない */
     ring: {
@@ -286,6 +345,7 @@ export function createCloud({
       return relaying;
     },
     async status() {
+      await checkLogin();
       const master = await masterKey().catch(() => null);
       return {
         ready: true,
@@ -456,6 +516,7 @@ export function createCloud({
             ...(e.message === OTHER_HELD ? {other: true} : {})
           });
           log(`cloud: 送れませんでした：${e.message}`);
+          if (e.status === 401) await dropLogin();
           // iPad で書いたものが届いた：同じものは 1 度だけ知らせる（main.js が「取り込みますか」を聞く）
           if (e.message === IPAD_HELD && held && repo.getSetting(ASKED, null) !== held.at) {
             repo.setSetting(ASKED, held.at);
@@ -520,6 +581,7 @@ export function createCloud({
 
     /** 連携しているあいだ、30 分ごとに送る（起動してすぐにも 1 度確かめる：iPad で書いたものが届いていれば知らせる） */
     start(everyMs = PUSH_EVERY_MS, firstMs = 20_000) {
+      checkLogin().catch(() => {});
       clearInterval(timer);
       clearTimeout(first);
       first = setTimeout(() => {
@@ -531,15 +593,21 @@ export function createCloud({
       }, everyMs);
       timer.unref?.();
       clearInterval(relayTimer);
+      clearInterval(localTimer);
       if (relayDeps) {
         relayTimer = setInterval(() => api.relay(), RELAY_EVERY_MS);
         relayTimer.unref?.();
+        localTimer = setInterval(checkLocal, LOCAL_CHECK_MS);
+        localTimer.unref?.();
       }
     },
     stop() {
       clearTimeout(first);
       clearInterval(timer);
       clearInterval(relayTimer);
+      clearInterval(localTimer);
+      live?.close();
+      live = null;
       timer = null;
     }
   };

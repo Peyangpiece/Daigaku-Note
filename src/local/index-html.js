@@ -45,7 +45,10 @@ export function localIndexHtml(raw) {
     html
       .replace(old, `${hash(body)} 'wasm-unsafe-eval'`) // sql.js（WebAssembly）を動かす
       // 同期のサーバー（docs/SYNC.md §18）だけにつなぐ
-      .replace("connect-src 'self' blob:", "connect-src 'self' blob: https://api.daigakunote.com")
+      .replace(
+        "connect-src 'self' blob:",
+        "connect-src 'self' blob: https://api.daigakunote.com wss://api.daigakunote.com"
+      )
       .replace(map[0], `<script type="importmap">${body}</script>`)
       // sql.js は大域の initSqlJs を作る古い形の部品。env.js（process・Buffer）は boot.js より先に
       .replace(
