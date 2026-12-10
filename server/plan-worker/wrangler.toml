@@ -44,5 +44,5 @@ crons = ["10 15 * * *"]
 
 # Cloudflare Access（管理者ページの入口）。値は秘密ではない（docs/ADMIN.md）
 [vars]
-ACCESS_TEAM = ""
-ACCESS_AUD = ""
+ACCESS_TEAM = "odd-hall-0bd8.cloudflareaccess.com"
+ACCESS_AUD = "496f7939fa732bab220ead5ac19827c030f83b6e494502853e0f7529625ac892"
