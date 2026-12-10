@@ -12,7 +12,12 @@ export function register({handle, ctx, repo}) {
   // 無料版と有料版（パソコンのアプリだけ。main/plan.js）。ctx.plan がない（iPad のアプリ）なら制限なし
   const noPlan = () => ({enforced: false, paid: true, code: null, expiresAt: null, expired: false, buyUrl: null});
   handle('plan.status', () => ctx.plan?.status() ?? noPlan());
-  handle('plan.redeem', ({code}) => (ctx.plan ? ctx.plan.redeem(String(code ?? '').slice(0, 400)) : noPlan()));
+  handle('plan.redeem', ({code}) => {
+    if (!ctx.plan) return noPlan();
+    const s = ctx.plan.redeem(String(code ?? '').slice(0, 400));
+    ctx.cloud?.syncPlan().catch(() => {}); // 同期のアカウントにも渡す（置ける量が 5 GB になる）
+    return s;
+  });
   handle('plan.remove', () => ctx.plan?.remove() ?? noPlan());
   // サブスクリプション：買う（支払いの画面をブラウザで開く）・支払いが済んだか聞く・管理画面を開く
   handle('plan.buy', async () => {
