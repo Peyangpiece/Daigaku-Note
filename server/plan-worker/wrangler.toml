@@ -1,0 +1,10 @@
+# 有料版（サブスクリプション）のサーバー。docs/PLAN.md を参照
+# 秘密（リポジトリに書かない）：STRIPE_KEY（Stripe の制限付きキー）、SIGNING_KEY（署名の秘密鍵。PKCS8 DER の base64）
+name = "palette-note-plan"
+main = "src/worker.js"
+compatibility_date = "2026-11-01"
+workers_dev = false
+
+[[kv_namespaces]]
+binding = "CLAIMS"
+id = "19c1e62c06cd40348942db35c598352f"
