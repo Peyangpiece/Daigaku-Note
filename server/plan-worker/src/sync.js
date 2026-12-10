@@ -1,6 +1,6 @@
 // ノートの同期のサーバー（docs/SYNC.md §18）。1 つのアカウントを 1 つの Durable Object が受け持つ。
 // 置くものはアプリが暗号化したもの（サーバーは中身を読めない）。サーバーが持つのは：
-//   - メールアドレスのハッシュ（アカウントの名前。メールアドレスそのものは持たない）
+//   - メールアドレスのハッシュ（アカウントの名前）。メールアドレスそのものは会員の台帳（registry.js）にだけ置く
 //   - 合言葉から作った「ログインの鍵」のハッシュ（合言葉そのもの・暗号化の鍵は届かない）
 //   - ログインの印（ハッシュ）・置いたものの名前と大きさ・有料版の期限
 // worker.js が Cloudflare の入口で、ここは外とのやりとり（sql・bucket）を受け取って動く（テストで差し替える）
@@ -60,7 +60,7 @@ export const normalizeEmail = (email) =>
     .toLowerCase();
 export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 
-/** アカウントの名前（メールアドレスから。サーバーはメールアドレスを持たず、これだけを持つ） */
+/** アカウントの名前（メールアドレスから） */
 export async function accountOf(email) {
   return hex((await sha256(`palettenote-account:${normalizeEmail(email)}`)).subarray(0, 16));
 }
@@ -91,7 +91,7 @@ export function planVerifier(publicKeys) {
     if (!info) return {ok: false};
     for (const k of keys) {
       if (await crypto.subtle.verify({name: 'Ed25519'}, k, bytes.subarray(PAYLOAD_BYTES), payload))
-        return {ok: true, until: expiresAt(info.expDays).getTime()};
+        return {ok: true, id: info.id, until: expiresAt(info.expDays).getTime()};
     }
     return {ok: false};
   };
@@ -103,15 +103,36 @@ export {CODE_PREFIX};
  *   sql：Durable Object の ctx.storage.sql（exec(query, ...args) → {toArray()}）
  *   bucket：R2（get(key)・put(key, bytes)・delete(keys)・list({prefix, cursor})）
  *   acct：アカウントの名前（R2 の置き場は `${acct}/${name}`）
- *   verifyPlan(code) → {ok, until}
+ *   verifyPlan(code) → {ok, id, until}
+ *   registry：会員の台帳への知らせ（registry.js。joined・seen・redeemed・deleted）。届かなくても同期は止めない
  */
-export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Date.now(), random = null}) {
+const NO_REGISTRY = {joined() {}, seen() {}, redeemed: () => ({revoked: false}), deleted() {}};
+export function createSyncAccount({
+  sql,
+  bucket,
+  acct,
+  verifyPlan,
+  registry = NO_REGISTRY,
+  now = () => Date.now(),
+  random = null,
+  log = (m) => console.log(m)
+}) {
   const rand = random ?? ((n) => crypto.getRandomValues(new Uint8Array(n)));
   const rows = (q, ...a) => sql.exec(q, ...a).toArray();
   const run = (q, ...a) => void sql.exec(q, ...a).toArray();
   run('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)');
   run('CREATE TABLE IF NOT EXISTS session (h TEXT PRIMARY KEY, at INTEGER, seen INTEGER)');
   run('CREATE TABLE IF NOT EXISTS file (name TEXT PRIMARY KEY, size INTEGER, at INTEGER)');
+  // 受け取った有料版の証明（番号ごと。止められたコードを外せるように）
+  run('CREATE TABLE IF NOT EXISTS proof (id INTEGER PRIMARY KEY, until INTEGER)');
+  const tell = async (what, ...a) => {
+    try {
+      return await registry[what](...a);
+    } catch (e) {
+      log(`registry ${what}: ${e?.message}`);
+      return null;
+    }
+  };
 
   const getMeta = (k) => rows('SELECT v FROM meta WHERE k = ?', k)[0]?.v ?? null;
   const setMeta = (k, v) =>
@@ -131,8 +152,13 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
     return `${acct}.${secret}`;
   }
 
+  const planUntil = () =>
+    Math.max(
+      Number(getMeta('plan_until') ?? 0), // v0.36 のころに受け取った分（番号を持っていない）
+      Number(rows('SELECT COALESCE(MAX(until), 0) AS u FROM proof')[0].u)
+    );
   const plan = () => {
-    const until = Number(getMeta('plan_until') ?? 0);
+    const until = planUntil();
     const paid = until > now();
     return {paid, until: until ? new Date(until).toISOString() : null, quota: paid ? PAID_QUOTA : FREE_QUOTA};
   };
@@ -144,8 +170,8 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
   return {
     exists: () => getMeta('verifier') !== null,
 
-    /** ログイン（create：なければ作る）。戻り：{token, created} */
-    async login({auth, create = false}) {
+    /** ログイン（create：なければ作る）。戻り：{token, created}。email は会員の台帳へ */
+    async login({auth, create = false, email = null}) {
       if (!AUTH.test(String(auth ?? ''))) throw new HttpError(400, '形が違います');
       const t = now();
       if (getMeta('verifier') === null) {
@@ -154,6 +180,7 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
         setMeta('salt', salt);
         setMeta('verifier', await verifier(auth, salt));
         setMeta('created', new Date(t).toISOString());
+        await tell('joined', {acct, email, created: t});
         return {token: await issue(), created: true};
       }
       const lock = Number(getMeta('lock_until') ?? 0);
@@ -171,6 +198,7 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
         throw new HttpError(401, 'メールアドレスか合言葉が違います');
       }
       setMeta('fails', 0);
+      await tell('joined', {acct, email, created: Date.parse(getMeta('created') ?? '') || t});
       return {token: await issue(), created: false};
     },
 
@@ -181,7 +209,10 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
       const s = rows('SELECT seen FROM session WHERE h = ?', h)[0];
       const t = now();
       if (!s || Number(s.seen) < t - SESSION_IDLE) throw new HttpError(401, 'ログインし直してください');
-      if (Number(s.seen) < t - 86_400_000) run('UPDATE session SET seen = ? WHERE h = ?', t, h);
+      if (Number(s.seen) < t - 86_400_000) {
+        run('UPDATE session SET seen = ? WHERE h = ?', t, h);
+        await tell('seen', {acct, ...usage(), planUntil: planUntil()});
+      }
       return h;
     },
     async logout(secret) {
@@ -196,13 +227,83 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
       run('DELETE FROM session WHERE h != ?', h);
     },
 
-    me: () => ({...plan(), ...usage()}),
+    /** grant：管理者がこのアカウントに付けた招待コード（アプリが受け取って入れる） */
+    me: () => {
+      const grant = getMeta('grant');
+      return {...plan(), ...usage(), ...(grant ? {grant} : {})};
+    },
 
-    /** 有料版の証明を受け取る（期限の遅いほうを残す） */
+    /** 有料版の証明を受け取る（期限の遅いほうが効く）。止められたコードは 403 */
     async linkPlan(code) {
       const v = await verifyPlan(String(code ?? ''));
       if (!v.ok) throw new HttpError(400, 'このコードは使えません');
-      if (v.until > Number(getMeta('plan_until') ?? 0)) setMeta('plan_until', v.until);
+      const r = await tell('redeemed', {acct, id: v.id, until: v.until});
+      if (r?.revoked) throw new HttpError(403, 'このコードは止められています', {revoked: true});
+      run(
+        'INSERT INTO proof (id, until) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET until = MAX(until, excluded.until)',
+        v.id,
+        v.until
+      );
+      await tell('seen', {acct, ...usage(), planUntil: planUntil()});
+      return plan();
+    },
+
+    // ---- 管理者ページから（worker.js の RPC。外からは呼べない） ----
+    /** 様子：作った日・ログインの数・ロック・量・有料版 */
+    info() {
+      const t = now();
+      return {
+        exists: getMeta('verifier') !== null,
+        created: getMeta('created'),
+        sessions: Number(rows('SELECT COUNT(*) AS n FROM session WHERE seen >= ?', t - SESSION_IDLE)[0].n),
+        lastSeen: (() => {
+          const s = Number(rows('SELECT COALESCE(MAX(seen), 0) AS s FROM session')[0].s);
+          return s ? new Date(s).toISOString() : null;
+        })(),
+        lockedUntil:
+          Number(getMeta('lock_until') ?? 0) > t ? new Date(Number(getMeta('lock_until'))).toISOString() : null,
+        fails: Number(getMeta('fails') ?? 0),
+        grant: getMeta('grant'),
+        proofs: rows('SELECT id, until FROM proof ORDER BY until DESC').map((r) => ({
+          id: Number(r.id),
+          until: new Date(Number(r.until)).toISOString()
+        })),
+        ...plan(),
+        ...usage()
+      };
+    },
+    /** すべての端末のログインを外す */
+    logoutAll() {
+      run('DELETE FROM session');
+    },
+    /** 合言葉の間違いのロックを外す */
+    unlock() {
+      setMeta('fails', 0);
+      setMeta('lock_until', 0);
+    },
+    /** 招待コードを付ける（アプリが次に同期したときに受け取る。サーバーの量はすぐ 5 GB） */
+    async grant(code, {id, until}) {
+      setMeta('grant', code);
+      run(
+        'INSERT INTO proof (id, until) VALUES (?, ?) ON CONFLICT(id) DO UPDATE SET until = excluded.until',
+        id,
+        until
+      );
+      await tell('seen', {acct, ...usage(), planUntil: planUntil()});
+      return plan();
+    },
+    /** 止めたコードを外す */
+    async revoke(id) {
+      const p = rows('SELECT until FROM proof WHERE id = ?', id)[0];
+      run('DELETE FROM proof WHERE id = ?', id);
+      // 番号を持たない古い期限が、このコードのものなら外す
+      if (p && Number(getMeta('plan_until') ?? 0) === Number(p.until)) setMeta('plan_until', 0);
+      const g = getMeta('grant');
+      if (g) {
+        const v = await verifyPlan(g);
+        if (v.ok && v.id === id) run('DELETE FROM meta WHERE k = ?', 'grant');
+      }
+      await tell('seen', {acct, ...usage(), planUntil: planUntil()});
       return plan();
     },
 
@@ -267,6 +368,8 @@ export function createSyncAccount({sql, bucket, acct, verifyPlan, now = () => Da
       } while (cursor);
       run('DELETE FROM session');
       run('DELETE FROM meta');
+      run('DELETE FROM proof');
+      await tell('deleted', acct);
     }
   };
 }
@@ -296,7 +399,7 @@ export async function routeOf(request) {
     const body = await request.json().catch(() => ({}));
     const email = normalizeEmail(body.email);
     if (!EMAIL.test(email)) throw new HttpError(400, 'メールアドレスの形が違います');
-    return {acct: await accountOf(email), body: {auth: body.auth, create: body.create === true}};
+    return {acct: await accountOf(email), body: {auth: body.auth, create: body.create === true, email}};
   }
   const m = (request.headers.get('Authorization') ?? '').match(/^Bearer ([0-9a-f]{32})\.([A-Za-z0-9_-]{43})$/);
   if (!m) throw new HttpError(401, 'ログインし直してください');

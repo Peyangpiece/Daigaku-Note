@@ -376,7 +376,10 @@ export async function renderPlan(box, st = null) {
   const waiting = s.pending
     ? '<p class="muted" data-plan-wait>支払いの画面をブラウザで開きました。支払いが済むと、数秒で有料版になります。</p>'
     : '';
-  box.innerHTML = `${head}${waiting}
+  const revoked = s.revoked
+    ? `<p class="muted">招待コード ${esc(s.revoked)} は、管理者が止めたので外しました。</p>`
+    : '';
+  box.innerHTML = `${head}${revoked}${waiting}
     <div class="about__row">${buy}${manage}</div>
     <details${s.code ? ' open' : ''}><summary class="muted">招待コードをお持ちの方</summary>
       <div class="about__row"><input class="input" id="plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="招待コード"><button type="button" class="btn btn--small" data-plan-redeem>${s.code ? 'コードを入れ直す' : 'コードを入れる'}</button>${s.code ? '<button type="button" class="btn btn--small btn--quiet" data-plan-remove>コードを外す</button>' : ''}</div>

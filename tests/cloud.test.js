@@ -258,7 +258,10 @@ test('ログイン：前の版で鍵の合言葉をログインと別に決め�
 test('有料版：証明（招待コード・サブスクリプションの証明）をアカウントに渡す（同じものは 1 度だけ）', async () => {
   const seen = [];
   const srv = memSyncServer({
-    verifyPlan: async (c) => (seen.push(c), c === 'PN1-GOOD' ? {ok: true, until: Date.now() + 86_400_000} : {ok: false})
+    verifyPlan: async (c) => (
+      seen.push(c),
+      c === 'PN1-GOOD' ? {ok: true, id: 1, until: Date.now() + 86_400_000} : {ok: false}
+    )
   });
   const proofs = ['PN1-GOOD', null, 'PN1-BAD'];
   const settings = new Map();
@@ -289,6 +292,42 @@ test('有料版：証明（招待コード・サブスクリプションの証�
   await cloud.syncPlan();
   assert.equal(seen.filter((c) => c === 'PN1-GOOD').length, 1, '渡せたものは 2 度は渡さない');
   assert.ok(seen.filter((c) => c === 'PN1-BAD').length >= 2, '渡せなかったものは次にまた渡す');
+});
+
+test('有料版：管理者がアカウントに付けたコード（grant）を受け取る（1 時間に 1 度聞く。v0.37.0）', async () => {
+  const srv = memSyncServer({verifyPlan: async () => ({ok: true, id: 3, until: Date.now() + 86_400_000})});
+  const settings = new Map();
+  const store = new Map();
+  const got = [];
+  let t = Date.now();
+  const cloud = createCloud({
+    repo: {
+      getSetting: (k, d) => settings.get(k) ?? d,
+      setSetting: (k, v) => settings.set(k, v),
+      removeSetting: (k) => settings.delete(k)
+    },
+    secrets: {
+      get: async (k) => store.get(k) ?? null,
+      set: async (k, v) => void store.set(k, v),
+      remove: async (k) => void store.delete(k)
+    },
+    fetch: srv.fetch,
+    onGrant: (code) => got.push(code),
+    now: () => new Date(t),
+    exportDb: (f) => writeFileSync(f, 'DB'),
+    materials: () => [],
+    readMaterial: async () => new Uint8Array(),
+    userData: mkdtempSync(path.join(tmpdir(), 'dn-cloud-grant-'))
+  });
+  await cloud.link({email: 'g@b.jp', passphrase: 'かんりしゃがつけるあいことば', create: true});
+  assert.deepEqual(got, []);
+  // 管理者ページで付ける
+  await [...srv.accounts.values()][0].grant('PN1-GRANTED', {id: 3, until: Date.now() + 86_400_000});
+  await cloud.syncPlan();
+  assert.deepEqual(got, [], '1 時間のうちは聞き直さない');
+  t += 3600_001;
+  await cloud.syncPlan();
+  assert.deepEqual(got, ['PN1-GRANTED']);
 });
 
 test('送り出し：資料を授業ごとにまとめた形（repo.listMaterialsAll）で渡されても送る（v0.23.1 で直した）', async () => {

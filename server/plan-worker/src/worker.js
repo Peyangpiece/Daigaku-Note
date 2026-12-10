@@ -2,10 +2,16 @@
 // 秘密（wrangler secret）：STRIPE_KEY（Stripe の制限付きキー）・SIGNING_KEY（Ed25519 の秘密鍵。PKCS8 の DER を base64）
 // KV：CLAIMS（支払いのあと、アプリが取りに来るまでの 7 日だけ「番号 → サブスクリプション」を置く）
 // 同期（docs/SYNC.md §18）：Durable Object の SYNC（1 アカウントに 1 つ）と R2 の FILES（暗号化したものを置く）
+// 管理者ページ（docs/ADMIN.md）：/admin。Durable Object の REGISTRY（会員の台帳。1 つだけ）。
+//   入口は Cloudflare Access。設定（vars）：ACCESS_TEAM（チームのドメイン）・ACCESS_AUD（AUD タグ）
 import {DurableObject} from 'cloudflare:workers';
 import {HttpError, createPlanServer} from './plan.js';
 import {createSyncAccount, errorResponse, handleAccount, planVerifier, preflight, routeOf} from './sync.js';
+import {createRegistry, monthOf, prevMonth} from './registry.js';
+import {accessVerifier, createAdmin} from './admin.js';
 import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../../../src/shared/plan.js';
+import ADMIN_HTML from './admin/index.html';
+import ADMIN_JS from './admin/app.js';
 
 const RETURN_URL = 'https://daigakunote.com/';
 
@@ -56,18 +62,46 @@ const page = (title, body) =>
 
 const verifyPlan = planVerifier([PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY]);
 
+/** 会員の台帳（Durable Object の RPC を、ふつうの関数のように呼ぶ） */
+const registryOf = (env) => {
+  const stub = env.REGISTRY.get(env.REGISTRY.idFromName('main'));
+  return new Proxy(
+    {},
+    {
+      get:
+        (_, name) =>
+        (...args) =>
+          stub.call(String(name), ...args)
+    }
+  );
+};
+
+/** 会員の台帳（1 つだけ。名前 main） */
+export class Registry extends DurableObject {
+  call(name, ...args) {
+    this.registry ??= createRegistry({sql: this.ctx.storage.sql});
+    const fn = this.registry[name];
+    if (typeof fn !== 'function') throw new Error(`no such method: ${name}`);
+    return fn(...args);
+  }
+}
+
 /** 1 つのアカウント（名前はメールアドレスのハッシュ） */
 export class SyncAccount extends DurableObject {
+  accountOf(acct) {
+    this.account ??= createSyncAccount({
+      sql: this.ctx.storage.sql,
+      bucket: this.env.FILES,
+      acct,
+      verifyPlan,
+      registry: registryOf(this.env)
+    });
+    return this.account;
+  }
   async fetch(request) {
     try {
       const route = await routeOf(request.clone());
-      this.account ??= createSyncAccount({
-        sql: this.ctx.storage.sql,
-        bucket: this.env.FILES,
-        acct: route.acct,
-        verifyPlan
-      });
-      return await handleAccount(request, this.account, route, {
+      return await handleAccount(request, this.accountOf(route.acct), route, {
         onDestroy: async () => {
           await this.ctx.storage.deleteAll();
           this.account = null;
@@ -76,6 +110,22 @@ export class SyncAccount extends DurableObject {
     } catch (e) {
       return errorResponse(e);
     }
+  }
+  /** 管理者ページから（RPC。外の頼みからは届かない） */
+  async admin(acct, op, ...args) {
+    const a = this.accountOf(acct);
+    if (op === 'info') return a.info();
+    if (op === 'logoutAll') return a.logoutAll();
+    if (op === 'unlock') return a.unlock();
+    if (op === 'grant') return a.grant(...args);
+    if (op === 'revoke') return a.revoke(...args);
+    if (op === 'destroy') {
+      await a.destroy();
+      await this.ctx.storage.deleteAll();
+      this.account = null;
+      return {ok: true};
+    }
+    throw new Error(`no such op: ${op}`);
   }
 }
 
@@ -89,10 +139,69 @@ async function sync(request, env) {
   }
 }
 
+/** R2 にあるアカウントの番号（台帳を埋めるため） */
+async function listAccts(env) {
+  const out = [];
+  let cursor;
+  do {
+    const l = await env.FILES.list({delimiter: '/', cursor});
+    for (const p of l.delimitedPrefixes ?? []) {
+      const a = p.replace(/\/$/, '');
+      if (/^[0-9a-f]{32}$/.test(a)) out.push(a);
+    }
+    cursor = l.truncated ? l.cursor : undefined;
+  } while (cursor);
+  return out;
+}
+
+async function adminOf(env) {
+  const accountStub = (acct) => {
+    const stub = env.SYNC.get(env.SYNC.idFromName(acct));
+    return {
+      info: () => stub.admin(acct, 'info'),
+      logoutAll: () => stub.admin(acct, 'logoutAll'),
+      unlock: () => stub.admin(acct, 'unlock'),
+      grant: (code, opts) => stub.admin(acct, 'grant', code, opts),
+      revoke: (id) => stub.admin(acct, 'revoke', id),
+      destroy: () => stub.admin(acct, 'destroy')
+    };
+  };
+  return createAdmin({
+    verifyAccess: accessVerifier({team: env.ACCESS_TEAM, aud: env.ACCESS_AUD}),
+    registry: registryOf(env),
+    account: accountStub,
+    sign: await signer(env),
+    randomId: () => crypto.getRandomValues(new Uint32Array(1))[0],
+    stripe: stripeClient(env.STRIPE_KEY),
+    verifyPlan,
+    listAccts: () => listAccts(env),
+    html: ADMIN_HTML,
+    js: ADMIN_JS
+  });
+}
+
 export default {
+  /** 毎日 00:10（日本時間）：前の月のレポートがなければ作って残す */
+  async scheduled(_event, env) {
+    const registry = registryOf(env);
+    const month = prevMonth(monthOf(Date.now()));
+    if (await registry.report(month)) return;
+    const admin = await adminOf(env);
+    const r = await admin.buildReport(month);
+    await registry.saveReport(month, r);
+    await registry.log('cron', 'report.build', month, '');
+  },
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/sync/')) return sync(request, env);
+    if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return (await adminOf(env)).fetch(request);
+    // アプリが招待コードを止められていないか確かめる（1 日に 1 度）
+    if (url.pathname === '/code/status' && request.method === 'POST') {
+      const body = await request.json().catch(() => ({}));
+      const v = await verifyPlan(String(body.code ?? ''));
+      if (!v.ok) return json({error: '正しいコードではありません'}, 400);
+      return json({revoked: !!(await registryOf(env).isRevoked(v.id))});
+    }
     const server = createPlanServer({
       stripe: stripeClient(env.STRIPE_KEY),
       kv: env.CLAIMS,

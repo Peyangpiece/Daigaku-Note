@@ -503,6 +503,10 @@ app.whenReady().then(async () => {
       userData,
       // 有料版の証明（招待コード・サブスクリプションの証明）。同期のアカウントに渡す（docs/SYNC.md §18）
       planProofs: () => [repo.getSetting('plan.code', null), repo.getSetting('plan.sub', null)?.token],
+      // 管理者が付けた有料版（docs/ADMIN.md）。設定の「プラン」は開くたびに読み直す
+      onGrant: (code) => {
+        if (ctx.plan?.adopt(code)) log.info('管理者が付けた招待コードを受け取りました');
+      },
       // iPad のデータを取り込むとき（docs/SYNC.md §12）：資料の保存先・データベースを開く・知っている版
       rootDir: () => ctx.rootDir(),
       openDb: (file) => new DatabaseSync(file),
