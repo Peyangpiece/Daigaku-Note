@@ -348,6 +348,7 @@ class Viewer extends DeskTools {
     this.saveFile();
     this.flushAll();
     this.destroyed = true;
+    this.penBtn?.cancel(); // ペンの横のボタンの待ち（viewer/pointer.js）
     // 平らな絵の印を外す（root はほかの画面と同じ要素。残すと、筆箱やショップの文房具まで 2D で描いてしまう）
     delete this.root.dataset.flatArt;
     this.offPhone?.();

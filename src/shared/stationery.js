@@ -668,6 +668,20 @@ export const currentId = (id) => RENAMED[id] ?? id;
 export const itemOf = (id) => ITEMS.get(currentId(id)) ?? null;
 export const isTool = (id) => TOOL_TYPES.includes(itemOf(id)?.type);
 
+/**
+ * 筆箱の次（step 1）・前（step -1）のペン（v0.33.1。Surface のペンの横のボタン）：from 本目から数えて、最初に入っている所。
+ * 空いた所は飛ばし、端の次は反対の端に回る。from が null なら、次は 1 本目・前は最後から。1 本も入っていなければ -1
+ */
+export function nextSlot(slots, from = null, step = 1) {
+  const n = slots.length;
+  const start = Number.isInteger(from) && from >= 0 && from < n ? from : step > 0 ? -1 : n;
+  for (let k = 1; k <= n; k++) {
+    const i = (((start + k * step) % n) + n) % n;
+    if (itemOf(slots[i]) && KIND_OF[itemOf(slots[i]).type]) return i;
+  }
+  return -1;
+}
+
 /** 多機能ペンの芯（id が合わなければ最初の芯）。多機能ペンでなければ null */
 export function refillOf(item, refillId) {
   if (!Array.isArray(item?.refills) || !item.refills.length) return null;

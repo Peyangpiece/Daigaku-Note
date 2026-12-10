@@ -1151,6 +1151,81 @@ test(
         `ペンで書き始めたらペンに持ち替える：${JSON.stringify(noted)}`
       );
       assert.ok(noted.strokes >= 1, `書き始めた線がそのまま入る：${JSON.stringify(noted)}`);
+      // ペンの横のボタン（v0.33.1。Surface のペンのバレルボタン）：1 回で次のペン・2 回で前のペン・長押しで消しゴム
+      const barrel = await pg.evaluate(async () => {
+        const v = window.__viewer;
+        for (const a of v.annos.values()) if (a.kind === 'note') v.openNote(a, false);
+        const page = document.querySelector('.pdf-page');
+        const b = page.getBoundingClientRect();
+        const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+        const ev = (type, buttons, button = -1) =>
+          page.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 7,
+              pointerType: 'pen',
+              isPrimary: true,
+              button,
+              buttons,
+              clientX: b.left + b.width / 2,
+              clientY: b.top + 60
+            })
+          );
+        const first = v.st.slots.findIndex(Boolean);
+        v.useSlot(first);
+        const seen = {first, slot: [], tool: []};
+        const note = () => (seen.slot.push(v.slot), seen.tool.push(v.tool));
+        // 浮かせて押す・離す（動きの buttons の 2）
+        ev('pointermove', 2);
+        ev('pointermove', 2);
+        await wait(100);
+        ev('pointermove', 0);
+        await wait(500);
+        note(); // 次のペン
+        // 2 回続けて押す
+        ev('pointermove', 2);
+        await wait(60);
+        ev('pointermove', 0);
+        await wait(120);
+        ev('pointermove', 2);
+        await wait(60);
+        ev('pointermove', 0);
+        await wait(500);
+        note(); // 前のペン（最初のペン）
+        // 押しながら触れる（押したときの button 2）：書かない。離したあとの右クリックは止める
+        const lines = document.querySelectorAll('.pdf-page svg path').length;
+        const down = ev('pointerdown', 2, 2);
+        await wait(80);
+        ev('pointerup', 0, 2);
+        const menu = page.dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}));
+        await wait(500);
+        note(); // 次のペン
+        seen.drawn = document.querySelectorAll('.pdf-page svg path').length - lines;
+        seen.downDefault = down;
+        seen.menuDefault = menu;
+        // 長押し
+        ev('pointermove', 2);
+        await wait(700);
+        ev('pointermove', 0);
+        await wait(500);
+        note(); // 消しゴム
+        return seen;
+      });
+      const second = barrel.slot[0];
+      assert.ok(second !== barrel.first && second !== null, `1 回押すと次のペン：${JSON.stringify(barrel)}`);
+      assert.deepEqual(
+        {
+          back: barrel.slot[1],
+          again: barrel.slot[2],
+          drawn: barrel.drawn,
+          down: barrel.downDefault,
+          menu: barrel.menuDefault,
+          tool: barrel.tool[3]
+        },
+        {back: barrel.first, again: second, drawn: 0, down: false, menu: false, tool: 'eraser'},
+        `2 回で前のペン・押しながら触れても書かない・右クリックを止める・長押しで消しゴム：${JSON.stringify(barrel)}`
+      );
       // ペン先を止めると図形に直す（v0.32.7）：丸は円に、線は直線に
       await pg.evaluate(async () => {
         const {itemOf} = await import('/m/p/src/shared/stationery.js');
