@@ -3,6 +3,11 @@
 // すでに多く持っている人は、持っているものはそのまま使える（新しく増やすときだけ止める）。
 // 有料版：開発者が出したコード（期限付き。main/plan.js が確かめる）を入れているあいだ。副作用なし
 
+/** 招待コードの公開鍵（Ed25519 の 32 バイトを base64 で） */
+export const PLAN_PUBLIC_KEY = 'JrnrmUfBsC9/Dt+/hCS6OZjbdE1xI/nn7ByEGqg727Y=';
+/** サーバー（server/plan-worker）が出す証明の公開鍵 */
+export const PLAN_SERVER_PUBLIC_KEY = 'F12BOOfPbcrQI5REX3rO5+nUCwerucMnNGEqhnIYkEQ=';
+
 /** 無料版で持てる数 */
 export const FREE_LIMITS = Object.freeze({materials: 3, notes: 3});
 

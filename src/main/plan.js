@@ -19,11 +19,9 @@ import {
   FREE_LIMITS
 } from '../shared/plan.js';
 
-/** 招待コードの公開鍵（Ed25519 の 32 バイトを base64 で） */
-export const PLAN_PUBLIC_KEY = 'JrnrmUfBsC9/Dt+/hCS6OZjbdE1xI/nn7ByEGqg727Y=';
-
-/** サーバー（server/plan-worker）が出す証明の公開鍵 */
-export const PLAN_SERVER_PUBLIC_KEY = 'F12BOOfPbcrQI5REX3rO5+nUCwerucMnNGEqhnIYkEQ=';
+/** 招待コードの公開鍵・サーバーが出す証明の公開鍵（src/shared/plan.js。同期のサーバーも同じものを使う） */
+export {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../shared/plan.js';
+import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../shared/plan.js';
 
 /** サーバーの場所 */
 export const PLAN_SERVER_URL = 'https://api.daigakunote.com';

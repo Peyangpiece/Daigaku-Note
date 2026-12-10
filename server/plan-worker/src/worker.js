@@ -1,7 +1,11 @@
 // Cloudflare Workers の入口（server/plan-worker。docs/PLAN.md「サブスクリプション」）。
 // 秘密（wrangler secret）：STRIPE_KEY（Stripe の制限付きキー）・SIGNING_KEY（Ed25519 の秘密鍵。PKCS8 の DER を base64）
 // KV：CLAIMS（支払いのあと、アプリが取りに来るまでの 7 日だけ「番号 → サブスクリプション」を置く）
+// 同期（docs/SYNC.md §18）：Durable Object の SYNC（1 アカウントに 1 つ）と R2 の FILES（暗号化したものを置く）
+import {DurableObject} from 'cloudflare:workers';
 import {HttpError, createPlanServer} from './plan.js';
+import {createSyncAccount, errorResponse, handleAccount, planVerifier, preflight, routeOf} from './sync.js';
+import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../../../src/shared/plan.js';
 
 const RETURN_URL = 'https://daigakunote.com/';
 
@@ -50,9 +54,45 @@ const page = (title, body) =>
     {headers: {'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store'}}
   );
 
+const verifyPlan = planVerifier([PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY]);
+
+/** 1 つのアカウント（名前はメールアドレスのハッシュ） */
+export class SyncAccount extends DurableObject {
+  async fetch(request) {
+    try {
+      const route = await routeOf(request.clone());
+      this.account ??= createSyncAccount({
+        sql: this.ctx.storage.sql,
+        bucket: this.env.FILES,
+        acct: route.acct,
+        verifyPlan
+      });
+      return await handleAccount(request, this.account, route, {
+        onDestroy: async () => {
+          await this.ctx.storage.deleteAll();
+          this.account = null;
+        }
+      });
+    } catch (e) {
+      return errorResponse(e);
+    }
+  }
+}
+
+async function sync(request, env) {
+  if (request.method === 'OPTIONS') return preflight();
+  try {
+    const {acct} = await routeOf(request.clone());
+    return await env.SYNC.get(env.SYNC.idFromName(acct)).fetch(request);
+  } catch (e) {
+    return errorResponse(e);
+  }
+}
+
 export default {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if (url.pathname.startsWith('/sync/')) return sync(request, env);
     const server = createPlanServer({
       stripe: stripeClient(env.STRIPE_KEY),
       kv: env.CLAIMS,
