@@ -22,7 +22,7 @@ import {
   roomFor,
   toBase32
 } from '../src/shared/plan.js';
-import {PLAN_PUBLIC_KEY, createPlan, publicKeyFrom, verifyCode} from '../src/main/plan.js';
+import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY, createPlan, publicKeyFrom, verifyCode} from '../src/main/plan.js';
 
 // テスト用の鍵（本物の鍵は開発者の Mac にだけある。scripts/plan-code.mjs）
 const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
@@ -33,6 +33,11 @@ const issue = ({expDays, id = 7, key = privateKey}) => {
   return CODE_PREFIX + toBase32(Buffer.concat([payload, crypto.sign(null, payload, key)]));
 };
 const today = () => Math.floor(Date.now() / DAY);
+// サーバー（server/plan-worker）の鍵（テスト用）
+const server = crypto.generateKeyPairSync('ed25519');
+const SERVER_PUB = server.publicKey.export({format: 'der', type: 'spki'}).subarray(-32).toString('base64');
+const BUY = 'https://buy.stripe.com/test_abc';
+const planWith = (repo, more = {}) => createPlan({repo, publicKey: PUB, serverKey: SERVER_PUB, buyUrl: BUY, ...more});
 
 test('base32：行って戻ると同じ。読めない字は null', () => {
   for (const n of [0, 1, 5, 9, 73]) {
@@ -73,8 +78,9 @@ test('署名を確かめる：正しい・期限切れ・書き換え・別の�
   assert.equal(verifyCode('', {publicKey: key}).ok, false);
 });
 
-test('アプリに入れる公開鍵は、ないか 32 バイト（秘密鍵は入れない）', () => {
-  if (PLAN_PUBLIC_KEY) assert.ok(publicKeyFrom(PLAN_PUBLIC_KEY), '形が正しい');
+test('アプリに入れる公開鍵は 32 バイト（秘密鍵は入れない）', () => {
+  assert.ok(publicKeyFrom(PLAN_PUBLIC_KEY), '招待コードの鍵');
+  assert.ok(publicKeyFrom(PLAN_SERVER_PUBLIC_KEY), 'サーバーの鍵');
   assert.equal(publicKeyFrom('abc'), null);
 });
 
@@ -95,7 +101,7 @@ async function setup(t, {key = PUB} = {}) {
     rounds: 15,
     holidays_json: '[]'
   });
-  const plan = createPlan({repo, publicKey: key});
+  const plan = createPlan({repo, publicKey: key, serverKey: SERVER_PUB, buyUrl: key ? BUY : null});
   const folders = createFolders({repo, rootDir: () => root, today: () => '2026-10-20', plan: () => plan});
   const files = new FileManager({repo, root: () => root, trash: async (f) => rm(f, {force: true}), plan});
   const course = await folders.create({name: 'ゼミ', scope: 'always', mode: 'new'});
@@ -105,7 +111,7 @@ async function setup(t, {key = PUB} = {}) {
   return {repo, plan, folders, files, course, add};
 }
 
-test('公開鍵がなければ制限しない（鍵を入れるまでは今までどおり）', async (t) => {
+test('買う場所や公開鍵がなければ制限しない（準備ができるまでは今までどおり）', async (t) => {
   const {plan, add} = await setup(t, {key: null});
   for (let i = 0; i < 5; i++) assert.equal((await add(`a${i}.pdf`)).result, 'saved');
   const s = plan.status();
@@ -151,7 +157,7 @@ test('有料版のコード：入れると制限がなくなり、外すと戻�
 test('有料版の期限が過ぎたら無料版に戻る', async (t) => {
   const {repo} = await setup(t);
   let now = new Date();
-  const plan = createPlan({repo, publicKey: PUB, now: () => now});
+  const plan = planWith(repo, {now: () => now});
   plan.redeem(issue({expDays: today() + 2}));
   assert.equal(plan.status().paid, true);
   now = new Date((today() + 3) * DAY);
@@ -216,4 +222,101 @@ test('無料版：LMS の同期のジョブは動かさず知らせる。スケ�
   settings.clear();
   new Scheduler(sctx, {now: () => new Date('2026-10-20T09:00:00Z')}).tick();
   assert.ok(queued.some(([k]) => k === 'sync'));
+});
+
+// サーバーの代わり：/claim・/renew・/portal に答える。token はサーバーの鍵で署名した期限 expDays の証明
+function fakeServer() {
+  const st = {paid: false, expDays: today() + 30, status: 'active', calls: [], gone: false};
+  const token = () => {
+    const payload = encodePayload({id: 1, expDays: st.expDays});
+    return CODE_PREFIX + toBase32(Buffer.concat([payload, crypto.sign(null, payload, server.privateKey)]));
+  };
+  const answer = (status, data) => ({ok: status < 300, status, json: async () => data});
+  st.fetch = async (url, init) => {
+    const body = JSON.parse(init.body);
+    const p = new URL(url).pathname;
+    st.calls.push([p, body]);
+    if (st.down) throw new Error('offline');
+    if (p === '/claim')
+      return answer(200, st.paid ? {token: token(), sub: 'sub_TEST1234', status: st.status} : {pending: true});
+    if (p === '/renew')
+      return st.gone ? answer(410, {error: 'x'}) : answer(200, {token: token(), sub: body.sub, status: st.status});
+    if (p === '/portal') return answer(200, {url: 'https://billing.stripe.com/p/session/x'});
+    return answer(404, {});
+  };
+  return st;
+}
+
+test('サブスクリプション：買う画面にアプリの番号を付け、支払いが済むと有料版になる', async (t) => {
+  const {repo} = await setup(t);
+  const srv = fakeServer();
+  const plan = planWith(repo, {fetch: srv.fetch});
+  const {url} = plan.buy();
+  const ref = new URL(url).searchParams.get('client_reference_id');
+  assert.ok(url.startsWith(BUY));
+  assert.match(ref, /^[A-Za-z0-9_-]{16,64}$/);
+  assert.equal(plan.status().pending, true);
+  assert.equal((await plan.refresh()).paid, false, 'まだ支払っていない');
+  srv.paid = true;
+  const s = await plan.refresh();
+  assert.equal(s.paid, true);
+  assert.equal(s.via, 'sub');
+  assert.equal(s.pending, false);
+  assert.deepEqual(srv.calls.at(-1), ['/claim', {ref}]);
+  assert.equal(plan.lmsAllowed(), true);
+  assert.equal((await plan.portal()).url, 'https://billing.stripe.com/p/session/x');
+  assert.ok(!JSON.stringify(plan.status()).includes(ref), '番号は画面に返さない');
+});
+
+test('サブスクリプション：期限が近づくと更新し、解約して期間が終わったら無料版に戻る', async (t) => {
+  const {repo} = await setup(t);
+  const srv = fakeServer();
+  let now = new Date();
+  const plan = planWith(repo, {fetch: srv.fetch, now: () => now});
+  plan.buy();
+  srv.paid = true;
+  srv.expDays = today() + 3;
+  await plan.refresh();
+  srv.calls.length = 0;
+  // 期限まで 7 日を切っている：更新を頼む
+  srv.expDays = today() + 33;
+  await plan.refresh();
+  assert.equal(srv.calls[0][0], '/renew');
+  assert.equal(new Date(plan.status().expiresAt).getTime(), (today() + 34) * DAY);
+  // 期限まで遠いあいだは聞かない
+  srv.calls.length = 0;
+  await plan.refresh();
+  assert.equal(srv.calls.length, 0);
+  // つながらなくても、持っている証明の期限までは有料版
+  srv.down = true;
+  now = new Date((today() + 30) * DAY);
+  assert.equal((await plan.refresh()).paid, true);
+  // 解約して期間が終わった
+  srv.down = false;
+  srv.gone = true;
+  now = new Date((today() + 35) * DAY);
+  const s = await plan.refresh();
+  assert.equal(s.paid, false);
+  assert.equal(repo.getSetting('plan.sub', null), null);
+});
+
+test('サブスクリプション：署名が違う証明は受け取らない・招待コードと両方あれば遅い方の期限', async (t) => {
+  const {repo} = await setup(t);
+  const plan = planWith(repo, {
+    fetch: async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({token: issue({expDays: today() + 90}), sub: 'sub_X1234567'})
+    })
+  });
+  plan.buy();
+  assert.equal((await plan.refresh()).paid, false, '招待コードの鍵で署名したものはサブスクリプションの証明にならない');
+  plan.redeem(issue({expDays: today() + 10}));
+  const srv = fakeServer();
+  srv.paid = true;
+  const both = planWith(repo, {fetch: srv.fetch});
+  both.buy();
+  const s = await both.refresh();
+  assert.equal(s.via, 'sub');
+  assert.equal(new Date(s.expiresAt).getTime(), (today() + 31) * DAY);
 });

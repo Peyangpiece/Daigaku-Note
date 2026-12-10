@@ -1,9 +1,6 @@
-// iPad アプリの、iOS の機能を使う部分（Capacitor のプラグイン）。テストでは使わない（google.js・pull.js は http・store を受け取る）
+// iPad アプリの、iOS の機能を使う部分（Capacitor のプラグイン）。テストでは使わない（pull.js・client.js は http・store を受け取る）
 // - http：fetch で送り、ブラウザの決まり（CORS）で止められたら、アプリの通信（CapacitorHttp）で送り直す
-// - store：アプリの中の書類の場所（Directory.Data の drive/）に、ドライブから読んだものを暗号化したまま置く
-// - login：Safari の画面で Google にログインし、アプリに戻ってきた URL を受け取る
-import {GOOGLE_IOS} from '../shared/google-client.js';
-
+// - store：アプリの中の書類の場所（Directory.Data の drive/）に、同期のサーバーから読んだものを暗号化したまま置く
 const plugins = () => window.Capacitor?.Plugins ?? {};
 const DIR = 'DATA';
 const BASE = 'drive';
@@ -133,32 +130,3 @@ export const store = {
       .catch(() => {});
   }
 };
-
-/**
- * Google のログインの画面（Safari）を開き、アプリに戻ってきた URL を待つ。戻り：戻ってきた URL。
- * 閉じた（やめた）ときは null
- */
-export function login(url) {
-  const {Browser, App} = plugins();
-  if (!Browser || !App)
-    return Promise.reject(new Error('この版のアプリでは Google にログインできません。アプリを新しくしてください'));
-  return new Promise((resolve, reject) => {
-    let done = false;
-    const subs = [];
-    const finish = (v, err = null) => {
-      if (done) return;
-      done = true;
-      for (const s of subs) Promise.resolve(s).then((h) => h?.remove?.());
-      Browser.close().catch(() => {});
-      if (err) reject(err);
-      else resolve(v);
-    };
-    subs.push(
-      App.addListener('appUrlOpen', (ev) => {
-        if (String(ev?.url ?? '').startsWith(GOOGLE_IOS.redirectUri)) finish(ev.url);
-      })
-    );
-    subs.push(Browser.addListener('browserFinished', () => setTimeout(() => finish(null), 800)));
-    Browser.open({url, presentationStyle: 'popover'}).catch((e) => finish(null, e));
-  });
-}

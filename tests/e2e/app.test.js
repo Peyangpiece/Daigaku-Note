@@ -298,9 +298,9 @@ test(
       // 設定の「データ」タブ：バックアップ
       await win.evaluate(() => (location.hash = '#/settings?tab=data'));
       await win.waitForSelector('[data-backup="export"]', {timeout: 30000});
-      // Google ドライブ（docs/SYNC.md）：クライアント ID がまだないので準備中
+      // 同期（docs/SYNC.md §18）：ログインしていないので「ログイン・アカウントを作る…」
       await win.waitForFunction(
-        () => /準備中|連携/.test(document.querySelector('[data-v="cloud"]')?.textContent ?? ''),
+        () => /ログイン・アカウントを作る/.test(document.querySelector('[data-v="cloud"]')?.textContent ?? ''),
         null,
         {
           timeout: 30000

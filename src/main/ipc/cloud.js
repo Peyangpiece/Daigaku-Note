@@ -1,10 +1,15 @@
-// IPC の窓口：Google ドライブでそろえる（cloud.*。docs/SYNC.md）。index.js が register を呼ぶ
+// IPC の窓口：同期のサーバーでそろえる（cloud.*。docs/SYNC.md §18）。index.js が register を呼ぶ
 import {bad} from './common.js';
 
 export function register({handle, ctx}) {
-  const cloud = () => ctx.cloud ?? bad('Google との連携を準備できませんでした');
+  const cloud = () => ctx.cloud ?? bad('同期を準備できませんでした');
   handle('cloud.status', () => cloud().status());
-  handle('cloud.link', async () => ({...(await cloud().link()), status: await cloud().status()}));
+  handle('cloud.link', async ({email, passphrase, create} = {}) => ({
+    ...(await cloud().link({email, passphrase, create: create === true})),
+    status: await cloud().status()
+  }));
+  handle('cloud.deleteAccount', async () => ({...(await cloud().deleteAccount()), status: await cloud().status()}));
+  handle('cloud.usage', async () => cloud().usage());
   handle('cloud.unlink', async () => ({...(await cloud().unlink()), status: await cloud().status()}));
   handle('cloud.push', async () => ({...(await cloud().push()), status: await cloud().status()}));
   handle('cloud.setPassphrase', async ({passphrase}) => ({

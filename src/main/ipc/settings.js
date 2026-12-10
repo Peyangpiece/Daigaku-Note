@@ -14,6 +14,20 @@ export function register({handle, ctx, repo}) {
   handle('plan.status', () => ctx.plan?.status() ?? noPlan());
   handle('plan.redeem', ({code}) => (ctx.plan ? ctx.plan.redeem(String(code ?? '').slice(0, 400)) : noPlan()));
   handle('plan.remove', () => ctx.plan?.remove() ?? noPlan());
+  // サブスクリプション：買う（支払いの画面をブラウザで開く）・支払いが済んだか聞く・管理画面を開く
+  handle('plan.buy', async () => {
+    if (!ctx.plan) return noPlan();
+    const {url} = ctx.plan.buy();
+    await shell.openExternal(url);
+    return ctx.plan.status();
+  });
+  handle('plan.refresh', async () => (ctx.plan ? ctx.plan.refresh() : noPlan()));
+  handle('plan.portal', async () => {
+    if (!ctx.plan) return noPlan();
+    const {url} = await ctx.plan.portal();
+    await shell.openExternal(url);
+    return ctx.plan.status();
+  });
   handle('settings.pickDownloadDir', async () => {
     const r = await dialog.showOpenDialog({
       title: '資料の保存先のフォルダ',

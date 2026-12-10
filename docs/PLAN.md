@@ -1,4 +1,4 @@
-# 無料版と有料版（v0.34.0〜）
+# 無料版と有料版（v0.34.0〜。サブスクリプションは v0.35.0〜）
 
 パソコンのアプリ（Electron）だけの仕組み。iPad のアプリ（`src/local/runtime.js`）は `ctx.plan` を作らないので、制限はかからない。
 
@@ -9,6 +9,7 @@
 | 入れた資料（`source` が `note`・`export` 以外）               | 3 つまで | 制限なし |
 | ノート（`source = 'note'`）                                   | 3 つまで | 制限なし |
 | 大学の LMS からの自動の取り込み（同期のジョブ・スケジューラ） | 使えない | 使える   |
+| 同期のサーバーに置ける量（docs/SYNC.md §18）                  | 200 MB   | 5 GB     |
 
 - 数えないもの：状態が `removed`・`trashed`・`replaced` の資料、書き出した PDF（`export`）
 - 数を超えて持っているもの（有料版の期限が切れたときなど）は、そのまま使える。新しく増やすときだけ止める（Goodnotes と同じ考え方）
@@ -17,14 +18,22 @@
   - 自分のフォルダの読み直し（`folders.scan`）：数を超えた新しいファイルは記録しない（ファイルは消さない。戻りの `limited` に数）
   - 同期のジョブ（`jobs.js`）：`{status: 'plan-required'}` を返し、画面が知らせる。スケジューラは同期を積まない
 - 文章：`src/shared/plan.js` の `LIMIT_MESSAGE`
+- 同期のサーバーの量は、サーバーが決める（アプリの制限とは別。PLAN_BUY_URL がなくてもかかる）。パソコンは有料版の証明をアカウントに渡し、iPad は同じアカウントでログインすれば同じ量を使える
 
-## コード
+## 有料版になる方法
+
+1. サブスクリプション（月 300 円。Stripe）：支払いが済んだ時点で有料版になり、毎月自動で更新する（下の「サブスクリプション」）
+2. 招待コード：開発者が発行する期限付きのコード（下の「コード」）。支払っていない人にも有料版を使ってもらうため
+
+どちらも「期限と署名」だけの証明で、アプリは公開鍵で確かめる。両方あれば、期限の遅い方が効く。
+
+## コード（招待コード）
 
 - 形：`PN1-` のあとに base32（`ABCDEFGHJKLMNPQRSTUVWXYZ23456789`。I・O・0・1 は使わない）。5 字ごとのハイフン・空白・小文字は読み替える
 - 中身：版（1 バイト。いまは 1）・番号（4 バイト）・期限（1970-01-01 からの日数。4 バイト）の 9 バイトと、その Ed25519 の署名（64 バイト）
 - 期限：その日の終わり（UTC）まで使える
 - アプリは `src/main/plan.js` の `PLAN_PUBLIC_KEY`（公開鍵。base64 の 32 バイト）で署名を確かめるだけ。どこにも問い合わせない
-- `PLAN_PUBLIC_KEY` が `null` のあいだは、制限をかけない（v0.34.0 はこの状態）
+- 制限をかけるのは、`PLAN_BUY_URL`（買う場所）と 2 つの公開鍵がそろった版から（v0.34.0・v0.35.0 は `PLAN_BUY_URL` が `null` なので制限なし）
 - 入れたコードは設定 `plan.code` に保存する（ほかの端末へも同期する）
 
 ### 開発者の手順（自分の Mac で）
@@ -48,13 +57,35 @@ node scripts/plan-code.mjs check PN1-…
 
 コードを確かめる。
 
-## 支払い
+## サブスクリプション
 
-Stripe の Payment Link で受け、開発者がコードを作ってメールで送る（サーバーがないので、いまは手で）。
-Payment Link の URL を `src/main/plan.js` の `PLAN_BUY_URL` に入れると、設定 → 情報 →「プラン」に「有料版を買う」が出る。
+Stripe の Payment Link（月 300 円の継続課金）と、Cloudflare Workers のサーバー（`server/plan-worker`。`https://api.daigakunote.com`）で動く。
+
+1. 「有料版にする」：アプリがランダムな番号（`ref`。base64url の 32 字）を作って設定 `plan.pending` に置き、
+   `PLAN_BUY_URL?client_reference_id=<ref>` をブラウザで開く
+2. 支払いが済むと、Stripe が `https://api.daigakunote.com/done?session_id={CHECKOUT_SESSION_ID}` へ戻す。
+   サーバーは Checkout Session を Stripe に聞き、サブスクリプションの `metadata[pn_key]` に `ref` を書き、
+   KV（`CLAIMS`）に `claim:<ref>` → サブスクリプションの番号を 7 日だけ置く
+3. アプリは `POST /claim {ref}` で聞く（設定の画面を開いているあいだは 4 秒ごと、ふだんは起動の 15 秒後と 6 時間ごと）。
+   答えの証明（`token`。期限は今の請求期間の終わりの日）を確かめて、設定 `plan.sub {sub, key: ref, token, status, cancelAtPeriodEnd}` に置く
+4. 期限まで 7 日を切ると `POST /renew {sub, key}` で新しい証明をもらう。サーバーは `metadata[pn_key]` と `key` が同じで、
+   状態が `active`・`trialing`・`past_due` のときだけ出す。終わっていれば 410（アプリは持っている証明の期限が過ぎたら `plan.sub` を消す）
+5. 「サブスクリプションを管理」：`POST /portal {sub, key}` で Stripe のカスタマーポータルの URL をもらって開く（解約・カードの変更）
+
+- サーバーの署名の鍵は招待コードの鍵とは別。秘密鍵は Cloudflare のシークレット `SIGNING_KEY` にだけある（リポジトリに入れない）。
+  公開鍵は `PLAN_SERVER_PUBLIC_KEY`
+- Stripe のキーは制限付き（Checkout Sessions 読み取り・Subscriptions 書き込み・Customer Portal 書き込み）。シークレット `STRIPE_KEY`
+- サーバーに送るのはサブスクリプションの番号と `ref` だけ（資料・ノート・メールアドレスは送らない）
+
+### 開発者の手順
+
+- サーバーを直したら：`cd server/plan-worker && npx wrangler deploy`（Cloudflare のトークンが要る）
+- Stripe：Payment Link は「継続（毎月）300 円」、支払い後の移動先を `https://api.daigakunote.com/done?session_id={CHECKOUT_SESSION_ID}` にする。
+  カスタマーポータルで「解約」（期間の終わりに）と「支払い方法の更新」を有効にする
+- Payment Link の URL を `PLAN_BUY_URL` に入れて版を上げると、その版から制限が始まる
 
 ## 限界
 
-- このリポジトリは公開で、確かめるのはアプリの中だけなので、自分で作り直したアプリでは制限を外せる。
-  本気で守るには、サーバーで確かめる仕組み（Stripe の Webhook でコードを出す・ときどき問い合わせる）が要る
-- コードを人に渡すと、その人も使える（番号ごとに止める仕組みはまだない）
+- このリポジトリは公開で、確かめるのはアプリの中だけなので、自分で作り直したアプリでは制限を外せる
+- 招待コードを人に渡すと、その人も使える（番号ごとに止める仕組みはまだない）
+- サブスクリプションの証明は設定ごと Google ドライブで同期するので、同じ人のほかのパソコンでも有料版になる

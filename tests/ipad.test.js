@@ -20,11 +20,9 @@ test('アプリの設定：バンドル ID・iPad 専用・カメラと LAN の�
   assert.match(read('src/mobile/client.js'), /PaletteNoteApp/);
 });
 
-test('Google との連携：Google のログインから戻る URL スキームを Info.plist に入れ、使うプラグインを入れている', async () => {
-  const {GOOGLE_IOS} = await import('../src/shared/google-client.js');
+test('同期：Google のログインの URL スキームはもう入れない。使うプラグインを入れている', async () => {
   const plist = read('ipad/ios/App/App/Info.plist');
-  assert.match(plist, /CFBundleURLTypes/);
-  assert.ok(plist.includes(`<string>${GOOGLE_IOS.scheme}</string>`));
+  assert.doesNotMatch(plist, /googleusercontent/);
   const pkg = JSON.parse(read('ipad/package.json'));
   for (const p of ['@capacitor/app', '@capacitor/browser', '@capacitor/filesystem'])
     assert.match(pkg.dependencies[p] ?? '', /^\d+\.\d+\.\d+$/, `${p} の版を固定する`);
@@ -32,7 +30,7 @@ test('Google との連携：Google のログインから戻る URL スキーム�
   for (const p of ['CapacitorApp', 'CapacitorBrowser', 'CapacitorFilesystem']) assert.match(spm, new RegExp(p));
   // 組み立てで、パソコンと同じ部品（暗号化・鍵）と @noble を入れる。中継の src/shared は本体を読む
   const build = read('ipad/build-www.mjs');
-  for (const f of ['vault.js', 'vault-keys.js', 'google-client.js']) {
+  for (const f of ['vault.js', 'vault-keys.js', 'keyring.js']) {
     assert.ok(build.includes(`'${f}'`), f);
     assert.match(read(`ipad/src/shared/${f}`), new RegExp(`src/shared/${f.replace('.', '\\.')}`));
   }
