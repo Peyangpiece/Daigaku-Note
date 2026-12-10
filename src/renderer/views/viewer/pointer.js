@@ -1,5 +1,7 @@
 // PDF の編集画面：ポインタの振り分け（押す・動かす・離す）。Viewer のメソッド（viewer.js が prototype に足す。this は Viewer）
 import {DRAW_TOOLS, api} from './shared.js';
+import {toast} from '../../ui-kit.js';
+import {createPenButton} from '../../../shared/pen-button.js';
 import {syntheticMove} from '../../../shared/ink.js';
 import {PALM_SIZE, contactSize} from '../../../shared/pad-channels.js';
 import {figureSize, growsWithSize} from '../../../shared/figures.js';
@@ -43,6 +45,41 @@ const DOT_MS = 400;
 const DOT_BIG = 83; // 点を書いた触れの大きさがこれ以上なら、関節の点らしい（ペン先は 21〜63 が多い）
 
 export const methods = {
+  /**
+   * ペンの横のボタン（v0.33.1。Surface のペンのバレルボタン。ペンの右ボタンとして届く：buttons の 2・button 2）。
+   * 1 回押す：筆箱の次のペン。2 回続けて押す：前のペン。長く押す：消しゴム（shared/pen-button.js が決める）。
+   * 浮かせて押しても（動きの buttons）、押しながら触れても（押したときの button）届くので、押した・離したの変わり目だけを渡す。
+   * 消しゴムの側（buttons の 32）は消しゴムのまま。ボタンを押しているあいだは書かない。true：ボタンを押している
+   */
+  penButton(e) {
+    if (e.pointerType !== 'pen' || this.anki) return false;
+    const eraser = e.button === 5 || (e.buttons & 32) !== 0;
+    const barrel = !eraser && ((e.buttons & 2) !== 0 || (e.type === 'pointerdown' && e.button === 2));
+    if (!barrel) {
+      if (this.barrelDown) {
+        this.barrelDown = false;
+        this.penBtn?.up();
+      }
+      return false;
+    }
+    this.barrelAt = performance.now(); // このあとの右クリックを止める（tools.js の contextmenu）
+    if (this.drawing) return false; // 書いている途中に押した：線はそのまま続ける（替えない）
+    if (!this.barrelDown) {
+      this.barrelDown = true;
+      this.penBtn ??= createPenButton({
+        onNext: () => !this.destroyed && this.nextPen(1),
+        onPrev: () => !this.destroyed && this.nextPen(-1),
+        onEraser: () => {
+          if (this.destroyed) return;
+          this.setTool('eraser');
+          toast('消しゴム');
+        }
+      });
+      this.penBtn.down();
+    }
+    return true;
+  },
+
   onPointerDown(e) {
     // 暗記モード：書き込みはしない。いまのマーカーを押すと、答えを見る・隠す
     if (this.anki) {
@@ -54,6 +91,7 @@ export const methods = {
       if (e.pointerType !== 'touch') return; // 指のスクロール・ピンチはそのまま
     }
     this.inputAt = performance.now(); // ファイルへの上書き保存は、手を止めてから（export.js）
+    if (this.penButton(e)) return void e.preventDefault(); // ペンの横のボタン：ペンを替える（書かない）
     this.stopGlide(); // 指で流したスクロールは、触れたら止める
     if (e.pointerType === 'pen') {
       this.penAt = performance.now();
@@ -480,6 +518,7 @@ export const methods = {
   },
 
   onPointerMove(e) {
+    if (e.pointerType === 'pen' && this.penButton(e)) return;
     if (e.pointerType === 'pen') {
       // 浮かせたペンの動きも数える（Surface のペンは近づけると動きが来る）。iPad は浮かせた動きを別に数える（palmLikely）
       if (!api.pad || e.buttons) this.penAt = performance.now();
@@ -571,6 +610,8 @@ export const methods = {
   },
 
   onPointerUp(e) {
+    // ペンの横のボタンを押して触れていた：離したのを渡すだけ（書いていない）
+    if (e.pointerType === 'pen' && this.barrelDown && !this.drawing) return void this.penButton(e);
     if (this.pan?.pointer === e.pointerId) {
       this.endPan(this.pan, e);
       this.pan = null;

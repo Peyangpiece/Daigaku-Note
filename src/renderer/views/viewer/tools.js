@@ -11,6 +11,7 @@ import {
   itemOf,
   kindOf,
   nextRefill,
+  nextSlot,
   sizeWidth,
   toolArt,
   typeLabel
@@ -18,6 +19,8 @@ import {
 import {api, clampSize} from './shared.js';
 import {dressCase} from '../../model3d.js';
 
+/** ペンの横のボタンを使ってからこの間（ms）の右クリックは、ボタンから来たものとして何もしない */
+const BARREL_MENU_MS = 1500;
 const PIN_MIN_WIDTH = 1100; // これより狭い窓では、開いたままにしない（PDF が小さくなりすぎる）
 
 export const methods = {
@@ -99,6 +102,22 @@ export const methods = {
       this.pickRefill(next);
       toast(`${item.name}：${heldPen(item, next).refill.name}に回しました`);
     } else this.usePen(item, i);
+  },
+
+  /**
+   * 筆箱の次（step 1）・前（step -1）のペンを持つ（v0.33.1。Surface のペンの横のボタン。viewer/pointer.js の penButton）。
+   * 空いた所は飛ばし、端の次は反対の端。消しゴム・選択などを持っているときは、さっきまで持っていたペン（なければ端から）
+   */
+  nextPen(step = 1) {
+    const slots = this.st?.slots ?? [];
+    const held = this.penItem ? slots.indexOf(this.penItem.id) : -1;
+    // ペンを持っていない：さっきまで持っていたペンに戻る（そのペンの 1 つ手前から数える）
+    const from = this.slot ?? (held >= 0 ? held - step : null);
+    const i = nextSlot(slots, from === null || from < 0 || from >= slots.length ? null : from, step);
+    if (i < 0) return toast('筆箱にペンが入っていません');
+    const item = itemOf(slots[i]);
+    this.usePen(item, i);
+    toast(`${i + 1} 本目：${item.name}`);
   },
 
   /** 持っているペンの太さを選ぶ（0.3・0.5・0.7。ペンごとに設定に残す） */
@@ -553,8 +572,15 @@ export const methods = {
       // 文字入れはダブルクリックでは打ち始めない（文字入れの道具では 1 回押すと打てる。選択の道具では動かすだけ）
       if (a?.kind === 'stamp' && a.style.type === 'figure' && !this.figEditor) this.editFigure(a);
     });
+    // ペンの横のボタンを押して離したあとに Windows が出す右クリックは、何もしない（ペンを替えただけ。viewer/pointer.js）
+    this.on(el, 'pointerleave', (e) => {
+      if (e.pointerType !== 'pen' || !this.barrelDown) return;
+      this.barrelDown = false;
+      this.penBtn?.up();
+    });
     // 図を右クリック：書き換える（座標平面は、描く式の種類から選ぶ）
     this.on(el, 'contextmenu', (e) => {
+      if (performance.now() - (this.barrelAt ?? -Infinity) < BARREL_MENU_MS) return void e.preventDefault();
       const a = this.annoOf(e.target);
       if (a?.kind !== 'stamp' || a.style.type !== 'figure') return;
       e.preventDefault();
