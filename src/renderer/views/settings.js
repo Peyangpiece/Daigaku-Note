@@ -347,22 +347,25 @@ export async function renderPlan(box, st = null) {
   if (!box?.isConnected) return;
   const s = st ?? (await api['plan.status']());
   if (s?.error) return void (box.textContent = s.error);
-  if (!s.enforced) {
-    box.innerHTML = '<p class="muted">この版では、すべての機能を数の制限なしで使えます。</p>';
-    return;
-  }
   const until = s.expiresAt ? new Date(new Date(s.expiresAt).getTime() - 1).toLocaleDateString('ja-JP') : '';
   const used = (what, label) =>
     `<li>${label}：${s.usage[what]} / ${s.limits[what]}${s.usage[what] >= s.limits[what] ? ' <span class="muted">（これ以上は増やせません）</span>' : ''}</li>`;
-  const head = !s.paid
-    ? `<p><strong>無料版</strong>${s.expired ? '<span class="muted">（有料版の期限が切れました）</span>' : ''}</p>
+  // 制限をかける前（買う場所がまだない）：数の制限はない。招待コードは、同期のサーバーに置ける量のために入れられる
+  const head = !s.enforced
+    ? `<p class="muted">この版では、アプリの機能を数の制限なしで使えます。同期のサーバーに置ける量だけは、無料版 200 MB・有料版 5 GB です（招待コードを入れると有料版になります）。</p>${
+        s.via === 'code'
+          ? `<p><strong>有料版</strong>（招待コード・${esc(until)} まで）</p><p class="muted">コード ${esc(s.code)}</p>`
+          : ''
+      }`
+    : !s.paid
+      ? `<p><strong>無料版</strong>${s.expired ? '<span class="muted">（有料版の期限が切れました）</span>' : ''}</p>
       <ul style="padding-left: 1.2em">${used('materials', '入れた資料')}${used('notes', 'ノート')}<li>大学の LMS からの自動の取り込み：有料版だけ</li></ul>
       <p class="muted">すでに持っている資料とノートは、数を超えていてもそのまま使えます。</p>`
-    : s.via === 'sub'
-      ? `<p><strong>有料版</strong>（サブスクリプション・月 300 円）</p><p class="muted">${
-          s.sub?.cancelAtPeriodEnd ? `解約済み：${esc(until)} まで有料版です` : `次の更新：${esc(until)} ごろ`
-        }</p>`
-      : `<p><strong>有料版</strong>（招待コード・${esc(until)} まで）</p><p class="muted">コード ${esc(s.code)}</p>`;
+      : s.via === 'sub'
+        ? `<p><strong>有料版</strong>（サブスクリプション・月 300 円）</p><p class="muted">${
+            s.sub?.cancelAtPeriodEnd ? `解約済み：${esc(until)} まで有料版です` : `次の更新：${esc(until)} ごろ`
+          }</p>`
+        : `<p><strong>有料版</strong>（招待コード・${esc(until)} まで）</p><p class="muted">コード ${esc(s.code)}</p>`;
   const buy =
     !s.sub && s.buyUrl
       ? `<button type="button" class="btn btn--small" data-plan-buy>有料版にする（月 300 円）</button>`

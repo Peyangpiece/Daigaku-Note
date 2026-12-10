@@ -121,6 +121,17 @@ test('買う場所や公開鍵がなければ制限しない（準備ができ�
   assert.throws(() => plan.redeem('PN1-AAAA'), /まだ使えません/);
 });
 
+test('制限をかける前（買う場所がない）でも、招待コードは入れられる（同期のサーバーに置ける量のため。v0.36.1）', async (t) => {
+  const {repo} = await setup(t);
+  const plan = createPlan({repo, publicKey: PUB, serverKey: SERVER_PUB, buyUrl: null});
+  assert.equal(plan.status().enforced, false);
+  assert.equal(plan.status().via, null);
+  const s = plan.redeem(issue({expDays: today() + 30}));
+  assert.deepEqual([s.enforced, s.paid, s.via, s.proven], [false, true, 'code', true]);
+  assert.equal(repo.getSetting('plan.code', null) !== null, true, '同期のアカウントに渡すため残す');
+  assert.throws(() => plan.redeem('PN1-AAAA'), /形が違います|使えません/);
+});
+
 test('無料版：資料は 3 つ・ノートは 3 つまで。別々に数え、消した資料は数えない。同じ中身はそのまま', async (t) => {
   const {repo, plan, add} = await setup(t);
   for (let i = 0; i < FREE_LIMITS.materials; i++) await add(`a${i}.pdf`);

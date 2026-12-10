@@ -27,7 +27,7 @@ import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../shared/plan.js';
 export const PLAN_SERVER_URL = 'https://api.daigakunote.com';
 
 /** 有料版を買う場所（Stripe の Payment Link。月 300 円のサブスクリプション）。null のあいだは制限をかけない */
-export const PLAN_BUY_URL = null;
+export const PLAN_BUY_URL = 'https://buy.stripe.com/8x200j2rk3XF3fo3QW5sA00';
 
 /** 証明の期限のこの日数前から、サーバーに更新を頼む */
 const RENEW_DAYS = 7;
@@ -122,7 +122,9 @@ export function createPlan({
     return {
       enforced,
       paid,
-      via: !enforced ? null : live.includes(subPass) ? 'sub' : live.includes(invite) ? 'code' : null,
+      via: live.includes(subPass) ? 'sub' : live.includes(invite) ? 'code' : null,
+      // 証明を持っている（制限をかける前でも：同期のサーバーに置ける量が 5 GB になる。docs/SYNC.md §18）
+      proven: live.length > 0,
       code: code ? maskCode(code) : null,
       expiresAt: best?.expiresAt?.toISOString() ?? null,
       expired: !!best?.expired && live.length === 0,
@@ -185,7 +187,8 @@ export function createPlan({
     status,
     room,
     redeem(text) {
-      if (!enforced) throw new Error('この版では招待コードはまだ使えません');
+      // 制限をかける前でも、招待コードは入れられる（同期のサーバーに置ける量が 5 GB になる）
+      if (!inviteKey) throw new Error('この版では招待コードはまだ使えません');
       const v = verifyCode(text, {publicKeys: [inviteKey], now: now()});
       if (!v.ok) throw new Error(v.message);
       if (v.expired) throw new Error('このコードは期限が切れています');
