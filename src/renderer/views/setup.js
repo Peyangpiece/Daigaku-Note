@@ -213,8 +213,8 @@ function stepProfile(data, n) {
     ${
       data.plan?.enforced
         ? `<h3 class="su-sub">招待コード（任意）</h3>
-    <p class="muted">開発者から受け取った有料版のコードがあれば入れてください。なければ無料版（入れられる資料 ${data.plan.limits.materials} つ・ノート ${data.plan.limits.notes} つまで。大学の LMS からの自動の取り込みはなし）で始まります。あとで 設定 → 情報 →「プラン」からも入れられます。</p>
-    ${data.plan.paid ? `<p role="status">有料版です（コード ${esc(data.plan.code ?? '')}）</p>` : `<input class="input" id="su-plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="招待コード" value="${esc(draft.planCode ?? '')}">`}`
+    <p class="muted">開発者から受け取った招待コードがあれば入れてください。なければ無料版（入れられる資料 ${data.plan.limits.materials} つ・ノート ${data.plan.limits.notes} つまで。大学の LMS からの自動の取り込みはなし）で始まります。有料版（月 300 円）は、あとで 設定 → 情報 →「プラン」から申し込めます。</p>
+    ${data.plan.paid ? '<p role="status">有料版です</p>' : `<input class="input" id="su-plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="招待コード" value="${esc(draft.planCode ?? '')}">`}`
         : ''
     }
     <div class="actions"><button class="btn btn--primary" id="su-profile" ${role && uses.length && (role !== 'student' || university.trim()) ? '' : 'disabled'}>次へ</button></div>`;

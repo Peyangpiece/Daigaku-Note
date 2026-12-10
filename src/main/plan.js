@@ -1,6 +1,8 @@
-// 有料版のコードを確かめる（v0.34.0。docs/PLAN.md）。パソコンのアプリだけ（main.js が ctx.plan を作る。iPad のアプリは作らない）。
-// コードは開発者が自分の Mac にある秘密鍵で署名したもの（scripts/plan-code.mjs）。アプリは公開鍵で署名を確かめるだけで、
-// どこにも問い合わせない（サーバーがない）。秘密鍵はリポジトリに入れない。公開鍵がまだなければ、無料版の制限はかけない
+// 無料版と有料版（v0.34.0・サブスクリプションは v0.35.0。docs/PLAN.md）。パソコンのアプリだけ（main.js が ctx.plan を作る。
+// iPad のアプリは作らない）。有料版の証明は 2 つ：
+//   ・招待コード（plan.code）：開発者が自分の Mac にある秘密鍵で署名したもの（scripts/plan-code.mjs）
+//   ・サブスクリプション（plan.sub）：支払いのあと、サーバー（server/plan-worker）が期間の終わりまでの証明に署名して渡す
+// アプリは公開鍵で署名を確かめるだけ。秘密鍵はリポジトリに入れない。買う場所（PLAN_BUY_URL）がまだなければ、無料版の制限はかけない
 import crypto from 'node:crypto';
 import {
   CODE_PREFIX,
@@ -17,11 +19,23 @@ import {
   FREE_LIMITS
 } from '../shared/plan.js';
 
-/** 公開鍵（Ed25519 の 32 バイトを base64 で）。null のあいだは制限をかけない（鍵を作ってからここに入れる） */
-export const PLAN_PUBLIC_KEY = null;
+/** 招待コードの公開鍵（Ed25519 の 32 バイトを base64 で） */
+export const PLAN_PUBLIC_KEY = 'JrnrmUfBsC9/Dt+/hCS6OZjbdE1xI/nn7ByEGqg727Y=';
 
-/** 有料版のコードを入れる・買う場所（Stripe の Payment Link）。null なら「買う」を出さない */
+/** サーバー（server/plan-worker）が出す証明の公開鍵 */
+export const PLAN_SERVER_PUBLIC_KEY = 'F12BOOfPbcrQI5REX3rO5+nUCwerucMnNGEqhnIYkEQ=';
+
+/** サーバーの場所 */
+export const PLAN_SERVER_URL = 'https://api.daigakunote.com';
+
+/** 有料版を買う場所（Stripe の Payment Link。月 300 円のサブスクリプション）。null のあいだは制限をかけない */
 export const PLAN_BUY_URL = null;
+
+/** 証明の期限のこの日数前から、サーバーに更新を頼む */
+const RENEW_DAYS = 7;
+/** 支払いの画面を開いてから、この日数のあいだは「支払いの完了」を待つ */
+const PENDING_DAYS = 7;
+const DAY = 86400000;
 
 const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
 
@@ -37,7 +51,7 @@ export function publicKeyFrom(base64) {
  * コードを読んで署名を確かめる。戻り：{ok: true, id, expiresAt: Date, expired} か {ok: false, message}
  * （期限切れでも署名が正しければ ok: true・expired: true。画面で「期限が切れています」と出すため）
  */
-export function verifyCode(text, {publicKey, now = new Date()}) {
+export function verifyCode(text, {publicKey, publicKeys = [publicKey], now = new Date()}) {
   const bytes = fromBase32(normalizeCode(text));
   if (!bytes || bytes.length !== PAYLOAD_BYTES + SIGNATURE_BYTES)
     return {ok: false, message: 'コードの形が違います。もう一度確かめてください'};
@@ -46,7 +60,7 @@ export function verifyCode(text, {publicKey, now = new Date()}) {
   const info = decodePayload(payload);
   let good = false;
   try {
-    good = !!info && !!publicKey && crypto.verify(null, payload, publicKey, sig);
+    good = !!info && publicKeys.some((k) => !!k && crypto.verify(null, payload, k, sig));
   } catch {
     good = false;
   }
@@ -59,47 +73,122 @@ export function verifyCode(text, {publicKey, now = new Date()}) {
 const maskCode = (code) => `${CODE_PREFIX}…${code.slice(-4)}`;
 
 /**
- * プランの状態と制限。repo：設定（plan.code）と資料の数。publicKey：base64（既定は PLAN_PUBLIC_KEY）
- *   status()        → {enforced, paid, expiresAt, expired, code, usage, limits, buyUrl}
- *   redeem(text)    → コードを入れる（正しく期限内なら保存して status を返す。違えば例外）
- *   remove()        → コードを外す
+ * プランの状態と制限。repo：設定（plan.code・plan.sub・plan.pending）と資料の数
+ *   status()        → {enforced, paid, via, expiresAt, expired, code, sub, pending, usage, limits, buyUrl}
+ *   redeem(text)    → 招待コードを入れる（正しく期限内なら保存して status を返す。違えば例外）
+ *   remove()        → 招待コードを外す
+ *   buy()           → 支払いの画面の URL を作る（アプリの番号を付ける。支払いが済むと refresh() で有料版になる）
+ *   refresh()       → サーバーに聞く：支払いが済んだか・期限が近い証明の更新。つながらなければ何もしない
+ *   portal()        → サブスクリプションの管理画面（Stripe）の URL
  *   check(what)     → 'materials'・'notes' を 1 つ足せるか。足せなければ例外（LIMIT_MESSAGE）
  *   room(what)      → あといくつ足せるか（有料版・制限なしは Infinity）
  *   lmsAllowed()    → 大学の LMS からの自動の取り込みを使えるか
  */
-export function createPlan({repo, publicKey = PLAN_PUBLIC_KEY, buyUrl = PLAN_BUY_URL, now = () => new Date()}) {
-  const key = publicKeyFrom(publicKey);
-  const enforced = !!key;
-  const current = () => {
+export function createPlan({
+  repo,
+  publicKey = PLAN_PUBLIC_KEY,
+  serverKey = PLAN_SERVER_PUBLIC_KEY,
+  serverUrl = PLAN_SERVER_URL,
+  buyUrl = PLAN_BUY_URL,
+  fetch: fetchFn = globalThis.fetch,
+  now = () => new Date()
+}) {
+  const inviteKey = publicKeyFrom(publicKey);
+  const subKey = publicKeyFrom(serverKey);
+  const enforced = !!buyUrl && !!inviteKey && !!subKey;
+  const verify = (code, key) => {
+    if (!code || !key) return null;
+    const v = verifyCode(code, {publicKeys: [key], now: now()});
+    return v.ok ? v : null;
+  };
+  const read = () => {
     const code = repo.getSetting('plan.code', null);
-    if (!code || !enforced) return {code: null, verified: null};
-    const v = verifyCode(code, {publicKey: key, now: now()});
-    return {code, verified: v.ok ? v : null};
+    const sub = repo.getSetting('plan.sub', null);
+    return {
+      code,
+      invite: verify(code, inviteKey),
+      sub: sub && typeof sub === 'object' ? sub : null,
+      subPass: sub && typeof sub === 'object' ? verify(sub.token, subKey) : null
+    };
+  };
+  const pending = () => {
+    const p = repo.getSetting('plan.pending', null);
+    if (!p?.ref || !(now().getTime() - Date.parse(p.at) < PENDING_DAYS * DAY)) return null;
+    return p;
   };
   const status = () => {
-    const {code, verified} = current();
-    const paid = !enforced || (!!verified && !verified.expired);
+    const {code, invite, sub, subPass} = read();
+    const live = [subPass, invite].filter((v) => v && !v.expired);
+    const best = live.sort((a, b) => b.expiresAt - a.expiresAt)[0] ?? subPass ?? invite ?? null;
+    const paid = !enforced || live.length > 0;
     return {
       enforced,
       paid,
+      via: !enforced ? null : live.includes(subPass) ? 'sub' : live.includes(invite) ? 'code' : null,
       code: code ? maskCode(code) : null,
-      expiresAt: verified?.expiresAt?.toISOString() ?? null,
-      expired: !!verified?.expired,
+      expiresAt: best?.expiresAt?.toISOString() ?? null,
+      expired: !!best?.expired && live.length === 0,
+      sub: sub ? {status: sub.status ?? null, cancelAtPeriodEnd: !!sub.cancelAtPeriodEnd} : null,
+      pending: !!pending() && !sub,
       usage: planUsage(repo.db),
       limits: {...FREE_LIMITS},
-      buyUrl
+      buyUrl: enforced ? buyUrl : null
     };
   };
   const room = (what) => {
     const s = status();
     return roomFor(s, s.usage, what);
   };
+  const post = async (path, body) => {
+    const res = await fetchFn(`${serverUrl}${path}`, {
+      method: 'POST',
+      headers: {'Content-Type': 'application/json'},
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(15000)
+    });
+    const data = await res.json().catch(() => ({}));
+    return {status: res.status, ok: res.ok, data};
+  };
+  const saveSub = (sub, key, d) => {
+    if (!verify(d?.token, subKey)) return false;
+    repo.setSetting('plan.sub', {
+      sub,
+      key,
+      token: d.token,
+      status: d.status ?? null,
+      cancelAtPeriodEnd: !!d.cancelAtPeriodEnd
+    });
+    return true;
+  };
+  let busy = null;
+  const refreshOnce = async () => {
+    if (!enforced || !fetchFn) return status();
+    const {sub, subPass} = read();
+    try {
+      if (!sub) {
+        const p = pending();
+        if (p) {
+          const r = await post('/claim', {ref: p.ref});
+          if (r.ok && r.data?.token && saveSub(r.data.sub, p.ref, r.data)) repo.setSetting('plan.pending', null);
+        } else if (repo.getSetting('plan.pending', null)) repo.setSetting('plan.pending', null);
+      } else if (!subPass || subPass.expiresAt.getTime() - now().getTime() < RENEW_DAYS * DAY) {
+        const r = await post('/renew', {sub: sub.sub, key: sub.key});
+        if (r.ok) saveSub(sub.sub, sub.key, r.data);
+        // 解約して期間が終わった・別のサブスクリプションになった：持っている証明の期限までは有料版のまま
+        else if ((r.status === 410 || r.status === 403) && (!subPass || subPass.expired))
+          repo.setSetting('plan.sub', null);
+      }
+    } catch {
+      // つながらない：次の機会にまた聞く（持っている証明の期限までは有料版のまま）
+    }
+    return status();
+  };
   return {
     status,
     room,
     redeem(text) {
-      if (!enforced) throw new Error('この版では有料版のコードはまだ使えません');
-      const v = verifyCode(text, {publicKey: key, now: now()});
+      if (!enforced) throw new Error('この版では招待コードはまだ使えません');
+      const v = verifyCode(text, {publicKeys: [inviteKey], now: now()});
       if (!v.ok) throw new Error(v.message);
       if (v.expired) throw new Error('このコードは期限が切れています');
       repo.setSetting('plan.code', toBase32(fromBase32(normalizeCode(text))));
@@ -108,6 +197,26 @@ export function createPlan({repo, publicKey = PLAN_PUBLIC_KEY, buyUrl = PLAN_BUY
     remove() {
       repo.setSetting('plan.code', null);
       return status();
+    },
+    buy() {
+      if (!enforced) throw new Error('この版ではまだ有料版を買えません');
+      const ref = crypto.randomBytes(24).toString('base64url');
+      repo.setSetting('plan.pending', {ref, at: now().toISOString()});
+      const url = new URL(buyUrl);
+      url.searchParams.set('client_reference_id', ref);
+      return {url: url.toString()};
+    },
+    refresh() {
+      busy ??= refreshOnce().finally(() => (busy = null));
+      return busy;
+    },
+    async portal() {
+      const {sub} = read();
+      if (!sub) throw new Error('サブスクリプションがありません');
+      const r = await post('/portal', {sub: sub.sub, key: sub.key}).catch(() => null);
+      if (!r?.ok || !/^https:\/\//.test(r.data?.url ?? ''))
+        throw new Error('管理画面を開けませんでした。時間をおいてもう一度試してください');
+      return {url: r.data.url};
     },
     check(what) {
       if (room(what) < 1) throw Object.assign(new Error(LIMIT_MESSAGE[what]), {code: 'plan-limit'});

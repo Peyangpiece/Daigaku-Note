@@ -353,7 +353,12 @@ app.whenReady().then(async () => {
       }
     }
     // 無料版と有料版（パソコンのアプリだけ。main/plan.js・docs/PLAN.md）
-    ctx.plan = createPlan({repo});
+    // サーバーへの問い合わせは net.fetch（OS のプロキシの設定に従う）。支払いが済んだか・期限が近い証明の更新を、
+    // 起動の少しあとと 6 時間ごとに聞く（つながらなければ次に回す）
+    ctx.plan = createPlan({repo, fetch: (url, init) => net.fetch(url, init)});
+    const refreshPlan = () => ctx.plan.refresh().catch((e) => log.warn(`プランの確認に失敗しました: ${e.message}`));
+    setTimeout(refreshPlan, 15_000).unref?.();
+    setInterval(refreshPlan, 6 * 3600_000).unref?.();
     ctx.files = new FileManager({
       plan: () => ctx.plan,
       repo,

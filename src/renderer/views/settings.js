@@ -339,8 +339,10 @@ function consentLine(c) {
 }
 
 /**
- * プラン（無料版・有料版。パソコンのアプリだけ。main/plan.js・docs/PLAN.md）：今のプランと使っている数、有料版のコードを入れる・外す
+ * プラン（無料版・有料版。パソコンのアプリだけ。main/plan.js・docs/PLAN.md）：今のプランと使っている数、
+ * 有料版を買う（月 300 円のサブスクリプション）・管理する、招待コードを入れる・外す
  */
+let planWait = null;
 export async function renderPlan(box, st = null) {
   if (!box?.isConnected) return;
   const s = st ?? (await api['plan.status']());
@@ -352,32 +354,75 @@ export async function renderPlan(box, st = null) {
   const until = s.expiresAt ? new Date(new Date(s.expiresAt).getTime() - 1).toLocaleDateString('ja-JP') : '';
   const used = (what, label) =>
     `<li>${label}：${s.usage[what]} / ${s.limits[what]}${s.usage[what] >= s.limits[what] ? ' <span class="muted">（これ以上は増やせません）</span>' : ''}</li>`;
-  box.innerHTML = `
-    ${
-      s.paid
-        ? `<p><strong>有料版</strong>（${esc(until)} まで）</p><p class="muted">コード ${esc(s.code)}</p>`
-        : `<p><strong>無料版</strong>${s.expired ? '<span class="muted">（有料版のコードの期限が切れました）</span>' : ''}</p>
+  const head = !s.paid
+    ? `<p><strong>無料版</strong>${s.expired ? '<span class="muted">（有料版の期限が切れました）</span>' : ''}</p>
       <ul style="padding-left: 1.2em">${used('materials', '入れた資料')}${used('notes', 'ノート')}<li>大学の LMS からの自動の取り込み：有料版だけ</li></ul>
       <p class="muted">すでに持っている資料とノートは、数を超えていてもそのまま使えます。</p>`
-    }
-    <div class="about__row"><input class="input" id="plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="有料版のコード"><button type="button" class="btn btn--small" data-plan-redeem>${s.paid ? 'コードを入れ直す' : '有料版にする'}</button></div>
-    <div class="about__row">${s.buyUrl ? `<button type="button" class="btn btn--small btn--quiet" data-action="open-external" data-url="${esc(s.buyUrl)}">有料版を買う</button>` : ''}${s.code ? '<button type="button" class="btn btn--small btn--quiet" data-plan-remove>コードを外す</button>' : ''}</div>`;
-  box.querySelector('[data-plan-redeem]').onclick = async () => {
+    : s.via === 'sub'
+      ? `<p><strong>有料版</strong>（サブスクリプション・月 300 円）</p><p class="muted">${
+          s.sub?.cancelAtPeriodEnd ? `解約済み：${esc(until)} まで有料版です` : `次の更新：${esc(until)} ごろ`
+        }</p>`
+      : `<p><strong>有料版</strong>（招待コード・${esc(until)} まで）</p><p class="muted">コード ${esc(s.code)}</p>`;
+  const buy =
+    !s.sub && s.buyUrl
+      ? `<button type="button" class="btn btn--small" data-plan-buy>有料版にする（月 300 円）</button>`
+      : '';
+  const manage = s.sub
+    ? '<button type="button" class="btn btn--small btn--quiet" data-plan-portal>サブスクリプションを管理</button>'
+    : '';
+  const waiting = s.pending
+    ? '<p class="muted" data-plan-wait>支払いの画面をブラウザで開きました。支払いが済むと、数秒で有料版になります。</p>'
+    : '';
+  box.innerHTML = `${head}${waiting}
+    <div class="about__row">${buy}${manage}</div>
+    <details${s.code ? ' open' : ''}><summary class="muted">招待コードをお持ちの方</summary>
+      <div class="about__row"><input class="input" id="plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="招待コード"><button type="button" class="btn btn--small" data-plan-redeem>${s.code ? 'コードを入れ直す' : 'コードを入れる'}</button>${s.code ? '<button type="button" class="btn btn--small btn--quiet" data-plan-remove>コードを外す</button>' : ''}</div>
+    </details>`;
+  const on = (sel, fn) => {
+    const el = box.querySelector(sel);
+    if (el) el.onclick = fn;
+  };
+  on('[data-plan-buy]', async () => {
+    const r = await api['plan.buy']();
+    if (r?.error) return toast(r.error, {error: true});
+    renderPlan(box, r);
+  });
+  on('[data-plan-portal]', async () => {
+    const r = await api['plan.portal']();
+    if (r?.error) return toast(r.error, {error: true});
+    toast('ブラウザで管理画面を開きました。解約やカードの変更ができます');
+  });
+  on('[data-plan-redeem]', async () => {
     const r = await api['plan.redeem']({code: box.querySelector('#plan-code').value});
     if (r?.error) return toast(r.error, {error: true});
     toast('有料版になりました');
     renderPlan(box, r);
     reload().catch(() => {});
-  };
-  const rm = box.querySelector('[data-plan-remove]');
-  if (rm)
-    rm.onclick = async () => {
-      if (!(await confirmDialog('有料版のコードを外しますか？ 外すと無料版に戻ります。', {ok: '外す', danger: true})))
-        return;
-      const r = await api['plan.remove']();
-      if (r?.error) return toast(r.error, {error: true});
-      renderPlan(box, r);
-    };
+  });
+  on('[data-plan-remove]', async () => {
+    if (
+      !(await confirmDialog('招待コードを外しますか？ ほかに有料版の証明がなければ無料版に戻ります。', {
+        ok: '外す',
+        danger: true
+      }))
+    )
+      return;
+    const r = await api['plan.remove']();
+    if (r?.error) return toast(r.error, {error: true});
+    renderPlan(box, r);
+  });
+  // 支払いを待つあいだは 4 秒ごとに聞く（この画面を閉じたらやめる。アプリは 6 時間ごとにも聞く）
+  clearTimeout(planWait);
+  if (s.pending)
+    planWait = setTimeout(async () => {
+      if (!box.isConnected) return;
+      const r = await api['plan.refresh']();
+      if (r?.via === 'sub' && !r.error) {
+        toast('有料版になりました。ありがとうございます');
+        reload().catch(() => {});
+      }
+      renderPlan(box, r?.error ? null : r);
+    }, 4000);
 }
 
 /**
