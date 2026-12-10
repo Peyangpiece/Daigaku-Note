@@ -127,6 +127,8 @@ const INVOKE = [
   'annotation.memorize',
   'cloud.status',
   'cloud.link',
+  'cloud.deleteAccount',
+  'cloud.usage',
   'cloud.unlink',
   'cloud.push',
   'cloud.pull',

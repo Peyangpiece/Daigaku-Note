@@ -356,7 +356,11 @@ app.whenReady().then(async () => {
     // サーバーへの問い合わせは net.fetch（OS のプロキシの設定に従う）。支払いが済んだか・期限が近い証明の更新を、
     // 起動の少しあとと 6 時間ごとに聞く（つながらなければ次に回す）
     ctx.plan = createPlan({repo, fetch: (url, init) => net.fetch(url, init)});
-    const refreshPlan = () => ctx.plan.refresh().catch((e) => log.warn(`プランの確認に失敗しました: ${e.message}`));
+    const refreshPlan = () =>
+      ctx.plan
+        .refresh()
+        .catch((e) => log.warn(`プランの確認に失敗しました: ${e.message}`))
+        .then(() => ctx.cloud?.syncPlan()); // 同期のアカウントにも渡す（置ける量が 5 GB になる）
     setTimeout(refreshPlan, 15_000).unref?.();
     setInterval(refreshPlan, 6 * 3600_000).unref?.();
     ctx.files = new FileManager({
@@ -451,7 +455,7 @@ app.whenReady().then(async () => {
     // 手書きの文字の読み取り（Mac だけ。Apple の文字認識。main/ink-ocr.js・shared/ink-text.js）
     ctx.inkRecognize = createInkOcr({bin: inkOcrPath({root: app.getAppPath()})}) ?? undefined;
     registerIpc(ctx, {getWindow: () => win});
-    // Google ドライブでそろえる（docs/SYNC.md）。連携しているあいだは 30 分ごとに変わったものを送る
+    // 同期のサーバーでそろえる（docs/SYNC.md §18）。ログインしているあいだは 30 分ごとに変わったものを送る
     const {DatabaseSync} = await import('node:sqlite');
     /**
      * iPad で書いたものがドライブに届いた（docs/SYNC.md §14）。このパソコンで何も書いていなければ取り込むかだけ聞き、
@@ -497,7 +501,8 @@ app.whenReady().then(async () => {
       readMaterial: async (m) =>
         /\.pdf$/i.test(m.path) ? (await readBase(m, path.join(userData, 'originals'))).bytes : fsp.readFile(m.path),
       userData,
-      openExternal: (url) => shell.openExternal(url),
+      // 有料版の証明（招待コード・サブスクリプションの証明）。同期のアカウントに渡す（docs/SYNC.md §18）
+      planProofs: () => [repo.getSetting('plan.code', null), repo.getSetting('plan.sub', null)?.token],
       // iPad のデータを取り込むとき（docs/SYNC.md §12）：資料の保存先・データベースを開く・知っている版
       rootDir: () => ctx.rootDir(),
       openDb: (file) => new DatabaseSync(file),

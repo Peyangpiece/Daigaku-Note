@@ -1,18 +1,15 @@
-// iPad アプリの「パソコンなしで使う」（docs/SYNC.md 段階 2）：鍵の QR、Google のログイン（iOS のクライアント・PKCE）、
-// パソコンが送ったものをドライブから読み込む（パソコンの送り出し createPusher で実際に作ったものを読む）
+// iPad アプリの「パソコンなしで使う」（docs/SYNC.md 段階 2）：鍵の印、
+// パソコンが送ったものを同期のサーバーから読み込む（パソコンの送り出し createPusher で実際に作ったものを読む）
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import path from 'node:path';
-import {createHash} from 'node:crypto';
 import {createPusher} from '../src/main/cloud/sync.js';
 import {newMasterKey, fingerprint as pcFingerprint} from '../src/main/cloud/keys.js';
 import {openBlob} from '../src/shared/vault.js';
 import {deriveKeys, fingerprint} from '../src/shared/vault-keys.js';
 import {pull, wanted} from '../ipad/src/cloud/pull.js';
-import {codeOf, createDriveReader, emailOf, exchange, refresh, startLogin} from '../ipad/src/cloud/google.js';
-import {GOOGLE_IOS} from '../src/shared/google-client.js';
 import {fromB64, toB64} from '../ipad/src/cloud/native.js';
 
 /** ドライブの代わり（パソコンの送り出しと iPad の読み込みの両方が使う） */
@@ -146,71 +143,6 @@ test('読み込み：ドライブの中身がすり替えられていたら置�
   const store = memStore();
   await assert.rejects(pull({drive, store, master}));
   assert.ok(!store.m.has('manifest')); // 目録は置かない（途中のものは次に読み直す）
-});
-
-test('Google のログイン：PKCE の URL（iOS のクライアントの戻り先・code_challenge は verifier の SHA-256）', () => {
-  const {url, verifier, state} = startLogin();
-  const q = new URL(url).searchParams;
-  assert.equal(q.get('client_id'), GOOGLE_IOS.clientId);
-  assert.equal(q.get('redirect_uri'), GOOGLE_IOS.redirectUri);
-  assert.ok(GOOGLE_IOS.redirectUri.startsWith(`${GOOGLE_IOS.scheme}:/`));
-  assert.equal(q.get('code_challenge_method'), 'S256');
-  assert.equal(q.get('code_challenge'), createHash('sha256').update(verifier).digest('base64url'));
-  assert.equal(q.get('state'), state);
-  assert.match(q.get('scope'), /drive\.appdata/);
-  // 戻ってきた URL
-  assert.equal(codeOf(`${GOOGLE_IOS.redirectUri}?state=${state}&code=C1`, state), 'C1');
-  assert.equal(codeOf('https://example.com/?code=x', state), null);
-  assert.throws(() => codeOf(`${GOOGLE_IOS.redirectUri}?state=other&code=C1`, state), /不正/);
-  assert.throws(() => codeOf(`${GOOGLE_IOS.redirectUri}?error=access_denied&state=${state}`, state), /やめられ/);
-});
-
-test('Google のログイン：code をトークンに替える（秘密は送らない）・取り直す・失敗を言葉にする', async () => {
-  const sent = [];
-  const idToken = `x.${Buffer.from(JSON.stringify({email: 'a@example.com'})).toString('base64url')}.y`;
-  const http = {
-    post: async (url, body) => {
-      const p = Object.fromEntries(new URLSearchParams(body));
-      sent.push(p);
-      if (p.grant_type === 'authorization_code')
-        return {status: 200, json: {refresh_token: 'R', access_token: 'A', expires_in: 3600, id_token: idToken}};
-      if (p.refresh_token === 'BAD') return {status: 400, json: {error: 'invalid_grant'}};
-      return {status: 200, json: {access_token: 'A2', expires_in: 3600}};
-    }
-  };
-  const r = await exchange(http, {code: 'C', verifier: 'V'});
-  assert.deepEqual([r.refreshToken, r.accessToken, r.email], ['R', 'A', 'a@example.com']);
-  assert.equal(sent[0].code_verifier, 'V');
-  assert.equal(sent[0].redirect_uri, GOOGLE_IOS.redirectUri);
-  assert.ok(!('client_secret' in sent[0]));
-  assert.equal((await refresh(http, {refreshToken: 'R'})).accessToken, 'A2');
-  await assert.rejects(refresh(http, {refreshToken: 'BAD'}), /invalid_grant/);
-  assert.equal(emailOf('broken'), null);
-});
-
-test('ドライブを読む：一覧のページ送り・401 で 1 度だけ取り直す・中身はバイト列', async () => {
-  const tokens = [];
-  let first = true;
-  const http = {
-    get: async (url, headers, binary) => {
-      if (first) {
-        first = false;
-        return {status: 401};
-      }
-      if (binary) return {status: 200, bytes: new Uint8Array([1, 2, 3])};
-      const page = new URL(url).searchParams.get('pageToken');
-      return page
-        ? {status: 200, json: {files: [{id: '2', name: 'b', size: '2'}]}}
-        : {status: 200, json: {files: [{id: '1', name: 'a', size: '1'}], nextPageToken: 'P'}};
-    }
-  };
-  const d = createDriveReader({http, getToken: async (fresh) => (tokens.push(fresh), fresh ? 'NEW' : 'OLD')});
-  assert.deepEqual(await d.list(), [
-    {id: '1', name: 'a', size: 1},
-    {id: '2', name: 'b', size: 2}
-  ]);
-  assert.deepEqual(tokens.slice(0, 2), [false, true]);
-  assert.deepEqual(await d.get('1'), new Uint8Array([1, 2, 3]));
 });
 
 test('base64（アプリの中のファイルとのやりとり）：大きなものも行き来する', () => {

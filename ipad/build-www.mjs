@@ -10,8 +10,7 @@ mkdirSync(www, {recursive: true});
 cpSync(path.join(here, 'src'), www, {recursive: true});
 // パソコンと同じ部品（暗号化・鍵・Google のクライアント ID）：src/shared の中継を本体に置き換える
 const shared = path.join(here, '..', 'src', 'shared');
-for (const f of ['vault.js', 'vault-keys.js', 'google-client.js', 'keyring.js'])
-  cpSync(path.join(shared, f), path.join(www, 'shared', f));
+for (const f of ['vault.js', 'vault-keys.js', 'keyring.js']) cpSync(path.join(shared, f), path.join(www, 'shared', f));
 
 // ---- パソコンなしで使う（docs/SYNC.md §8）：パソコンの画面と窓口を、パソコンと同じ画面（iPad）と同じ並び（/m/p/…）で入れる ----
 const repo = path.join(here, '..');

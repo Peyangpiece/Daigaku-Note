@@ -1,4 +1,4 @@
-// iPad アプリ：Google ドライブから、パソコンが置いたもの（目録・データベース・資料・アプリのファイル）を読み込んで、この iPad に置く
+// iPad アプリ：同期のサーバー（docs/SYNC.md §18）から、パソコンが置いたもの（目録・データベース・資料・アプリのファイル）を読み込んで、この iPad に置く
 // （docs/SYNC.md §4）。暗号化したまま置き、使うときに開く。変わったもの・まだないものだけ読む。副作用は渡した drive・store だけ
 import {openBlob, openJson} from '../shared/vault.js';
 import {deriveKeys} from '../shared/vault-keys.js';
@@ -27,7 +27,7 @@ export async function pull({drive, store, master, onProgress = () => {}}) {
   const byName = new Map(remote.map((f) => [f.name, f]));
   const mf = byName.get(MANIFEST);
   if (!mf)
-    throw new Error('Google ドライブにまだデータがありません。パソコンの 設定 → データ で「いま送る」を押してください');
+    throw new Error('同期のサーバーにまだデータがありません。パソコンの 設定 → データ で「いま送る」を押してください');
   const blob = await drive.get(mf.id);
   let manifest;
   try {
@@ -55,7 +55,7 @@ export async function pull({drive, store, master, onProgress = () => {}}) {
     const f = byName.get(name);
     if (!f)
       throw new Error(
-        'Google ドライブのデータが欠けています。パソコンで「いま送る」を押してから、もう一度読み込んでください'
+        '同期のサーバーのデータが欠けています。パソコンで「いま送る」を押してから、もう一度読み込んでください'
       );
     const b = await drive.get(f.id);
     openBlob(keys.enc, b, name); // 開けるか確かめる（壊れた・すり替えたものは置かない）

@@ -1,7 +1,7 @@
 // iPad のデータをこのパソコンに取り込む（docs/SYNC.md §12）。iPad だけで使っていた人が、あとでパソコンを使い始めるとき。
 // ドライブの目録（iPad が送ったもの）から、データベース・資料・アプリのファイルを読み、このパソコンの場所に置き直す。
 // データベースは backup.js の読み込み（復元）と同じく、次の起動で入れ替える（いまのものは before-restore として残す）。
-// このパソコンだけの設定（保存先・Google との連携・フォルダの見張り・スマホ・LMS の同期など）は、パソコンのものを残す
+// このパソコンだけの設定（保存先・同期のログイン・フォルダの見張り・スマホ・LMS の同期など）は、パソコンのものを残す
 import {existsSync, promises as fsp} from 'node:fs';
 import path from 'node:path';
 import {createHash} from 'node:crypto';
@@ -102,7 +102,7 @@ export async function adoptDrive({
   const remote = await drive.list();
   const byName = new Map(remote.map((f) => [f.name, f]));
   const mf = byName.get(MANIFEST);
-  if (!mf) throw new Error('Google ドライブにデータがありません');
+  if (!mf) throw new Error('同期のサーバーにデータがありません');
   const manifest = openJson(keys.enc, await drive.get(mf.id), MANIFEST);
   const origin = manifest.origin === 'ipad' ? 'ipad' : 'pc'; // 前の版のパソコンは種類を書いていない
   if (!origins.includes(origin)) throw new Error('ドライブのデータは iPad が送ったものではありません');
@@ -113,7 +113,7 @@ export async function adoptDrive({
     const f = byName.get(name);
     if (!f)
       throw new Error(
-        `Google ドライブのデータが欠けています。${origin === 'ipad' ? 'iPad' : '送ったパソコン'}で「いま送る」を押してから、もう一度取り込んでください`
+        `同期のサーバーのデータが欠けています。${origin === 'ipad' ? 'iPad' : '送ったパソコン'}で「いま送る」を押してから、もう一度取り込んでください`
       );
     return openBlob(keys.enc, await drive.get(f.id), name);
   };

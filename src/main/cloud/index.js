@@ -1,17 +1,22 @@
-// Google ドライブでそろえる（docs/SYNC.md）：連携する・外す・送る。連携しているあいだは 30 分ごとに変わったものを送る。
-// トークンと鍵は secrets.js（OS の仕組みで暗号化）に置く：cloud.google（更新用のトークン）・cloud.key（中身を包む元の鍵）
+// 同期のサーバーでそろえる（docs/SYNC.md §18）：ログインする・外す・送る。ログインしているあいだは 30 分ごとに変わったものを送る。
+// ログインの印と鍵は secrets.js（OS の仕組みで暗号化）に置く：cloud.session（ログインの印）・cloud.key（中身を包む元の鍵）
 import os from 'node:os';
-import {GOOGLE_DESKTOP, googleReady} from '../../shared/google-client.js';
 import {fromB64, toB64} from '../../shared/mobile-wire.js';
-import {createDrive, loginLoopback, refreshAccess, revoke} from './google.js';
+import {authKey, createSyncServer, emailProblem, fetchHttp, normalizeEmail} from '../../shared/cloud-server.js';
 import {deriveKeys, fingerprint, newMasterKey} from './keys.js';
 import {createRelay} from '../../shared/relay.js';
 import {LAN_NAME, verifyRing} from '../../shared/doorbell.js';
 import {sealJson} from '../../shared/vault.js';
 import {createPusher} from './sync.js';
 import {ADOPTED, adoptDrive} from './adopt.js';
-import {loadClientSecret} from './client-secret.js';
-import {KEYRING, keyringBytes, makeKeyring, openKeyring, readKeyringBytes} from '../../shared/keyring.js';
+import {
+  KEYRING,
+  keyringBytes,
+  makeKeyring,
+  openKeyring,
+  passphraseProblem,
+  readKeyringBytes
+} from '../../shared/keyring.js';
 
 export const PUSH_EVERY_MS = 30 * 60 * 1000;
 /** 行ごとの変更を受け渡す間隔（docs/SYNC.md §16）。iPad で書いたものが、だいたいこの間隔で届く */
@@ -20,7 +25,7 @@ const CLEANUP_EVERY_MS = 6 * 3600 * 1000;
 
 /**
  * @param {{repo, secrets, exportDb, materials, readMaterial, userData, openExternal, rootDir?, openDb?, maxVersion?,
- *   log?, fetch?, config?, onChange?}} deps
+ *   log?, fetch?, serverUrl?, onChange?}} deps
  *   onChange：状態が変わった（画面に出し直す）
  *   rootDir・openDb・maxVersion：iPad のデータを取り込むとき（adopt.js）の資料の保存先・データベースを開く関数・知っている版
  *   contentHash：いまのデータベースの中身の印（content.js。iPad で書いたものを、パソコンの変更を消さずに取り込めるかを見る）
@@ -48,7 +53,6 @@ export function createCloud({
   materials,
   readMaterial,
   userData,
-  openExternal,
   rootDir = () => userData,
   openDb = null,
   maxVersion = Infinity,
@@ -56,13 +60,14 @@ export function createCloud({
   onIpad = () => {},
   log = () => {},
   fetch = globalThis.fetch,
-  config = {...GOOGLE_DESKTOP, clientSecret: GOOGLE_DESKTOP.clientSecret || loadClientSecret()},
+  serverUrl = undefined,
+  // 有料版の証明（PN1-…。招待コード・サブスクリプションの証明）の並び。アカウントに渡すと置ける量が 5 GB になる
+  planProofs = () => [],
   onChange = () => {},
   now = () => new Date(),
   // 行ごとの変更の受け渡し（docs/SYNC.md §16）：{db, device, readFile, hasFile, placeFile, localValues, onRemote}。なければしない
   relayDeps = null
 }) {
-  let access = null; // {accessToken, expiresAt}
   let busy = null; // 送っている最中の Promise
   let timer = null;
   let first = null;
@@ -72,14 +77,9 @@ export function createCloud({
     const k = await secrets.get('cloud.key');
     return k ? fromB64(k) : null;
   };
-  const getToken = async (fresh = false) => {
-    if (!fresh && access && access.expiresAt - Date.now() > 60_000) return access.accessToken;
-    const saved = await secrets.get('cloud.google');
-    if (!saved?.refreshToken) throw new Error('Google と連携していません');
-    access = await refreshAccess({...config, refreshToken: saved.refreshToken, fetch});
-    return access.accessToken;
-  };
-  const drive = createDrive({getToken, fetch});
+  const getToken = async () => (await secrets.get('cloud.session'))?.token ?? null;
+  // サーバーの置き場（ドライブと同じ形：list・get・put・remove）
+  const drive = createSyncServer({http: fetchHttp(fetch), getToken, ...(serverUrl ? {base: serverUrl} : {})});
   /** ドライブの今の目録（prev）は、このパソコンが送ったもの・取り込んだものか */
   const mine = (prev) => {
     const base = repo.getSetting(BASE, null);
@@ -142,6 +142,16 @@ export function createCloud({
     if (!f) return null;
     return {id: f.id, ring: readKeyringBytes(await drive.get(f.id))};
   };
+  const sentProofs = new Set(); // このあいだに渡した証明（同じものは 1 度だけ）
+  async function syncPlan() {
+    for (const code of planProofs() ?? []) {
+      if (!code || sentProofs.has(code)) continue;
+      await drive
+        .linkPlan(code)
+        .then(() => sentProofs.add(code))
+        .catch((e) => log(`cloud plan: ${e.message}`));
+    }
+  }
   const record = (last) => {
     repo.setSetting('cloud.last', last);
     onChange();
@@ -192,7 +202,7 @@ export function createCloud({
     lanAt = Date.now();
   }
   async function relayOnce({inPush = false} = {}) {
-    if (!relayDeps || !account() || !googleReady(config) || (busy && !inPush)) return null;
+    if (!relayDeps || !account() || (busy && !inPush)) return null;
     if (!relayAllowed()) return null;
     const master = await masterKey();
     if (!master) return null;
@@ -270,7 +280,7 @@ export function createCloud({
     async status() {
       const master = await masterKey().catch(() => null);
       return {
-        ready: googleReady(config),
+        ready: true,
         linked: !!account(),
         // 鍵がない（ドライブの合言葉で包んだ鍵を、合言葉で開く前）
         locked: !!account() && !master,
@@ -283,59 +293,92 @@ export function createCloud({
       };
     },
 
-    /** ブラウザで Google にログインして連携する。ドライブにほかの鍵で作ったものがあれば conflict（消すかどうかは画面で聞く） */
-    async link() {
-      if (!googleReady(config)) throw new Error('Google との連携は準備中です');
-      const r = await loginLoopback({...config, openExternal, fetch});
-      await secrets.set('cloud.google', {refreshToken: r.refreshToken});
-      access = {accessToken: r.accessToken, expiresAt: r.expiresAt};
+    /**
+     * メールアドレスと合言葉でログインする（create：アカウントがなければ作る。なければ {unknown: true} を返す）。
+     * 合言葉は、暗号化の鍵を包む合言葉（§9）と同じ。サーバーに鍵があれば同じ合言葉で開き、なければこのパソコンの鍵を包んで置く
+     */
+    async link({email, passphrase, create = false} = {}) {
+      const bad = emailProblem(email);
+      if (bad) throw new Error(bad);
+      if (create) {
+        const weak = passphraseProblem(passphrase);
+        if (weak) throw new Error(weak);
+      }
+      email = normalizeEmail(email);
+      const auth = await authKey(email, passphrase);
+      let r;
+      try {
+        r = await drive.login(email, auth, {create});
+      } catch (e) {
+        if (e.unknown) return {ok: false, unknown: true, email};
+        throw e;
+      }
+      await secrets.set('cloud.session', {token: r.token});
       // 鍵があるのに復号できない（キーチェーンで拒否した・署名が変わった）ときは作り直さない。作り直すと、許可すれば読めた鍵を
-      // 上書きし、ドライブのデータを読めなくなる（v0.32.9）
+      // 上書きし、サーバーのデータを読めなくなる（v0.32.9）
       if (!(await masterKey())) {
         if (secrets.isLocked?.('cloud.key'))
           throw new Error(
-            'ドライブの鍵を読めませんでした。キーチェーンの確認で「許可」してから、もう一度連携してください'
+            '同期の鍵を読めませんでした。キーチェーンの確認で「許可」してから、もう一度ログインしてください'
           );
         await secrets.set('cloud.key', toB64(newMasterKey()));
       }
-      repo.setSetting('cloud.account', {email: r.email, linkedAt: now().toISOString()});
-      // ほかの端末（iPad だけで始めた・ほかのパソコン）が合言葉で鍵を置いていたら、その鍵を使う（合言葉を聞く）
+      repo.setSetting('cloud.account', {email, linkedAt: now().toISOString()});
       const remote = await remoteKeyring().catch(() => null);
       const mine = await masterKey();
-      if (remote && (!mine || fingerprint(mine) !== remote.ring.fp)) {
+      if (remote) {
         repo.setSetting('cloud.keyring', {at: remote.ring.at, fp: remote.ring.fp});
-        if (mine) await secrets.remove('cloud.key');
-        onChange();
-        return {ok: true, email: r.email, needPassphrase: true};
+        if (fingerprint(mine) !== remote.ring.fp) {
+          // ほかの端末が置いた鍵を、同じ合言葉で開いて使う
+          try {
+            await secrets.set('cloud.key', toB64(await openKeyring(remote.ring, passphrase)));
+          } catch {
+            // 鍵の合言葉が、ログインの合言葉と違う（前の版で別々に決めた）：鍵の合言葉を聞く
+            await secrets.remove('cloud.key');
+            onChange();
+            return {ok: true, email, created: r.created, needPassphrase: true};
+          }
+        }
+      } else {
+        // 初めての端末：このパソコンの鍵を合言葉で包んで置く（ほかの端末は同じメールアドレスと合言葉で使える）
+        const ring = await makeKeyring(mine, passphrase, {device: os.hostname(), now: now()});
+        await drive.put(KEYRING, keyringBytes(ring), null);
+        repo.setSetting('cloud.keyring', {at: ring.at, fp: ring.fp});
       }
-      if (remote) repo.setSetting('cloud.keyring', {at: remote.ring.at, fp: remote.ring.fp});
       onChange();
       try {
         await (await pusher()).status();
       } catch (e) {
-        if (/鍵が違う|暗号化した中身ではありません/.test(e.message)) return {ok: true, conflict: true, email: r.email};
+        if (/鍵が違う|暗号化した中身ではありません/.test(e.message))
+          return {ok: true, conflict: true, email, created: r.created};
         throw e;
       }
+      sentProofs.clear();
+      await syncPlan();
       api.push().catch(() => {}); // 最初の送り出しは裏で
-      return {ok: true, email: r.email};
+      return {ok: true, email, created: r.created};
     },
 
-    /** 合言葉を決める・変える（鍵を合言葉で包んでドライブに置く。iPad は Google のログインと合言葉だけで使える） */
+    /** 合言葉を変える（鍵を包み直してサーバーに置き、ログインの合言葉も替える） */
     async setPassphrase(passphrase) {
-      if (!account()) throw new Error('Google と連携していません');
+      if (!account()) throw new Error('同期のアカウントにログインしていません');
+      const weak = passphraseProblem(passphrase);
+      if (weak) throw new Error(weak);
       const master = await masterKey();
-      if (!master) throw new Error('暗号化の鍵がありません。合言葉を入れるか、連携し直してください');
+      if (!master) throw new Error('暗号化の鍵がありません。合言葉を入れるか、ログインし直してください');
       const ring = await makeKeyring(master, passphrase, {device: os.hostname(), now: now()});
       const old = await remoteKeyring().catch(() => null);
       await drive.put(KEYRING, keyringBytes(ring), old?.id ?? null);
       repo.setSetting('cloud.keyring', {at: ring.at, fp: ring.fp});
+      // ログインの合言葉も同じものにする（ほかの端末のログインは外れる。新しい合言葉でログインし直す）
+      await drive.setAuth(await authKey(account().email, passphrase));
       onChange();
       return {ok: true};
     },
 
     /** 合言葉でドライブの鍵を開き、このパソコンで使う */
     async unlock(passphrase) {
-      if (!account()) throw new Error('Google と連携していません');
+      if (!account()) throw new Error('同期のアカウントにログインしていません');
       const remote = await remoteKeyring();
       if (!remote) throw new Error('ドライブに合言葉の鍵がありません');
       const master = await openKeyring(remote.ring, passphrase);
@@ -345,25 +388,46 @@ export function createCloud({
       return {ok: true};
     },
 
-    /** 連携を外す（ドライブのデータと鍵は残す。同じアカウントで連携し直せば続きから） */
+    /** ログアウトする（サーバーのデータと鍵は残す。同じメールアドレスと合言葉でログインし直せば続きから） */
     async unlink() {
-      const saved = await secrets.get('cloud.google').catch(() => null);
-      if (saved?.refreshToken) await revoke(saved.refreshToken, fetch);
-      await secrets.remove('cloud.google');
+      await drive.logout().catch(() => {});
+      await secrets.remove('cloud.session');
       repo.removeSetting('cloud.account');
-      access = null;
       onChange();
       return {ok: true};
     },
 
+    /** アカウントを消す（サーバーに置いたものもすべて消える。このパソコンのデータはそのまま） */
+    async deleteAccount() {
+      if (!account()) throw new Error('同期のアカウントにログインしていません');
+      await busy?.catch(() => {});
+      await drive.deleteAccount();
+      await secrets.remove('cloud.session');
+      for (const k of ['cloud.account', 'cloud.last', BASE, 'cloud.keyring']) repo.removeSetting(k);
+      onChange();
+      return {ok: true};
+    },
+
+    /** 使っている量・置ける量（サーバーに聞く）：{paid, until, quota, count, used} */
+    usage: () => (account() ? drive.me() : null),
+
+    /** 有料版の証明（PN1-…）をアカウントに渡す（置ける量が 5 GB になる。iPad も同じアカウントで使える） */
+    async linkPlan(code) {
+      if (!account() || !code) return null;
+      return drive.linkPlan(code);
+    },
+    /** 有料版になった・証明を更新した：アカウントに渡す（main.js がプランを確かめたあとに呼ぶ） */
+    syncPlan: () => (account() ? syncPlan() : Promise.resolve()),
+
     /** 送る（送っている最中なら、それが終わるのを待つ） */
     push({force = false} = {}) {
-      if (!account()) return Promise.reject(new Error('Google と連携していません'));
+      if (!account()) return Promise.reject(new Error('同期のアカウントにログインしていません'));
       busy ??= (async () => {
         onChange();
         const at = now().toISOString();
         try {
           // 先に行ごとの変更を受ける：iPad で入れた資料の中身を、写しの目録に入れてから送る（目録にない中身は消すため）
+          await syncPlan(); // 有料版になっていれば先に渡す（置ける量が増える）
           if (!force) await relaying?.catch(() => null);
           relayedNow = false;
           if (!force) relayedNow = !!(await relayOnce({inPush: true}).catch((e) => log(`cloud relay: ${e.message}`)));
@@ -410,7 +474,7 @@ export function createCloud({
      * （データベースは次の起動で入れ替わる。docs/SYNC.md §12・§13）
      */
     async adoptIpad() {
-      if (!account()) throw new Error('Google と連携していません');
+      if (!account()) throw new Error('同期のアカウントにログインしていません');
       if (!openDb) throw new Error('ドライブのデータを取り込めません');
       const master = await masterKey();
       if (!master) throw new Error('暗号化の鍵がありません。合言葉を入れてください');
@@ -434,7 +498,7 @@ export function createCloud({
 
     /** ドライブのこのアプリの中身を消し、鍵を作り直す（ほかの鍵で作ったものがあって読めないとき・やり直すとき） */
     async wipe() {
-      if (!account()) throw new Error('Google と連携していません');
+      if (!account()) throw new Error('同期のアカウントにログインしていません');
       await busy?.catch(() => {});
       for (const f of await drive.list()) await drive.remove(f.id);
       await secrets.set('cloud.key', toB64(newMasterKey()));
@@ -450,11 +514,11 @@ export function createCloud({
       clearInterval(timer);
       clearTimeout(first);
       first = setTimeout(() => {
-        if (account() && googleReady(config)) api.push().catch(() => {});
+        if (account()) api.push().catch(() => {});
       }, firstMs);
       first.unref?.();
       timer = setInterval(() => {
-        if (account() && googleReady(config)) api.push().catch(() => {});
+        if (account()) api.push().catch(() => {});
       }, everyMs);
       timer.unref?.();
       clearInterval(relayTimer);

@@ -18,6 +18,7 @@ import {FileManager} from '../../src/main/sync/files.js';
 import {createFolders} from '../../src/main/folders.js';
 import {deriveKeys, newMasterKey} from '../../src/main/cloud/keys.js';
 import {KEYRING, keyringBytes, makeKeyring} from '../../src/shared/keyring.js';
+import {authKey} from '../../src/shared/cloud-server.js';
 import {openJson} from '../../src/shared/vault.js';
 import {openDatabase} from '../../src/main/db/db.js';
 import {Repo} from '../../src/main/db/repo.js';
@@ -32,7 +33,57 @@ try {
   /* Playwright がない */
 }
 
-/** Capacitor の代わり（Filesystem はページを開き直しても残るように sessionStorage に置く。Google のログインはすぐ戻る） */
+/**
+ * 同期のサーバー（https://api.daigakunote.com/sync/…。docs/SYNC.md §18）の代わり。置き場は files（id → {name, bytes}）、
+ * サーバーの id は名前。account：{auth}（null ならまだアカウントがない。作ると入る）
+ */
+async function routeSync(pg, files, account) {
+  const h = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': '*',
+    'access-control-allow-methods': '*'
+  };
+  const TOKEN = `${'0'.repeat(32)}.${'A'.repeat(43)}`;
+  await pg.route('https://api.daigakunote.com/**', async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    const m = req.method();
+    const json = (body, status = 200) =>
+      r.fulfill({status, contentType: 'application/json', headers: h, body: JSON.stringify(body)});
+    if (m === 'OPTIONS') return r.fulfill({status: 204, headers: h});
+    if (u.pathname === '/sync/login') {
+      const b = JSON.parse(req.postData() || '{}');
+      if (!account.auth) {
+        if (!b.create) return json({error: 'このメールアドレスのアカウントはありません', unknown: true}, 404);
+        account.auth = b.auth;
+        return json({token: TOKEN, created: true});
+      }
+      return b.auth === account.auth
+        ? json({token: TOKEN, created: false})
+        : json({error: 'メールアドレスか合言葉が違います'}, 401);
+    }
+    if (u.pathname === '/sync/me') return json({paid: false, until: null, quota: 2e8, count: files.size, used: 0});
+    if (u.pathname === '/sync/files')
+      return json({files: [...files.values()].map((f) => ({id: f.name, name: f.name, size: f.bytes.length}))});
+    const name = decodeURIComponent(u.pathname.replace('/sync/files/', ''));
+    const hit = [...files].find(([, f]) => f.name === name);
+    if (m === 'GET')
+      return hit
+        ? r.fulfill({status: 200, headers: h, body: Buffer.from(hit[1].bytes)})
+        : json({error: 'ありません'}, 404);
+    if (m === 'PUT') {
+      files.set(hit ? hit[0] : name, {name, bytes: req.postDataBuffer() ?? Buffer.alloc(0)});
+      return json({id: name});
+    }
+    if (m === 'DELETE') {
+      if (hit) files.delete(hit[0]);
+      return json({ok: true});
+    }
+    return json({error: 'not found'}, 404);
+  });
+}
+
+/** Capacitor の代わり（Filesystem はページを開き直しても残るように sessionStorage に置く） */
 function capacitorStub() {
   const listeners = {};
   const mem = JSON.parse(sessionStorage.getItem('__fs') ?? '{}');
@@ -180,6 +231,7 @@ test(
     // パソコンで合言葉を決めた（ドライブに合言葉で包んだ鍵を置く）
     const PASS = 'ぱそこんのあいことば';
     files.set(`id${++n}`, {name: KEYRING, bytes: Buffer.from(keyringBytes(await makeKeyring(master, PASS)))});
+    const account = {auth: await authKey('a@example.com', PASS)}; // パソコンが作ったアカウント
     // iPad のアプリの画面を配る
     const www = path.join(ROOT, 'ipad', 'www');
     const TYPES = {
@@ -213,60 +265,20 @@ test(
       const errors = [];
       pg.on('pageerror', (e) => errors.push(e.message));
       if (process.env.DEBUG_LOCAL) pg.on('console', (m) => console.error('console', m.type(), m.text().slice(0, 300)));
-      const h = {
-        'access-control-allow-origin': '*',
-        'access-control-allow-headers': '*',
-        'access-control-allow-methods': '*'
-      };
-      await pg.route('https://oauth2.googleapis.com/token', (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: h,
-          body: JSON.stringify({refresh_token: 'R', access_token: 'A', expires_in: 3600})
-        })
-      );
-      await pg.route('https://www.googleapis.com/**', async (r) => {
-        const req = r.request();
-        const u = new URL(req.url());
-        if (req.method() === 'OPTIONS') return r.fulfill({status: 204, headers: h});
-        // iPad から送る（docs/SYNC.md §14）
-        if (u.pathname.startsWith('/upload/')) {
-          const boundary = req.headers()['content-type'].split('boundary=')[1];
-          const parts = req.postDataBuffer().toString('latin1').split(`--${boundary}`);
-          const meta = JSON.parse(parts[1].split('\r\n\r\n')[1]);
-          const raw = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');
-          const patch = req.method() === 'PATCH';
-          const id = patch ? u.pathname.split('/').pop() : `id${++n}`;
-          files.set(id, {name: patch ? files.get(id).name : meta.name, bytes: Buffer.from(raw, 'latin1')});
-          return r.fulfill({status: 200, contentType: 'application/json', headers: h, body: JSON.stringify({id})});
-        }
-        if (req.method() === 'DELETE') {
-          files.delete(u.pathname.split('/').pop());
-          return r.fulfill({status: 204, headers: h});
-        }
-        if (u.pathname === '/drive/v3/files') {
-          const list = (await drive.list()).map((f) => ({...f, size: String(f.size)}));
-          return r.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            headers: h,
-            body: JSON.stringify({files: list})
-          });
-        }
-        return r.fulfill({status: 200, headers: h, body: Buffer.from(files.get(u.pathname.split('/').pop()).bytes)});
-      });
+      await routeSync(pg, files, account);
       // 開くとすぐホーム（最初の選ぶ画面はない）。まだデータはない
       await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
       await pg.waitForFunction(() => !!window.daigaku && !!document.querySelector('#view')?.children.length, null, {
         timeout: 60000
       });
       assert.match(pg.url(), /\/m\/p\/src\/renderer\/index\.html/);
-      // 設定 → データ：Google と連携 → 合言葉を入れる → ドライブから読み込む（開き直す）
-      const linked = await pg.evaluate(() => window.daigaku['cloud.link']());
-      assert.equal(linked.needPassphrase, true, JSON.stringify(linked));
-      const unlocked = await pg.evaluate((p) => window.daigaku['cloud.unlock']({passphrase: p}), PASS);
-      assert.ok(!unlocked?.error, unlocked?.error);
+      // 設定 → データ：メールアドレスと合言葉でログイン（同じ合言葉で鍵も開く）→ サーバーから読み込む（開き直す）
+      const linked = await pg.evaluate(
+        (p) => window.daigaku['cloud.link']({email: 'a@example.com', passphrase: p}),
+        PASS
+      );
+      assert.equal(linked.hasData, true, JSON.stringify(linked));
+      assert.ok(!linked.needPassphrase, JSON.stringify(linked));
       const pulled = await pg.evaluate(() => window.daigaku['cloud.pull']());
       assert.equal(pulled.materials, 1, JSON.stringify(pulled));
       await pg.reload();
@@ -500,8 +512,7 @@ test(
   async () => {
     const built = spawnSync(process.execPath, ['ipad/build-www.mjs'], {cwd: ROOT, encoding: 'utf8'});
     assert.equal(built.status, 0, built.stderr);
-    const files = new Map(); // ドライブ（空から）
-    let n = 0;
+    const files = new Map(); // 同期のサーバーの置き場（空から）
     const www = path.join(ROOT, 'ipad', 'www');
     const TYPES = {
       '.js': 'text/javascript',
@@ -533,54 +544,14 @@ test(
       const pg = await ctx.newPage();
       const errors = [];
       pg.on('pageerror', (e) => errors.push(e.message));
-      const h = {
-        'access-control-allow-origin': '*',
-        'access-control-allow-headers': '*',
-        'access-control-allow-methods': '*'
-      };
-      await pg.route('https://oauth2.googleapis.com/token', (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: h,
-          body: JSON.stringify({refresh_token: 'R', access_token: 'A', expires_in: 3600})
-        })
-      );
-      await pg.route('https://www.googleapis.com/**', async (r) => {
-        const req = r.request();
-        const u = new URL(req.url());
-        if (req.method() === 'OPTIONS') return r.fulfill({status: 204, headers: h});
-        if (u.pathname.startsWith('/upload/')) {
-          const boundary = req.headers()['content-type'].split('boundary=')[1];
-          const parts = req.postDataBuffer().toString('latin1').split(`--${boundary}`);
-          const meta = JSON.parse(parts[1].split('\r\n\r\n')[1]);
-          const raw = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');
-          const patch = req.method() === 'PATCH';
-          const id = patch ? u.pathname.split('/').pop() : `id${++n}`;
-          files.set(id, {name: patch ? files.get(id).name : meta.name, bytes: Buffer.from(raw, 'latin1')});
-          return r.fulfill({status: 200, contentType: 'application/json', headers: h, body: JSON.stringify({id})});
-        }
-        if (req.method() === 'DELETE') {
-          files.delete(u.pathname.split('/').pop());
-          return r.fulfill({status: 204, headers: h});
-        }
-        if (u.pathname === '/drive/v3/files') {
-          const list = [...files].map(([id, f]) => ({id, name: f.name, size: String(f.bytes.length)}));
-          return r.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            headers: h,
-            body: JSON.stringify({files: list})
-          });
-        }
-        return r.fulfill({status: 200, headers: h, body: files.get(u.pathname.split('/').pop()).bytes});
-      });
-      // 開くとすぐホーム（この iPad だけで新しく始める。Google との連携はまだ）
+      const account = {auth: null}; // まだアカウントがない
+      await routeSync(pg, files, account);
+      // 開くとすぐホーム（この iPad だけで新しく始める。ログインはまだ）
       await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
       await pg.waitForFunction(() => !!window.daigaku && document.body.textContent.includes('自分のフォルダ'), null, {
         timeout: 60000
       });
-      // 設定 → データ：Google と連携する → 初めてのアカウントなので合言葉を決める（確かめ → 2 回入れる）
+      // 設定 → データ：ログイン → まだアカウントがないので作る（メールアドレス → 合言葉 → 作る → 合言葉をもう一度）
       await pg.evaluate(() => (location.hash = '#/settings?tab=data'));
       await pg.click('[data-icloud="link"]', {timeout: 30000});
       // 窓に答える。答えた窓が消えるのを待つ（次の窓がすぐ開くので、「開いた窓がない」は待たない）
@@ -590,13 +561,15 @@ test(
         await (await d.$('[value="ok"]')).click();
         await pg.waitForFunction((el) => !el.isConnected, d, {timeout: 30000});
       };
+      await answer('t@example.com');
+      await answer('はじめてのあいことば');
       await answer(null);
       await answer('はじめてのあいことば');
-      await answer('はじめてのあいことば');
       await pg.waitForSelector('[data-icloud="push"]', {timeout: 60000});
+      assert.ok(account.auth, 'アカウントを作った');
       assert.ok(
         [...files.values()].some((f) => f.name === 'keyring'),
-        'ドライブには合言葉で包んだ鍵を置く'
+        'サーバーには合言葉で包んだ鍵を置く'
       );
       // 新しいデータで使う：学期・フォルダを作り、PDF を取り込む
       const {PDFDocument, StandardFonts} = require('pdf-lib');
@@ -1384,38 +1357,22 @@ test(
         names.some((name) => name.startsWith('f-')),
         '資料'
       );
-      // 別の iPad：ログインして合言葉を入れ、読み込むと、同じ PDF が開ける
+      // 別の iPad：同じメールアドレスと合言葉でログインして読み込むと、同じ PDF が開ける
       const ctx2 = await browser.newContext({viewport: {width: 1180, height: 820}, hasTouch: true});
       await ctx2.addInitScript(capacitorStub);
       const pg2 = await ctx2.newPage();
       pg2.on('pageerror', (e) => errors.push(e.message));
-      await pg2.route('https://oauth2.googleapis.com/token', (r) =>
-        r.fulfill({
-          status: 200,
-          contentType: 'application/json',
-          headers: h,
-          body: JSON.stringify({refresh_token: 'R', access_token: 'A', expires_in: 3600})
-        })
-      );
-      await pg2.route('https://www.googleapis.com/**', async (r) => {
-        const u = new URL(r.request().url());
-        if (u.pathname === '/drive/v3/files') {
-          const list = [...files].map(([id, f]) => ({id, name: f.name, size: String(f.bytes.length)}));
-          return r.fulfill({
-            status: 200,
-            contentType: 'application/json',
-            headers: h,
-            body: JSON.stringify({files: list})
-          });
-        }
-        return r.fulfill({status: 200, headers: h, body: files.get(u.pathname.split('/').pop()).bytes});
-      });
+      await routeSync(pg2, files, account);
       await pg2.goto(`http://127.0.0.1:${srv.address().port}/`);
       await pg2.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
-      const link2 = await pg2.evaluate(() => window.daigaku['cloud.link']());
-      assert.equal(link2.needPassphrase, true, JSON.stringify(link2));
-      const un2 = await pg2.evaluate(() => window.daigaku['cloud.unlock']({passphrase: 'はじめてのあいことば'}));
-      assert.ok(!un2?.error, un2?.error);
+      const bad = await pg2.evaluate(() =>
+        window.daigaku['cloud.link']({email: 't@example.com', passphrase: 'ちがうあいことばです'})
+      );
+      assert.match(bad.error ?? '', /違います/);
+      const link2 = await pg2.evaluate(() =>
+        window.daigaku['cloud.link']({email: 'T@example.com', passphrase: 'はじめてのあいことば'})
+      );
+      assert.equal(link2.hasData, true, JSON.stringify(link2));
       const pull2 = await pg2.evaluate(() => window.daigaku['cloud.pull']());
       assert.ok(!pull2?.error, pull2?.error);
       await pg2.reload();

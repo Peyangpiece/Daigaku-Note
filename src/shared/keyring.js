@@ -17,7 +17,7 @@ const te = new TextEncoder();
 const b64 = (u) => btoa(String.fromCharCode(...u));
 const unb64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 /** 合言葉をそろえる（前後の空白を除き、文字の形を NFKC でそろえる。全角・半角の違いで開けなくならないように） */
-const norm = (p) =>
+export const normalizePassphrase = (p) =>
   String(p ?? '')
     .trim()
     .normalize('NFKC');
@@ -28,7 +28,7 @@ const COMMON =
 
 /** 合言葉として使えるか（使えなければ、その理由） */
 export function passphraseProblem(p) {
-  const s = norm(p);
+  const s = normalizePassphrase(p);
   if (s.length < PASSPHRASE_MIN) return `合言葉は ${PASSPHRASE_MIN} 文字以上にしてください`;
   if (s.length > 200) return '合言葉が長すぎます';
   // 当てられやすい合言葉は決められない（ドライブの「包んだ鍵」を手に入れた人は、合言葉を総当たりで試せる）。
@@ -41,7 +41,7 @@ export function passphraseProblem(p) {
 }
 
 const kek = (passphrase, salt, {N, r, p}, onProgress) =>
-  scryptAsync(te.encode(norm(passphrase)), salt, {N, r, p, dkLen: 32, onProgress});
+  scryptAsync(te.encode(normalizePassphrase(passphrase)), salt, {N, r, p, dkLen: 32, onProgress});
 
 /** 鍵を合言葉で包む。戻り：ドライブに置く JSON（文字列にして置く） */
 export async function makeKeyring(

@@ -1,4 +1,4 @@
-// Google ドライブでそろえる（docs/SYNC.md）：包み方・鍵・ログイン・ドライブ・送り出し
+// 同期のサーバーでそろえる（docs/SYNC.md）：包み方・鍵・ログイン・置き場・送り出し
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync, mkdirSync, readFileSync, writeFileSync} from 'node:fs';
@@ -6,10 +6,10 @@ import {tmpdir} from 'node:os';
 import path from 'node:path';
 import {openBlob, openJson, sealBlob, sealJson} from '../src/shared/vault.js';
 import {blobName, deriveKeys, fingerprint, newMasterKey} from '../src/main/cloud/keys.js';
-import {authUrl, createDrive, emailOf, loginLoopback} from '../src/main/cloud/google.js';
 import {DB_NAME, MANIFEST, createPusher} from '../src/main/cloud/sync.js';
 import {createCloud} from '../src/main/cloud/index.js';
-import {googleReady} from '../src/shared/google-client.js';
+import {createSyncServer, fetchHttp} from '../src/shared/cloud-server.js';
+import {memSyncServer} from './sync-server-mem.js';
 
 const enc = new TextEncoder();
 
@@ -42,141 +42,29 @@ test('鍵：用途ごとの鍵は元の鍵から決まる。資料の名前は�
   assert.throws(() => deriveKeys(new Uint8Array(3)), /鍵が不正/);
 });
 
-// ---- ログイン ----
-test('authUrl：PKCE・オフライン・決めた権限だけ', () => {
-  const u = new URL(authUrl({clientId: 'cid', redirectUri: 'http://127.0.0.1:5000', challenge: 'ch', state: 'st'}));
-  assert.equal(u.searchParams.get('code_challenge_method'), 'S256');
-  assert.equal(u.searchParams.get('access_type'), 'offline');
-  assert.deepEqual(u.searchParams.get('scope').split(' '), [
-    'https://www.googleapis.com/auth/drive.appdata',
-    'openid',
-    'email'
-  ]);
-});
-
-const jwt = (payload) => `x.${Buffer.from(JSON.stringify(payload)).toString('base64url')}.y`;
-
-test('loginLoopback：ブラウザで開いた先から戻ってきた code をトークンに替える（state が違えば受けない）', async () => {
-  const seen = [];
-  const fetch = async (url, init) => {
-    seen.push([url, new URLSearchParams(init.body)]);
-    return new Response(
-      JSON.stringify({
-        refresh_token: 'R',
-        access_token: 'A',
-        expires_in: 3600,
-        id_token: jwt({email: 'me@example.com'})
-      }),
-      {status: 200}
-    );
-  };
-  const openExternal = async (url) => {
-    const u = new URL(url);
-    const back = new URL(u.searchParams.get('redirect_uri'));
-    // 違う state は受けない
-    assert.equal((await globalThis.fetch(`${back.origin}/?code=X&state=bad`)).status, 400);
-    const r = await globalThis.fetch(`${back.origin}/?code=C0DE&state=${u.searchParams.get('state')}`);
-    assert.match(await r.text(), /連携しました/);
-  };
-  const r = await loginLoopback({clientId: 'cid', clientSecret: 'sec', openExternal, fetch});
-  assert.deepEqual([r.refreshToken, r.accessToken, r.email], ['R', 'A', 'me@example.com']);
-  const [url, form] = seen[0];
-  assert.equal(url, 'https://oauth2.googleapis.com/token');
-  assert.equal(form.get('code'), 'C0DE');
-  assert.equal(form.get('grant_type'), 'authorization_code');
-  assert.ok(form.get('code_verifier').length >= 43);
-});
-
-test('loginLoopback：Google でやめたら Error。時間切れも Error', async () => {
-  const openExternal = async (url) => {
-    const u = new URL(url);
-    await globalThis.fetch(
-      `${u.searchParams.get('redirect_uri')}/?error=access_denied&state=${u.searchParams.get('state')}`
-    );
-  };
-  await assert.rejects(
-    loginLoopback({clientId: 'c', clientSecret: 's', openExternal, fetch: async () => {}}),
-    /やめました/
-  );
-  await assert.rejects(
-    loginLoopback({
-      clientId: 'c',
-      clientSecret: 's',
-      openExternal: async () => {},
-      fetch: async () => {},
-      timeoutMs: 50
-    }),
-    /終わりませんでした/
-  );
-  assert.equal(emailOf('broken'), null);
-});
-
-// ---- ドライブ ----
-/** ドライブの偽物（appDataFolder だけ） */
-function fakeDrive({failOnce = null} = {}) {
-  const files = new Map(); // id → {name, bytes}
-  let n = 0;
-  const calls = [];
-  const fetch = async (url, init = {}) => {
-    const u = new URL(url);
-    calls.push([init.method ?? 'GET', u.pathname, init.headers?.Authorization]);
-    if (failOnce && calls.length === 1) return new Response('', {status: failOnce});
-    if (u.pathname === '/drive/v3/files' && (init.method ?? 'GET') === 'GET') {
-      const all = [...files].map(([id, f]) => ({id, name: f.name, size: String(f.bytes.length)}));
-      const start = Number(u.searchParams.get('pageToken') || 0);
-      const page = all.slice(start, start + 2); // 2 件ずつ（ページ送りを確かめる）
-      return Response.json({files: page, ...(start + 2 < all.length ? {nextPageToken: String(start + 2)} : {})});
+// ---- 置き場（同期のサーバー）----
+/** 同期のサーバーの偽物（server/plan-worker の sync.js をメモリで動かす）。1 つのアカウント */
+function fakeDrive() {
+  const srv = memSyncServer();
+  let token = null;
+  const login = async () =>
+    (token ??= (
+      await (
+        await srv.fetch('https://api.daigakunote.com/sync/login', {
+          method: 'POST',
+          body: JSON.stringify({email: 'a@example.com', auth: 'T'.repeat(43), create: true})
+        })
+      ).json()
+    ).token);
+  const files = {
+    values: () => [...srv.objects].map(([k, bytes]) => ({name: k.slice(k.indexOf('/') + 1), bytes})),
+    get size() {
+      return srv.objects.size;
     }
-    if (u.pathname.startsWith('/upload/drive/v3/files')) {
-      const body = Buffer.from(init.body);
-      const boundary = init.headers['Content-Type'].split('boundary=')[1];
-      const parts = body.toString('latin1').split(`--${boundary}`);
-      const meta = JSON.parse(parts[1].split('\r\n\r\n')[1]);
-      const raw = parts[2].split('\r\n\r\n').slice(1).join('\r\n\r\n').replace(/\r\n$/, '');
-      const bytes = new Uint8Array(Buffer.from(raw, 'latin1'));
-      const id = init.method === 'PATCH' ? u.pathname.split('/').pop() : `id${++n}`;
-      if (init.method !== 'PATCH') assert.deepEqual(meta.parents, ['appDataFolder']);
-      files.set(id, {name: init.method === 'PATCH' ? files.get(id).name : meta.name, bytes});
-      return Response.json({id});
-    }
-    const id = u.pathname.split('/').pop();
-    if (init.method === 'DELETE') {
-      files.delete(id);
-      return new Response(null, {status: 204});
-    }
-    if (u.searchParams.get('alt') === 'media' && files.has(id)) return new Response(files.get(id).bytes);
-    return new Response('', {status: 404});
   };
-  return {files, calls, fetch};
+  const drive = () => createSyncServer({http: fetchHttp(srv.fetch), getToken: login, sleep: async () => {}});
+  return {srv, files, fetch: srv.fetch, drive, token: login};
 }
-
-test('drive：置く・入れ替える・読む・一覧（ページ送り）・消す。401 はトークンを取り直して 1 度だけ送り直す', async () => {
-  const fake = fakeDrive({failOnce: 401});
-  const tokens = [];
-  const drive = createDrive({
-    getToken: async (fresh) => (tokens.push(fresh), fresh ? 'NEW' : 'OLD'),
-    fetch: fake.fetch
-  });
-  const a = await drive.put('a', new Uint8Array([0, 1, 2, 13, 10, 255]));
-  assert.deepEqual(tokens, [false, true]);
-  assert.deepEqual(await drive.get(a.id), new Uint8Array([0, 1, 2, 13, 10, 255]));
-  await drive.put('a', new Uint8Array([9]), a.id);
-  assert.deepEqual(await drive.get(a.id), new Uint8Array([9]));
-  await drive.put('b', new Uint8Array([1]));
-  await drive.put('c', new Uint8Array([1]));
-  assert.deepEqual((await drive.list()).map((f) => f.name).sort(), ['a', 'b', 'c']);
-  await drive.remove(a.id);
-  assert.equal((await drive.list()).length, 2);
-});
-
-test('drive：込み合い（429・5xx）は少し待って送り直す。ほかの失敗は Error', async () => {
-  const fake = fakeDrive({failOnce: 503});
-  const waits = [];
-  const drive = createDrive({getToken: async () => 'T', fetch: fake.fetch, sleep: async (ms) => waits.push(ms)});
-  await drive.put('a', new Uint8Array([1]));
-  assert.deepEqual(waits, [500]);
-  await assert.rejects(drive.get('nope'), /404/);
-});
 
 // ---- 送り出し ----
 function setup() {
@@ -196,7 +84,7 @@ function setup() {
   let dbText = 'DB-1';
   const reads = [];
   const fake = fakeDrive();
-  const drive = createDrive({getToken: async () => 'T', fetch: fake.fetch});
+  const drive = fake.drive();
   const master = newMasterKey();
   const pusher = (m = master) =>
     createPusher({
@@ -243,7 +131,7 @@ test('送り出し：変わっていなければ読まずに何も送らない�
   mats.splice(1, 1);
   setDb('DB-2');
   // 行ごとの変更のかたまり（c-。docs/SYNC.md §16）は目録になくても消さない
-  fake.files.set('cx', {name: 'c-ipad-001700000000000-0000000001', bytes: new Uint8Array([1])});
+  await fake.drive().put('c-ipad-001700000000000-0000000001', new Uint8Array([1]));
   r = await pusher().push();
   assert.equal(r.uploaded, 2); // データベース・目録
   assert.equal(r.removed, 1); // 外した資料
@@ -260,20 +148,41 @@ test('送り出し：ほかの鍵で作ったものがドライブにあれば�
 });
 
 // ---- 連携 ----
-test('連携：クライアント ID がなければ準備中。連携していなければ送らない', async () => {
-  assert.equal(googleReady({clientId: '', clientSecret: ''}), false);
-  const settings = new Map();
+/** 1 台のパソコン（設定とキーチェーンはメモリ） */
+function pcDevice(fake, {key = null, settings = new Map()} = {}) {
+  const store = new Map();
+  if (key) store.set('cloud.key', Buffer.from(key).toString('base64'));
   const repo = {
     getSetting: (k, d) => settings.get(k) ?? d,
     setSetting: (k, v) => settings.set(k, v),
     removeSetting: (k) => settings.delete(k)
   };
-  const secrets = {get: async () => null, set: async () => {}, remove: async () => {}};
-  const cloud = createCloud({repo, secrets, config: {clientId: '', clientSecret: ''}});
+  const secrets = {
+    get: async (k) => store.get(k) ?? null,
+    set: async (k, v) => void store.set(k, v),
+    remove: async (k) => void store.delete(k)
+  };
+  const userData = mkdtempSync(path.join(tmpdir(), 'dn-cloud-dev-'));
+  const cloud = createCloud({
+    repo,
+    secrets,
+    fetch: fake.fetch,
+    exportDb: (f) => writeFileSync(f, 'DB'),
+    materials: () => [],
+    readMaterial: async () => new Uint8Array(),
+    userData
+  });
+  return {cloud, store, settings};
+}
+
+test('ログイン：ログインしていなければ送らない。ないアカウントは unknown。作ると鍵を合言葉で包んで置き、ほかの端末は同じ合言葉で同じ鍵を使う', async () => {
+  const fake = fakeDrive();
+  const pc = pcDevice(fake);
+  const st = await pc.cloud.status();
   assert.deepEqual(
-    {...(await cloud.status())},
+    {...st},
     {
-      ready: false,
+      ready: true,
       linked: false,
       locked: false,
       passphrase: false,
@@ -284,29 +193,102 @@ test('連携：クライアント ID がなければ準備中。連携してい�
       fingerprint: null
     }
   );
-  await assert.rejects(cloud.link(), /準備中/);
-  await assert.rejects(cloud.push(), /連携していません/);
+  await assert.rejects(pc.cloud.push(), /ログインしていません/);
+  await assert.rejects(pc.cloud.link({email: 'nope', passphrase: 'x'}), /メールアドレスの形/);
+  const pass = 'ながいあいことばです2026';
+  assert.deepEqual(await pc.cloud.link({email: 'Hanako@Example.com', passphrase: pass}), {
+    ok: false,
+    unknown: true,
+    email: 'hanako@example.com'
+  });
+  await assert.rejects(pc.cloud.link({email: 'hanako@example.com', passphrase: 'short', create: true}), /10 文字以上/);
+  const r = await pc.cloud.link({email: 'hanako@example.com', passphrase: pass, create: true});
+  assert.deepEqual([r.ok, r.created, r.email], [true, true, 'hanako@example.com']);
+  const s = await pc.cloud.status();
+  assert.deepEqual([s.linked, s.locked, s.passphrase, s.email], [true, false, true, 'hanako@example.com']);
+  // サーバーにあるのは包んだ鍵だけ（鍵・合言葉そのものは置かない）
+  const ring = [...fake.files.values()].find((f) => f.name === 'keyring');
+  assert.ok(ring);
+  assert.ok(!Buffer.from(ring.bytes).toString().includes(pc.store.get('cloud.key')));
+  assert.ok(!Buffer.from(ring.bytes).toString().includes(pass));
+  await pc.cloud.push();
+  // 2 台目：同じメールアドレスと合言葉でログインすると、同じ鍵になる（合言葉をもう 1 度聞かない）
+  const pc2 = pcDevice(fake);
+  await assert.rejects(pc2.cloud.link({email: 'hanako@example.com', passphrase: 'ちがうあいことばです'}), /違います/);
+  const r2 = await pc2.cloud.link({email: 'hanako@example.com', passphrase: pass});
+  assert.equal(r2.created, false);
+  assert.equal(pc2.store.get('cloud.key'), pc.store.get('cloud.key'));
+  // 合言葉を変える：ログインの合言葉も変わり、ほかの端末はログアウトする
+  await pc.cloud.setPassphrase('あたらしいあいことば2027');
+  await assert.rejects(pc2.cloud.push(), /ログインし直して/);
+  const pc3 = pcDevice(fake);
+  await assert.rejects(pc3.cloud.link({email: 'hanako@example.com', passphrase: pass}), /違います/);
+  await pc3.cloud.link({email: 'hanako@example.com', passphrase: 'あたらしいあいことば2027'});
+  assert.equal(pc3.store.get('cloud.key'), pc.store.get('cloud.key'));
+  // ログアウト：サーバーのデータは残る
+  await pc3.cloud.unlink();
+  assert.equal((await pc3.cloud.status()).linked, false);
+  assert.ok(fake.files.size > 0);
+  // アカウントを消す：サーバーのデータもすべて消える
+  await pc.cloud.deleteAccount();
+  assert.equal(fake.files.size, 0);
+  assert.equal((await pc.cloud.status()).linked, false);
 });
 
-test('クライアント ID：パソコン用（デスクトップ）と iPad 用（iOS）が入っている。秘密はリポジトリに入れず、作るときに入れる', async () => {
-  const {GOOGLE_DESKTOP, GOOGLE_IOS} = await import('../src/shared/google-client.js');
-  assert.match(GOOGLE_DESKTOP.clientId, /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
-  assert.match(GOOGLE_IOS.clientId, /^\d+-[a-z0-9]+\.apps\.googleusercontent\.com$/);
-  assert.notEqual(GOOGLE_DESKTOP.clientId, GOOGLE_IOS.clientId);
-  assert.equal(GOOGLE_DESKTOP.clientSecret, '', 'リポジトリには秘密を書かない');
-  const {loadClientSecret} = await import('../src/main/cloud/client-secret.js');
-  assert.equal(loadClientSecret({env: {GOOGLE_DESKTOP_CLIENT_SECRET: ' s1 '}, read: () => 'f'}), 's1');
-  assert.equal(loadClientSecret({env: {}, read: () => 'from-file\n'}), 'from-file');
-  assert.equal(
-    loadClientSecret({
-      env: {},
-      read: () => {
-        throw new Error('なし');
-      }
-    }),
-    ''
-  );
-  assert.equal(googleReady({clientId: GOOGLE_DESKTOP.clientId, clientSecret: 'x'}), true);
+test('ログイン：前の版で鍵の合言葉をログインと別に決めていたら、鍵の合言葉を聞く（locked）', async () => {
+  const {makeKeyring, keyringBytes} = await import('../src/shared/keyring.js');
+  const fake = fakeDrive();
+  const pc = pcDevice(fake);
+  await pc.cloud.link({email: 'a@b.jp', passphrase: 'ろぐいんのあいことば1', create: true});
+  // 別の合言葉で包んだ別の鍵を置く（前の版の iPad が決めたもの）
+  const other = newMasterKey();
+  const drive = createSyncServer({
+    http: fetchHttp(fake.fetch),
+    getToken: async () => pc.store.get('cloud.session').token
+  });
+  await drive.put('keyring', keyringBytes(await makeKeyring(other, 'かぎのあいことば22')));
+  const pc2 = pcDevice(fake);
+  const r = await pc2.cloud.link({email: 'a@b.jp', passphrase: 'ろぐいんのあいことば1'});
+  assert.equal(r.needPassphrase, true);
+  assert.equal((await pc2.cloud.status()).locked, true);
+  await pc2.cloud.unlock('かぎのあいことば22');
+  assert.equal((await pc2.cloud.status()).fingerprint, fingerprint(other));
+});
+
+test('有料版：証明（招待コード・サブスクリプションの証明）をアカウントに渡す（同じものは 1 度だけ）', async () => {
+  const seen = [];
+  const srv = memSyncServer({
+    verifyPlan: async (c) => (seen.push(c), c === 'PN1-GOOD' ? {ok: true, until: Date.now() + 86_400_000} : {ok: false})
+  });
+  const proofs = ['PN1-GOOD', null, 'PN1-BAD'];
+  const settings = new Map();
+  const store = new Map();
+  const cloud = createCloud({
+    repo: {
+      getSetting: (k, d) => settings.get(k) ?? d,
+      setSetting: (k, v) => settings.set(k, v),
+      removeSetting: (k) => settings.delete(k)
+    },
+    secrets: {
+      get: async (k) => store.get(k) ?? null,
+      set: async (k, v) => void store.set(k, v),
+      remove: async (k) => void store.delete(k)
+    },
+    fetch: srv.fetch,
+    planProofs: () => proofs,
+    exportDb: (f) => writeFileSync(f, 'DB'),
+    materials: () => [],
+    readMaterial: async () => new Uint8Array(),
+    userData: mkdtempSync(path.join(tmpdir(), 'dn-cloud-plan-'))
+  });
+  await cloud.syncPlan(); // ログインしていなければ何もしない
+  assert.deepEqual(seen, []);
+  await cloud.link({email: 'p@b.jp', passphrase: 'ゆうりょうばんのあいことば', create: true});
+  assert.deepEqual(seen.slice(0, 2), ['PN1-GOOD', 'PN1-BAD']);
+  assert.equal((await cloud.usage()).paid, true);
+  await cloud.syncPlan();
+  assert.equal(seen.filter((c) => c === 'PN1-GOOD').length, 1, '渡せたものは 2 度は渡さない');
+  assert.ok(seen.filter((c) => c === 'PN1-BAD').length >= 2, '渡せなかったものは次にまた渡す');
 });
 
 test('送り出し：資料を授業ごとにまとめた形（repo.listMaterialsAll）で渡されても送る（v0.23.1 で直した）', async () => {
@@ -335,14 +317,12 @@ test('つなぎ方：main.js は資料を授業ごとの形から並びにして
 test('合言葉：鍵を合言葉で包んでドライブに置き、ほかの端末は合言葉で同じ鍵を開く。送っても合言葉の鍵は消さない', async () => {
   const {toB64, fromB64} = await import('../src/shared/mobile-wire.js');
   const fake = fakeDrive();
-  const fetch = async (url, init) =>
-    String(url).startsWith('https://oauth2.googleapis.com/token')
-      ? Response.json({access_token: 'A', expires_in: 3600})
-      : fake.fetch(url, init);
+  const fetch = fake.fetch;
+  const session = {token: await fake.token()};
   const userData = mkdtempSync(path.join(tmpdir(), 'dn-cloud-pass-'));
   const device = (key) => {
     const settings = new Map([['cloud.account', {email: 'a@example.com'}]]);
-    const store = new Map([['cloud.google', {refreshToken: 'R'}]]);
+    const store = new Map([['cloud.session', session]]);
     if (key) store.set('cloud.key', toB64(key));
     const repo = {
       getSetting: (k, d) => settings.get(k) ?? d,
@@ -358,12 +338,10 @@ test('合言葉：鍵を合言葉で包んでドライブに置き、ほかの�
       repo,
       secrets,
       fetch,
-      config: {clientId: 'c', clientSecret: 's'},
       exportDb: (f) => writeFileSync(f, 'DB'),
       materials: () => [],
       readMaterial: async () => new Uint8Array(),
-      userData,
-      openExternal: () => {}
+      userData
     });
     return {cloud, store};
   };
@@ -418,15 +396,13 @@ test('パソコン：iPad が送ったデータは、取り込むまで上書き
   const {IPAD_HELD} = await import('../src/main/cloud/index.js');
   const {ADOPTED} = await import('../src/main/cloud/adopt.js');
   const fake = fakeDrive();
-  const fetch = async (url, init) =>
-    String(url).startsWith('https://oauth2.googleapis.com/token')
-      ? Response.json({access_token: 'A', expires_in: 3600})
-      : fake.fetch(url, init);
+  const fetch = fake.fetch;
+  const session = {token: await fake.token()};
   const userData = mkdtempSync(path.join(tmpdir(), 'dn-cloud-held-'));
   const master = newMasterKey();
   // iPad が送った
   const ipad = await createPusher({
-    drive: createDrive({getToken: async () => 'A', fetch}),
+    drive: fake.drive(),
     master,
     exportDb: (f) => writeFileSync(f, 'DB-ipad'),
     materials: () => [],
@@ -437,7 +413,7 @@ test('パソコン：iPad が送ったデータは、取り込むまで上書き
   }).push();
   const settings = new Map([['cloud.account', {email: 'a@example.com'}]]);
   const store = new Map([
-    ['cloud.google', {refreshToken: 'R'}],
+    ['cloud.session', session],
     ['cloud.key', toB64(master)]
   ]);
   const cloud = createCloud({
@@ -452,12 +428,10 @@ test('パソコン：iPad が送ったデータは、取り込むまで上書き
       remove: async (k) => void store.delete(k)
     },
     fetch,
-    config: {clientId: 'c', clientSecret: 's'},
     exportDb: (f) => writeFileSync(f, 'DB-pc'),
     materials: () => [],
     readMaterial: async () => new Uint8Array(),
-    userData,
-    openExternal: () => {}
+    userData
   });
   await assert.rejects(cloud.push(), (e) => e.message === IPAD_HELD);
   assert.equal((await cloud.status()).last.ipad, true, '画面に「iPad のデータを取り込む」を出す');
@@ -472,17 +446,15 @@ test('パソコン：ほかのパソコンが送ったデータは上書きし�
   const {toB64} = await import('../src/shared/mobile-wire.js');
   const {OTHER_HELD, BASE} = await import('../src/main/cloud/index.js');
   const fake = fakeDrive();
-  const fetch = async (url, init) =>
-    String(url).startsWith('https://oauth2.googleapis.com/token')
-      ? Response.json({access_token: 'A', expires_in: 3600})
-      : fake.fetch(url, init);
+  const fetch = fake.fetch;
+  const session = {token: await fake.token()};
   const master = newMasterKey();
   /** 1 台のパソコン（同じアカウント・同じ鍵）。mats：そのパソコンにある資料 */
   const pc = (name, mats, legacy = null) => {
     const settings = new Map([['cloud.account', {email: 'a@example.com'}]]);
     if (legacy) settings.set('cloud.last', legacy);
     const store = new Map([
-      ['cloud.google', {refreshToken: 'R'}],
+      ['cloud.session', session],
       ['cloud.key', toB64(master)]
     ]);
     const cloud = createCloud({
@@ -497,12 +469,10 @@ test('パソコン：ほかのパソコンが送ったデータは上書きし�
         remove: async (k) => void store.delete(k)
       },
       fetch,
-      config: {clientId: 'c', clientSecret: 's'},
       exportDb: (f) => writeFileSync(f, `DB-${name}`),
       materials: () => mats,
       readMaterial: async (m) => new Uint8Array(Buffer.from(`中身-${m.id}`)),
-      userData: mkdtempSync(path.join(tmpdir(), `dn-cloud-${name}-`)),
-      openExternal: () => {}
+      userData: mkdtempSync(path.join(tmpdir(), `dn-cloud-${name}-`))
     });
     return {cloud, settings};
   };
@@ -543,11 +513,9 @@ test('交代で戻す（§14）：パソコンが送ったものに iPad で書�
   const {IPAD_HELD} = await import('../src/main/cloud/index.js');
   const {canPush} = await import('../src/main/cloud/sync.js');
   const fake = fakeDrive();
-  const fetch = async (url, init) =>
-    String(url).startsWith('https://oauth2.googleapis.com/token')
-      ? Response.json({access_token: 'A', expires_in: 3600})
-      : fake.fetch(url, init);
-  const drive = createDrive({getToken: async () => 'A', fetch});
+  const fetch = fake.fetch;
+  const session = {token: await fake.token()};
+  const drive = fake.drive();
   const userData = mkdtempSync(path.join(tmpdir(), 'dn-cloud-handoff-'));
   const master = newMasterKey();
   const keys = deriveKeys(master);
@@ -555,7 +523,7 @@ test('交代で戻す（§14）：パソコンが送ったものに iPad で書�
     openJson(keys.enc, [...fake.files.values()].find((f) => f.name === MANIFEST).bytes, MANIFEST);
   const settings = new Map([['cloud.account', {email: 'a@example.com'}]]);
   const store = new Map([
-    ['cloud.google', {refreshToken: 'R'}],
+    ['cloud.session', session],
     ['cloud.key', toB64(master)]
   ]);
   let pcDb = 'PC-1';
@@ -573,12 +541,10 @@ test('交代で戻す（§14）：パソコンが送ったものに iPad で書�
       remove: async (k) => void store.delete(k)
     },
     fetch,
-    config: {clientId: 'c', clientSecret: 's'},
     exportDb: (f) => writeFileSync(f, pcDb),
     materials: () => [],
     readMaterial: async () => new Uint8Array(),
     userData,
-    openExternal: () => {},
     contentHash: () => pcContent,
     onIpad: (h) => asked.push(h.kind)
   });
@@ -640,18 +606,16 @@ test('行ごとに受け渡している iPad が写しを送っても、パソ�
   const {Repo} = await import('../src/main/db/repo.js');
   const {createRelay} = await import('../src/shared/relay.js');
   const fake = fakeDrive();
-  const fetch = async (url, init) =>
-    String(url).startsWith('https://oauth2.googleapis.com/token')
-      ? Response.json({access_token: 'A', expires_in: 3600})
-      : fake.fetch(url, init);
-  const drive = createDrive({getToken: async () => 'A', fetch});
+  const fetch = fake.fetch;
+  const session = {token: await fake.token()};
+  const drive = fake.drive();
   const userData = mkdtempSync(path.join(tmpdir(), 'dn-cloud-relayheld-'));
   const master = newMasterKey();
   const readManifest = () =>
     openJson(deriveKeys(master).enc, [...fake.files.values()].find((f) => f.name === MANIFEST).bytes, MANIFEST);
   const settings = new Map([['cloud.account', {email: 'a@example.com'}]]);
   const store = new Map([
-    ['cloud.google', {refreshToken: 'R'}],
+    ['cloud.session', session],
     ['cloud.key', toB64(master)]
   ]);
   const {db: pcDb} = await openDatabase(':memory:');
@@ -669,12 +633,10 @@ test('行ごとに受け渡している iPad が写しを送っても、パソ�
       remove: async (k) => void store.delete(k)
     },
     fetch,
-    config: {clientId: 'c', clientSecret: 's'},
     exportDb: (f) => writeFileSync(f, 'PC'),
     materials: () => [],
     readMaterial: async () => new Uint8Array(),
     userData,
-    openExternal: () => {},
     contentHash: () => 'C1',
     onIpad: (h) => asked.push(h.kind),
     relayDeps: {db: pcDb, device: 'pc-1'}
