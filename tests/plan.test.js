@@ -1,0 +1,219 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import crypto from 'node:crypto';
+import {mkdtemp, mkdir, writeFile, rm} from 'node:fs/promises';
+import {tmpdir} from 'node:os';
+import path from 'node:path';
+import {openDatabase} from '../src/main/db/db.js';
+import {Repo} from '../src/main/db/repo.js';
+import {FileManager} from '../src/main/sync/files.js';
+import {createFolders} from '../src/main/folders.js';
+import {JobRunner} from '../src/main/jobs.js';
+import {Scheduler} from '../src/main/scheduler.js';
+import {LMS_TERMS_VERSION} from '../src/shared/lms-terms.js';
+import {
+  CODE_PREFIX,
+  FREE_LIMITS,
+  LIMIT_MESSAGE,
+  encodePayload,
+  decodePayload,
+  fromBase32,
+  normalizeCode,
+  roomFor,
+  toBase32
+} from '../src/shared/plan.js';
+import {PLAN_PUBLIC_KEY, createPlan, publicKeyFrom, verifyCode} from '../src/main/plan.js';
+
+// テスト用の鍵（本物の鍵は開発者の Mac にだけある。scripts/plan-code.mjs）
+const {privateKey, publicKey} = crypto.generateKeyPairSync('ed25519');
+const PUB = publicKey.export({format: 'der', type: 'spki'}).subarray(-32).toString('base64');
+const DAY = 86_400_000;
+const issue = ({expDays, id = 7, key = privateKey}) => {
+  const payload = encodePayload({id, expDays});
+  return CODE_PREFIX + toBase32(Buffer.concat([payload, crypto.sign(null, payload, key)]));
+};
+const today = () => Math.floor(Date.now() / DAY);
+
+test('base32：行って戻ると同じ。読めない字は null', () => {
+  for (const n of [0, 1, 5, 9, 73]) {
+    const b = crypto.randomBytes(n);
+    assert.deepEqual(Buffer.from(fromBase32(toBase32(b))), b);
+  }
+  assert.equal(fromBase32('ABC0'), null, '0 は使わない');
+  assert.equal(fromBase32('ABCI'), null, 'I は使わない');
+});
+
+test('コードの読み替え：小文字・空白・ハイフン・PN1 の有無', () => {
+  assert.equal(normalizeCode(' pn1-abcde-fgh '), 'ABCDEFGH');
+  assert.equal(normalizeCode('ABCDE FGH'), 'ABCDEFGH');
+  assert.equal(normalizeCode('PN1ABC'), 'ABC');
+  assert.deepEqual(decodePayload(encodePayload({id: 42, expDays: 20000})), {id: 42, expDays: 20000});
+  assert.equal(decodePayload(new Uint8Array(9)), null, '版が 1 でなければ読まない');
+});
+
+test('署名を確かめる：正しい・期限切れ・書き換え・別の鍵', () => {
+  const key = publicKeyFrom(PUB);
+  const ok = verifyCode(issue({expDays: today() + 30}), {publicKey: key});
+  assert.equal(ok.ok, true);
+  assert.equal(ok.expired, false);
+  assert.equal(ok.id, 7);
+  // 期限の日の終わり（UTC）まで使える
+  const exp = today() + 1;
+  assert.equal(verifyCode(issue({expDays: exp}), {publicKey: key, now: new Date((exp + 1) * DAY - 1)}).expired, false);
+  assert.equal(verifyCode(issue({expDays: exp}), {publicKey: key, now: new Date((exp + 1) * DAY)}).expired, true);
+  // 1 字書き換えると使えない
+  const code = issue({expDays: today() + 30});
+  const last = code.at(-3);
+  const bad = code.slice(0, -3) + (last === 'A' ? 'B' : 'A') + code.slice(-2);
+  assert.equal(verifyCode(bad, {publicKey: key}).ok, false);
+  // 別の鍵で作ったコード
+  const other = crypto.generateKeyPairSync('ed25519').privateKey;
+  assert.equal(verifyCode(issue({expDays: today() + 30, key: other}), {publicKey: key}).ok, false);
+  assert.equal(verifyCode('PN1-ABC', {publicKey: key}).ok, false);
+  assert.equal(verifyCode('', {publicKey: key}).ok, false);
+});
+
+test('アプリに入れる公開鍵は、ないか 32 バイト（秘密鍵は入れない）', () => {
+  if (PLAN_PUBLIC_KEY) assert.ok(publicKeyFrom(PLAN_PUBLIC_KEY), '形が正しい');
+  assert.equal(publicKeyFrom('abc'), null);
+});
+
+async function setup(t, {key = PUB} = {}) {
+  const base = await mkdtemp(path.join(tmpdir(), 'dn-plan-'));
+  t.after(() => rm(base, {recursive: true, force: true}));
+  const root = path.join(base, 'root');
+  await mkdir(root);
+  const {db} = await openDatabase(':memory:');
+  const repo = new Repo(db);
+  repo.upsertTerm({
+    id: '2026-fall',
+    label: '秋学期',
+    year: 2026,
+    folder: '2026_秋学期',
+    start_date: '2026-10-01',
+    end_date: '2027-03-31',
+    rounds: 15,
+    holidays_json: '[]'
+  });
+  const plan = createPlan({repo, publicKey: key});
+  const folders = createFolders({repo, rootDir: () => root, today: () => '2026-10-20', plan: () => plan});
+  const files = new FileManager({repo, root: () => root, trash: async (f) => rm(f, {force: true}), plan});
+  const course = await folders.create({name: 'ゼミ', scope: 'always', mode: 'new'});
+  const term = repo.get('term', course.term_id);
+  const add = (name, source) =>
+    files.addOwn({term, course, round: folders.roundOf(course), name, data: Buffer.from(`%PDF ${name}`), source});
+  return {repo, plan, folders, files, course, add};
+}
+
+test('公開鍵がなければ制限しない（鍵を入れるまでは今までどおり）', async (t) => {
+  const {plan, add} = await setup(t, {key: null});
+  for (let i = 0; i < 5; i++) assert.equal((await add(`a${i}.pdf`)).result, 'saved');
+  const s = plan.status();
+  assert.equal(s.enforced, false);
+  assert.equal(s.paid, true);
+  assert.equal(plan.lmsAllowed(), true);
+  assert.throws(() => plan.redeem('PN1-AAAA'), /まだ使えません/);
+});
+
+test('無料版：資料は 3 つ・ノートは 3 つまで。別々に数え、消した資料は数えない。同じ中身はそのまま', async (t) => {
+  const {repo, plan, add} = await setup(t);
+  for (let i = 0; i < FREE_LIMITS.materials; i++) await add(`a${i}.pdf`);
+  await assert.rejects(add('a9.pdf'), {message: LIMIT_MESSAGE.materials});
+  assert.equal((await add('a0.pdf')).result, 'dup', '同じ中身は「もうあります」のまま');
+  for (let i = 0; i < FREE_LIMITS.notes; i++) assert.equal((await add(`n${i}.pdf`, 'note')).result, 'saved');
+  await assert.rejects(add('n9.pdf', 'note'), {message: LIMIT_MESSAGE.notes});
+  assert.deepEqual(plan.status().usage, {materials: 3, notes: 3});
+  // 1 つ消すと、また 1 つ入れられる
+  const one = repo.db.prepare("SELECT id FROM material WHERE source = 'upload' LIMIT 1").get();
+  repo.updateMaterial(one.id, {status: 'removed'});
+  assert.equal((await add('a9.pdf')).result, 'saved');
+  assert.equal(plan.lmsAllowed(), false);
+});
+
+test('有料版のコード：入れると制限がなくなり、外すと戻る。期限切れ・違うコードは入れられない', async (t) => {
+  const {repo, plan, add} = await setup(t);
+  assert.throws(() => plan.redeem('PN1-ABCDE'), /形が違います/);
+  assert.throws(() => plan.redeem(issue({expDays: today() - 1})), /期限が切れています/);
+  const s = plan.redeem(issue({expDays: today() + 30}).toLowerCase());
+  assert.equal(s.paid, true);
+  assert.match(s.code, /^PN1-…/);
+  assert.ok(!JSON.stringify(s).includes(repo.getSetting('plan.code')), 'コードの全体は画面に返さない');
+  for (let i = 0; i < 5; i++) await add(`a${i}.pdf`);
+  assert.equal(plan.lmsAllowed(), true);
+  // 有料版のあいだに増やしたものは、無料版に戻っても使える（新しく増やせないだけ）
+  plan.remove();
+  assert.equal(plan.status().paid, false);
+  assert.equal(plan.status().usage.materials, 5);
+  assert.equal(plan.room('materials'), 0);
+  await assert.rejects(add('b.pdf'), {code: 'plan-limit'});
+});
+
+test('有料版の期限が過ぎたら無料版に戻る', async (t) => {
+  const {repo} = await setup(t);
+  let now = new Date();
+  const plan = createPlan({repo, publicKey: PUB, now: () => now});
+  plan.redeem(issue({expDays: today() + 2}));
+  assert.equal(plan.status().paid, true);
+  now = new Date((today() + 3) * DAY);
+  const s = plan.status();
+  assert.equal(s.paid, false);
+  assert.equal(s.expired, true);
+});
+
+test('自分のフォルダ：無料版の数を超えた新しいファイルは記録しない（ファイルはそのまま）', async (t) => {
+  const {repo, folders, course} = await setup(t);
+  for (let i = 0; i < 5; i++) await writeFile(path.join(course.dir, `f${i}.pdf`), `%PDF ${i}`);
+  const r = await folders.scan(course.id);
+  assert.equal(r.added, 3);
+  assert.equal(r.limited, 2);
+  const live = repo.listMaterials(course.id).filter((m) => m.status === 'ok');
+  assert.equal(live.length, 3);
+  // 読み直しても増えない・消えない
+  const again = await folders.scan(course.id);
+  assert.equal(again.added, 0);
+  assert.equal(again.removed, 0);
+});
+
+test('無料版の数：roomFor', () => {
+  assert.equal(roomFor({paid: false}, {materials: 1}, 'materials'), 2);
+  assert.equal(roomFor({paid: false}, {materials: 7}, 'materials'), 0);
+  assert.equal(roomFor({paid: true}, {materials: 7}, 'materials'), Infinity);
+});
+
+test('無料版：LMS の同期のジョブは動かさず知らせる。スケジューラは積まない', async () => {
+  let ran = 0;
+  const ctx = {
+    repo: {
+      listTerms: () => [{id: 't', start_date: '2000-01-01', end_date: '2999-12-31'}],
+      listConnections: () => [{id: 'a', kind: 'api', label: 'Moodle', status: 'ok'}],
+      getSetting: (k) => (k === 'lms.terms' ? {version: LMS_TERMS_VERSION} : null)
+    },
+    registry: {forConnection: () => 'x'},
+    engine: {run: async () => ran++},
+    plan: {lmsAllowed: () => false}
+  };
+  const r = await new JobRunner(ctx).run({kind: 'sync', payload: {}});
+  assert.equal(r.status, 'plan-required');
+  assert.equal(r.message, LIMIT_MESSAGE.lms);
+  assert.equal(ran, 0);
+
+  const settings = new Map();
+  const queued = [];
+  const sctx = {
+    repo: {
+      getSetting: (k, d) => (settings.has(k) ? settings.get(k) : d),
+      setSetting: (k, v) => settings.set(k, v),
+      listConnections: () => [{id: 'c', kind: 'recipe', status: 'ok'}],
+      listTerms: () => [],
+      listCourses: () => []
+    },
+    jobs: {enqueue: (kind, p) => queued.push([kind, p])},
+    plan: {lmsAllowed: () => false}
+  };
+  new Scheduler(sctx, {now: () => new Date('2026-10-20T09:00:00Z')}).tick();
+  assert.ok(!queued.some(([k]) => k === 'sync'));
+  sctx.plan.lmsAllowed = () => true;
+  settings.clear();
+  new Scheduler(sctx, {now: () => new Date('2026-10-20T09:00:00Z')}).tick();
+  assert.ok(queued.some(([k]) => k === 'sync'));
+});

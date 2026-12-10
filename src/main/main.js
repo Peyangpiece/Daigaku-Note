@@ -29,6 +29,7 @@ import {createQuarantine} from './sync/quarantine.js';
 import {LEGACY_NAME, defaultRoot} from '../shared/paths.js';
 import {createUpdater} from './updater.js';
 import {createFolders} from './folders.js';
+import {createPlan} from './plan.js';
 import {createQuizService} from './quiz/service.js';
 import {runSelfTest, selfTestPath} from './self-check.js';
 import {applyStagedRestore, dropUntrustedSettings, exportBackup, runBackup} from './backup.js';
@@ -351,7 +352,10 @@ app.whenReady().then(async () => {
         log.warn(`ログイン時に開く設定を直せませんでした: ${e.message}`);
       }
     }
+    // 無料版と有料版（パソコンのアプリだけ。main/plan.js・docs/PLAN.md）
+    ctx.plan = createPlan({repo});
     ctx.files = new FileManager({
+      plan: () => ctx.plan,
       repo,
       root: ctx.rootDir,
       trash: (f) => shell.trashItem(f),
@@ -389,7 +393,7 @@ app.whenReady().then(async () => {
     } catch {
       /* フォルダがなければ何もしない */
     }
-    ctx.folders = createFolders({repo, rootDir: () => ctx.rootDir(), log: (m) => log.info(m)});
+    ctx.folders = createFolders({repo, rootDir: () => ctx.rootDir(), log: (m) => log.info(m), plan: () => ctx.plan});
     ctx.engine = new SyncEngine({
       repo,
       files: ctx.files,

@@ -310,6 +310,7 @@ export function renderSettings({data}, route = '/settings') {
       </section>
       <section class="card" id="st-cloud"><h3>Google ドライブ</h3><div data-v="cloud">読み込み中…</div></section>`,
     about: `
+      <section class="card" data-pc-only id="st-plan"><h3>プラン</h3><div data-v="plan">読み込み中…</div></section>
       <section class="card" id="st-about"><h3>情報</h3>
         <p>パレットノート ${esc(data.version)}<span class="about__alpha">α 版</span></p>
         <p class="muted">試験中の版です。大切な資料は元の場所にも残してください。</p>
@@ -335,6 +336,48 @@ function consentLine(c) {
   return c.version === AI_CONSENT_VERSION
     ? `送る内容に同意済み（${esc(at)}）`
     : '送る内容が変わりました。同意し直してください。';
+}
+
+/**
+ * プラン（無料版・有料版。パソコンのアプリだけ。main/plan.js・docs/PLAN.md）：今のプランと使っている数、有料版のコードを入れる・外す
+ */
+export async function renderPlan(box, st = null) {
+  if (!box?.isConnected) return;
+  const s = st ?? (await api['plan.status']());
+  if (s?.error) return void (box.textContent = s.error);
+  if (!s.enforced) {
+    box.innerHTML = '<p class="muted">この版では、すべての機能を数の制限なしで使えます。</p>';
+    return;
+  }
+  const until = s.expiresAt ? new Date(new Date(s.expiresAt).getTime() - 1).toLocaleDateString('ja-JP') : '';
+  const used = (what, label) =>
+    `<li>${label}：${s.usage[what]} / ${s.limits[what]}${s.usage[what] >= s.limits[what] ? ' <span class="muted">（これ以上は増やせません）</span>' : ''}</li>`;
+  box.innerHTML = `
+    ${
+      s.paid
+        ? `<p><strong>有料版</strong>（${esc(until)} まで）</p><p class="muted">コード ${esc(s.code)}</p>`
+        : `<p><strong>無料版</strong>${s.expired ? '<span class="muted">（有料版のコードの期限が切れました）</span>' : ''}</p>
+      <ul style="padding-left: 1.2em">${used('materials', '入れた資料')}${used('notes', 'ノート')}<li>大学の LMS からの自動の取り込み：有料版だけ</li></ul>
+      <p class="muted">すでに持っている資料とノートは、数を超えていてもそのまま使えます。</p>`
+    }
+    <div class="about__row"><input class="input" id="plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="有料版のコード"><button type="button" class="btn btn--small" data-plan-redeem>${s.paid ? 'コードを入れ直す' : '有料版にする'}</button></div>
+    <div class="about__row">${s.buyUrl ? `<button type="button" class="btn btn--small btn--quiet" data-action="open-external" data-url="${esc(s.buyUrl)}">有料版を買う</button>` : ''}${s.code ? '<button type="button" class="btn btn--small btn--quiet" data-plan-remove>コードを外す</button>' : ''}</div>`;
+  box.querySelector('[data-plan-redeem]').onclick = async () => {
+    const r = await api['plan.redeem']({code: box.querySelector('#plan-code').value});
+    if (r?.error) return toast(r.error, {error: true});
+    toast('有料版になりました');
+    renderPlan(box, r);
+    reload().catch(() => {});
+  };
+  const rm = box.querySelector('[data-plan-remove]');
+  if (rm)
+    rm.onclick = async () => {
+      if (!(await confirmDialog('有料版のコードを外しますか？ 外すと無料版に戻ります。', {ok: '外す', danger: true})))
+        return;
+      const r = await api['plan.remove']();
+      if (r?.error) return toast(r.error, {error: true});
+      renderPlan(box, r);
+    };
 }
 
 /**
@@ -757,6 +800,7 @@ async function unlockCloud(box) {
 function bind() {
   const $ = (id) => document.getElementById(id);
   renderMobile(document.querySelector('[data-v="mobile"]'));
+  renderPlan(document.querySelector('[data-v="plan"]'));
   renderCloud(document.querySelector('[data-v="cloud"]'));
   renderSyncHistory(document.querySelector('[data-v="sync-history"]'));
   // ホームの「記録」から来た：同期の記録まで送る

@@ -3,6 +3,9 @@ const {contextBridge, ipcRenderer, webFrame} = require('electron');
 
 const INVOKE = [
   'state.get',
+  'plan.status',
+  'plan.redeem',
+  'plan.remove',
   'points.redeem',
   'setup.detect',
   'import.list',

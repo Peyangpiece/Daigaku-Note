@@ -134,6 +134,7 @@ export function register({handle, ctx, repo}) {
       rounds,
       materials,
       imports: ctx.importer?.list() ?? [], // 授業資料の自動取り込みの振り分け待ち（import-watch.js）
+      plan: ctx.plan?.status() ?? null, // 無料版・有料版（パソコンのアプリだけ。iPad のアプリは null＝制限なし。main/plan.js）
       settings: {
         root: ctx.rootDir(),
         defaultRoot: defaultRoot(app.getPath('desktop')),
