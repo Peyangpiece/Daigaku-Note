@@ -46,6 +46,8 @@ export class Scheduler {
 
     // LMS をつないでいなければ同期しない（自分のフォルダだけで使っているとき、空の同期の知らせを出さない）
     if (!repo.listConnections().some((c) => c.kind !== 'manual' && c.status !== 'disabled')) return;
+    // 無料版：LMS の自動の同期はしない（知らせも出さない。パソコンのアプリだけ。main/plan.js）
+    if (this.ctx.plan && !this.ctx.plan.lmsAllowed()) return;
 
     // 毎日の同期
     const time = repo.getSetting('sync.time', '16:30');

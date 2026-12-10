@@ -98,7 +98,7 @@ export async function listFiles(dir, {max = MAX_FILES} = {}) {
   return {files: out, dirs, truncated};
 }
 
-export function createFolders({repo, rootDir, today = () => todayJst(), log = () => {}}) {
+export function createFolders({repo, rootDir, today = () => todayJst(), log = () => {}, plan = () => null}) {
   // LMS をつながずに使い始めたときは学期がまだないので、今日の日付から仮の学期を作る（設定 → 授業と資料 → 学期 で直せる）
   const termNow = () => {
     const terms = repo.listTerms();
@@ -196,7 +196,8 @@ export function createFolders({repo, rootDir, today = () => todayJst(), log = ()
     const keep = new Set();
     // 同じ中身の写し（ほかの場所に同じファイルがある）：記録は 1 つ（授業ごとに同じ中身は 1 つ）のまま、画面には写しの場所にも出す
     const copies = [];
-    let added = 0;
+    let added = 0,
+      limited = 0;
     let rebased = 0;
     for (const f of files) {
       const m = byPath.get(f.path);
@@ -255,6 +256,8 @@ export function createFolders({repo, rootDir, today = () => todayJst(), log = ()
         repo.updateMaterial(same.id, fields); // 名前を変えた・別の下のフォルダへ移した
         keep.add(same.id);
         if (m && m.id !== same.id) repo.updateMaterial(m.id, {status: 'trashed'});
+      } else if (!same && (plan()?.room('materials') ?? Infinity) < 1) {
+        limited++; // 無料版：数を超えた新しいファイルは記録しない（フォルダのファイルはそのまま）
       } else if (!same) {
         if (m) repo.updateMaterial(m.id, {status: 'trashed'});
         const row = repo.createMaterial({
@@ -291,7 +294,8 @@ export function createFolders({repo, rootDir, today = () => todayJst(), log = ()
       repo.updateMaterial(m.id, {status: 'trashed'});
       removed++;
     }
-    return {added, removed, rebased, truncated, missing: false};
+    if (limited) log(`[folder] 無料版の数を超えたので、新しいファイル ${limited} 件は入れませんでした：${course.name}`);
+    return {added, removed, rebased, truncated, missing: false, limited};
   }
 
   /** フォルダの名前を変える。パソコンのフォルダの名前も変える（同じ親フォルダの中のまま）。戻りは course 行 */

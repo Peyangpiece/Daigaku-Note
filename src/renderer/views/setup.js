@@ -210,6 +210,13 @@ function stepProfile(data, n) {
       .join('')}</div>`
         : ''
     }
+    ${
+      data.plan?.enforced
+        ? `<h3 class="su-sub">招待コード（任意）</h3>
+    <p class="muted">開発者から受け取った有料版のコードがあれば入れてください。なければ無料版（入れられる資料 ${data.plan.limits.materials} つ・ノート ${data.plan.limits.notes} つまで。大学の LMS からの自動の取り込みはなし）で始まります。あとで 設定 → 情報 →「プラン」からも入れられます。</p>
+    ${data.plan.paid ? `<p role="status">有料版です（コード ${esc(data.plan.code ?? '')}）</p>` : `<input class="input" id="su-plan-code" placeholder="PN1-…" autocomplete="off" spellcheck="false" style="max-width: 24em" aria-label="招待コード" value="${esc(draft.planCode ?? '')}">`}`
+        : ''
+    }
     <div class="actions"><button class="btn btn--primary" id="su-profile" ${role && uses.length && (role !== 'student' || university.trim()) ? '' : 'disabled'}>次へ</button></div>`;
 }
 // 授業の資料の集め方を選ぶ。パソコンの授業フォルダはその場で登録する（ホームの「パソコンのフォルダを登録」で、中のフォルダを
@@ -226,6 +233,8 @@ const MATERIALS = [
 ];
 function stepMaterials(data, n) {
   const svc = lmsFor(universityOf(data));
+  // 無料版：大学の LMS とつなぐのは有料版だけ（前の手順か、設定 → 情報 →「プラン」でコードを入れると選べる）
+  const lmsPaid = !data.plan?.enforced || data.plan.paid;
   const m = draft.materials;
   const importOn = draft.importOn ?? data.settings.import?.enabled ?? false;
   const r = draft.imported;
@@ -238,7 +247,7 @@ function stepMaterials(data, n) {
     )
       .map(
         ([k, l, d]) =>
-          `<button type="button" class="use-pick__item" role="radio" data-materials="${k}" aria-checked="${m === k}"><strong>${esc(l.replace('{lms}', svc?.name ?? ''))}</strong>${d ? `<span class="muted">${esc(d)}</span>` : ''}</button>`
+          `<button type="button" class="use-pick__item" role="radio" data-materials="${k}" aria-checked="${m === k}"${k === 'service' && !lmsPaid ? ' disabled' : ''}><strong>${esc(l.replace('{lms}', svc?.name ?? ''))}</strong>${k === 'service' && !lmsPaid ? '<span class="muted">有料版の機能です（前の手順で招待コードを入れると選べます）</span>' : d ? `<span class="muted">${esc(d)}</span>` : ''}</button>`
       )
       .join('')}</div>
     ${m === 'folder' ? `<div class="actions"><button class="btn" id="su-import">フォルダを選ぶ…</button></div>${done}` : ''}
@@ -335,6 +344,13 @@ function bind() {
       const university = $('su-univ')?.value.trim() ?? '';
       const universityUrl = $('su-univ-url')?.value.trim() ?? '';
       if (role === 'student' && !university) return toast('大学名を入れてください', {error: true});
+      const code = $('su-plan-code')?.value.trim() ?? '';
+      draft.planCode = code;
+      if (code) {
+        const p = await api['plan.redeem']({code});
+        if (p?.error) return toast(p.error, {error: true});
+        toast('有料版になりました');
+      }
       const uses = [...document.querySelectorAll('[data-use][aria-pressed=true]')].map((x) => x.dataset.use);
       const r = await api['settings.update']({
         patch: {role, uses, ...(role === 'student' ? {university, universityUrl} : {})}

@@ -60,8 +60,10 @@ export class FileManager {
    * @param {(file: string) => Promise<void>} [deps.trash]        OS のゴミ箱へ
    * @param {(msg: string) => void} [deps.log]
    */
-  constructor({repo, root, quarantine = async () => {}, trash, log = () => {}}) {
+  constructor({repo, root, quarantine = async () => {}, trash, log = () => {}, plan = null}) {
     this.repo = repo;
+    // 無料版の数の制限（パソコンのアプリだけ。main/plan.js。iPad のアプリは渡さない）
+    this.plan = typeof plan === 'function' ? plan : () => plan;
     this.rootOf = typeof root === 'function' ? root : () => root;
     this.quarantine = quarantine;
     this.trash = trash ?? (async (f) => fsp.rm(f, {force: true}));
@@ -277,6 +279,8 @@ export class FileManager {
     // 消した資料（removed）を本人が入れ直したときも、記録を消して入れ直す
     const gone = same && ['trashed', 'missing', 'removed'].includes(same.status);
     if (same && !gone) return {result: 'dup', material: same};
+    // 無料版：数を超えるなら入れない（見つからない資料を入れ直すときは、もう数えているので止めない）
+    if (same?.status !== 'missing') this.plan()?.check(source === 'note' ? 'notes' : 'materials');
     if (same) this.repo.remove('material', same.id);
     const dir = this.placeDir(term, course, round);
     await fsp.mkdir(dir, {recursive: true});

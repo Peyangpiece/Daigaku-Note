@@ -9,6 +9,11 @@ import {id, httpsUrl, loginItem, FOLDER_LOOK_PARTS, bad} from './common.js';
 import {domainOf, sharedHost, siteHost, tenantSharePoint} from '../import-source.js';
 
 export function register({handle, ctx, repo}) {
+  // 無料版と有料版（パソコンのアプリだけ。main/plan.js）。ctx.plan がない（iPad のアプリ）なら制限なし
+  const noPlan = () => ({enforced: false, paid: true, code: null, expiresAt: null, expired: false, buyUrl: null});
+  handle('plan.status', () => ctx.plan?.status() ?? noPlan());
+  handle('plan.redeem', ({code}) => (ctx.plan ? ctx.plan.redeem(String(code ?? '').slice(0, 400)) : noPlan()));
+  handle('plan.remove', () => ctx.plan?.remove() ?? noPlan());
   handle('settings.pickDownloadDir', async () => {
     const r = await dialog.showOpenDialog({
       title: '資料の保存先のフォルダ',

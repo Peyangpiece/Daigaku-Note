@@ -2,6 +2,7 @@
 import {autoTerm, currentTerm} from '../shared/term.js';
 import {LMS_TERMS_VERSION} from '../shared/lms-terms.js';
 import {todayJst} from '../shared/schedule.js';
+import {LIMIT_MESSAGE} from '../shared/plan.js';
 
 const RETRY_DELAYS = [15 * 60e3];
 const TERMS_MESSAGE = 'manabo とつなぐ機能の利用規約に同意してください（ホームの「要確認」か 設定 → 授業と資料 から）';
@@ -129,6 +130,9 @@ export class JobRunner {
               c.kind !== 'manual' &&
               (registry.supports?.(c) ?? true)
           );
+        // 無料版：大学の LMS からの自動の取り込みは使えない（パソコンのアプリだけ。main/plan.js）
+        if (connections.length && this.ctx.plan && !this.ctx.plan.lmsAllowed())
+          return {status: 'plan-required', message: LIMIT_MESSAGE.lms, courses: 0, materials: 0, failures: 0};
         const totals = {courses: 0, materials: 0, failures: 0, status: 'ok', messages: [], details: []};
         for (const connection of connections) {
           if (connection.kind === 'recipe' && this.ctx.browser?.state !== 'ready') {

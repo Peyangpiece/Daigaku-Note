@@ -438,6 +438,7 @@ api.on('sync.finished', (r) => {
     toast(r.message || '同期に失敗しました', {error: true, detail: r.detail});
   else if (r.status === 'no-term') toast('学期の設定がありません（設定 → 授業と資料 → 学期）', {error: true});
   else if (r.status === 'terms-required') toast(r.message, {error: true});
+  else if (r.status === 'plan-required') toast(r.message, {error: true});
   else
     toast(
       `同期しました：資料 ${r.materials ?? 0} 件保存${r.failures ? `・失敗 ${r.failures} 件（${r.message ?? ''}）` : ''}`,
