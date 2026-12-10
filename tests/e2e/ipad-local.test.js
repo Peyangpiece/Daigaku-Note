@@ -565,7 +565,7 @@ test(
       await answer('はじめてのあいことば');
       await answer(null);
       await answer('はじめてのあいことば');
-      await pg.waitForSelector('[data-icloud="push"]', {timeout: 60000});
+      await pg.waitForSelector('[data-icloud="unlink"]', {timeout: 60000});
       assert.ok(account.auth, 'アカウントを作った');
       assert.ok(
         [...files.values()].some((f) => f.name === 'keyring'),

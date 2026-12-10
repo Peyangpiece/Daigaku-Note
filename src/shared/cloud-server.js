@@ -81,6 +81,7 @@ export function createSyncServer({
       try {
         r = await fn();
       } catch (e) {
+        if (e.status) throw e; // ログインしていない（送る前に分かった）：送り直さない
         if (i < 3) {
           await sleep(500 * 2 ** i);
           continue;
@@ -138,4 +139,94 @@ export function createSyncServer({
     }
   };
   return api;
+}
+
+/** すぐ知らせる口へ送る ping の間隔（つながりが黙って切れていないか確かめる。サーバーは起きずに pong を返す） */
+export const LIVE_PING_MS = 30_000;
+
+/**
+ * すぐ知らせる口（docs/SYNC.md §19。WebSocket）につなぐ：ほかの端末が行ごとの変更を送ると、onChange() が呼ばれる。
+ * つながったとき（つなぎ直したときも）にも 1 度呼ぶ（切れていたあいだの分を受ける）。切れたら、少しずつ間をあけてつなぎ直す。
+ * getToken()：ログインの印（なければつながない）。device：この端末の番号（自分が送った知らせは来ない）。戻り：{close()}
+ */
+export function connectLive({
+  getToken,
+  device,
+  onChange,
+  WebSocket = globalThis.WebSocket,
+  base = SYNC_SERVER_URL,
+  log = () => {},
+  setTimer = setTimeout,
+  clearTimer = clearTimeout
+}) {
+  let ws = null;
+  let closed = false;
+  let retry = null;
+  let ping = null;
+  let wait = 1000;
+  const url = `${base.replace(/^http/, 'ws')}/sync/live?d=${encodeURIComponent(device ?? '')}`;
+  const later = () => {
+    if (closed) return;
+    clearTimer(retry);
+    retry = setTimer(open, wait);
+    wait = Math.min(wait * 2, 5 * 60_000);
+  };
+  async function open() {
+    if (closed || !WebSocket) return;
+    const token = await Promise.resolve(getToken()).catch(() => null);
+    if (closed) return;
+    if (!token) {
+      retry = setTimer(open, 15_000); // ログインするまで待つ（すぐ始められるように、間は広げない）
+      return;
+    }
+    let sock;
+    try {
+      sock = new WebSocket(url, ['palettenote', `t.${token}`]);
+    } catch (e) {
+      log(`live: つなげませんでした：${e.message}`);
+      return later();
+    }
+    ws = sock;
+    sock.onopen = () => {
+      wait = 1000;
+      const beat = () => {
+        try {
+          sock.send('ping');
+        } catch {
+          // 閉じかけ
+        }
+        ping = setTimer(beat, LIVE_PING_MS);
+      };
+      ping = setTimer(beat, LIVE_PING_MS);
+      onChange();
+    };
+    sock.onmessage = (e) => {
+      if (typeof e.data === 'string' && e.data.includes('"changed"')) onChange();
+    };
+    sock.onclose = () => {
+      clearTimer(ping);
+      if (ws === sock) ws = null;
+      later();
+    };
+    sock.onerror = () => {
+      // onclose が続いて呼ばれる
+    };
+  }
+  open();
+  return {
+    close() {
+      closed = true;
+      clearTimer(retry);
+      clearTimer(ping);
+      try {
+        ws?.close();
+      } catch {
+        // もう閉じている
+      }
+      ws = null;
+    },
+    get open() {
+      return !!ws && ws.readyState === 1;
+    }
+  };
 }

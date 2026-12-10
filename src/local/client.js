@@ -14,7 +14,7 @@ import {PAD_QUIET} from '../shared/pad-channels.js';
 import {openBlob, openJson, sealBlob, sealJson} from '../shared/vault.js';
 import {canPush, createPusher} from '../main/cloud/sync.js';
 import {promises as fsp} from 'node:fs';
-import {authKey, createSyncServer, emailProblem, normalizeEmail} from '../shared/cloud-server.js';
+import {authKey, connectLive, createSyncServer, emailProblem, normalizeEmail} from '../shared/cloud-server.js';
 import {pull} from '/cloud/pull.js';
 import {deriveKeys, fingerprint} from '../shared/vault-keys.js';
 import {
@@ -242,7 +242,7 @@ async function boot() {
 // ---- ドライブへ送る（iPad の設定 → データ の「いま送る」・変えてからしばらくして自動で）----
 const PUSH_DELAY = 60_000;
 const RELAY_EVERY_MS = 15_000; // 行ごとの変更を受け渡す間隔
-const RELAY_NUDGE_MS = 3000; // 書いてから送るまで
+const RELAY_NUDGE_MS = 1000; // 書いてから送るまで
 const DEVICE_KEY = 'palette.device';
 const deviceName = () => {
   let id = localStorage.getItem(DEVICE_KEY);
@@ -277,6 +277,12 @@ function iPadCloud({db, repo, from, onPushed}) {
     return fromB64(key);
   };
   const record = (last) => localStorage.setItem(LAST, JSON.stringify(last));
+  /** サーバーがログインを外した（401）：ログインしていないことにする（ログインの欄を出す。鍵とデータはそのまま） */
+  const loggedOut = (e) => {
+    if (e?.status !== 401 || !cloudState().token) return;
+    saveCloud({token: null});
+    localStorage.removeItem(LAST);
+  };
   // ---- 行ごとの変更の受け渡し（docs/SYNC.md §16）----
   // 連携して合言葉を入れ、この iPad のデータがドライブの写しから始まっている（読み込んだ・送った）ときだけ受け渡す
   let relayDeps = null;
@@ -397,6 +403,7 @@ function iPadCloud({db, repo, from, onPushed}) {
     (relaying ??= relayOnce()
       .catch((e) => {
         console.warn('変更を受け渡せませんでした', e.message);
+        loggedOut(e);
         return null;
       })
       .finally(() => {
@@ -423,6 +430,16 @@ function iPadCloud({db, repo, from, onPushed}) {
       });
       setTimeout(relayNow, 3000);
       setTimeout(waitLoop, 5000);
+      // すぐ知らせる口（docs/SYNC.md §19）：パソコン・ほかの iPad が送ったら、すぐ受ける
+      connectLive({
+        getToken: () => cloudState().token ?? null,
+        device: deps.device,
+        onChange: () =>
+          // いま受け渡している最中なら、終わってからもう 1 度（その最中に届いた分を受ける）
+          Promise.resolve(relaying)
+            .catch(() => null)
+            .then(() => relayNow())
+      });
     },
     async status() {
       const c = cloudState();
@@ -597,6 +614,7 @@ function iPadCloud({db, repo, from, onPushed}) {
           record({at, ok: true, uploaded: r.uploaded, bytes: r.bytes, removed: r.removed});
           return r;
         } catch (e) {
+          loggedOut(e);
           // 行ごとに受け渡しているあいだは、写しを送れないのは困らない（パソコンが送った写しが新しい）
           if (e.message === DRIVE_CHANGED && relay) record({at, ok: true, relay: true});
           else record({at, ok: false, message: e.message, ...(e.message === DRIVE_CHANGED ? {conflict: true} : {})});

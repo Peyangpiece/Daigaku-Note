@@ -547,64 +547,48 @@ async function renderSyncHistory(box) {
 }
 
 /**
- * 同期（docs/SYNC.md §18）：メールアドレスと合言葉でログインする・ログアウト・いま送る。データと資料を暗号化して
+ * 同期（docs/SYNC.md §18・§19）：メールアドレスと合言葉でログインする・ログアウト。ログインしたら自動でそろう。データと資料を暗号化して
  * 同期のサーバーに置く（鍵はあなたの端末だけ）
  */
 async function renderCloud(box, st = null) {
   if (!box?.isConnected) return;
   const s = st ?? (await api['cloud.status']());
   if (s?.error) return void (box.textContent = s.error);
-  const when = (iso) => (iso ? new Date(iso).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'}) : '');
-  const last = s.last
-    ? s.last.ok
-      ? `最後に送った日時 ${esc(when(s.last.at))}`
-      : `<span class="error-text">送れませんでした（${esc(when(s.last.at))}）：${esc(s.last.message)}</span>`
-    : 'まだ送っていません';
-  const intro = CLOUD_INTRO;
   if (!s.ready) {
-    box.innerHTML = `${intro}<p class="muted">同期は準備中です。</p>`;
+    box.innerHTML = '<p class="muted">同期は準備中です。</p>';
     return;
   }
   if (s.ipad) return renderIpadCloud(box, s);
+  // 止めているとき（取り込むか選ぶ）は、その案内だけ出す。送れなかったわけは、ほかのときだけ出す
+  const failed = s.last && !s.last.ok && !s.last.ipad && !s.last.other ? s.last.message : null;
   box.innerHTML = s.linked
-    ? `${intro}
-      <p><strong>${esc(s.email ?? '')}</strong> でログインしています。<span class="muted">${last}${s.busy ? '（送っています…）' : ''}</span></p>
+    ? `<p><strong>${esc(s.email ?? '')}</strong> で同期しています。</p>
+      ${failed ? `<p class="error-text">${esc(failed)}</p>` : ''}
       <p class="muted" data-cloud-usage></p>
-      ${s.fingerprint ? `<p class="muted">鍵の印：<code>${esc(s.fingerprint)}</code>（iPad と同じ鍵か確かめるときに使います）</p>` : ''}
       ${
         s.locked
-          ? '<p class="error-text">このアカウントには、別の合言葉で守った鍵があります（前の版で別々に決めたもの）。その合言葉を入れると、このパソコンでも使えます。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="unlock">合言葉を入れる…</button></div>'
-          : s.passphrase
-            ? '<p class="muted">iPad は 設定 → データ で同じメールアドレスと合言葉でログインすると、同じデータを使えます。このパソコンと iPad で書いたものは、開いているあいだ 15 秒ほどでお互いに届きます。</p>'
-            : '<p class="muted">合言葉を決めると、iPad は 設定 → データ で同じメールアドレスと合言葉でログインするだけで、同じデータを使えます。</p>'
+          ? '<p class="error-text">このアカウントの鍵は、別の合言葉で守られています（前の版で決めたもの）。その合言葉を入れてください。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="unlock">合言葉を入れる…</button></div>'
+          : ''
       }
       ${
         s.last?.ipad
           ? s.last.kind === 'safe'
-            ? '<p>iPad で書いたものが届いています。このパソコンが最後に送ったものに iPad で書き足したもので、このパソコンではそのあと何も書いていないので、取り込んでも消えるものはありません。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptIpad">iPad で書いたものを取り込む…</button></div>'
-            : '<p>サーバーには、iPad で書いたデータがあります。このパソコンでも書いていたら、どちらかを選んでください（iPad のものを取り込むと、このパソコンのいまのデータは iPad のデータに置き換わります。このパソコンのものを送ると、iPad で書いたものは消えます）。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptIpad">iPad のデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
+            ? '<p>iPad で書いたものが届いています（取り込んでも、このパソコンのものは消えません）。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptIpad">取り込む…</button></div>'
+            : '<p>サーバーに iPad のデータがあります。どちらを残すか選んでください。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptIpad">iPad のデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
           : ''
       }
       ${
         s.last?.other
-          ? '<p>サーバーには、このパソコンが送ったのではないデータがあります（ほかのパソコン・入れ直す前のデータ）。上書きして消さないように、このパソコンからは送っていません。どちらかを選んでください。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptDrive">サーバーのデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
+          ? '<p>サーバーに、ほかのパソコンのデータがあります。どちらを残すか選んでください。</p><div class="about__row"><button type="button" class="btn btn--small" data-cloud="adoptDrive">サーバーのデータを取り込む…</button><button type="button" class="btn btn--small btn--quiet" data-cloud="replace">このパソコンのデータで置き換える…</button></div>'
           : ''
       }
-      <div class="about__row"><button type="button" class="btn btn--small" data-cloud="push" ${s.busy ? 'disabled' : ''}>いま送る</button>${s.locked ? '' : `<button type="button" class="btn btn--small" data-cloud="passphrase">${s.passphrase ? '合言葉を変える…' : '合言葉を決める…'}</button>`}<button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">ログアウト</button><button type="button" class="btn btn--small btn--danger btn--quiet" data-cloud="wipe">サーバーのデータを消す…</button><button type="button" class="btn btn--small btn--danger btn--quiet" data-cloud="deleteAccount">アカウントを消す…</button></div>`
-    : `${intro}<div class="about__row"><button type="button" class="btn btn--small" data-cloud="link">ログイン・アカウントを作る…</button></div>`;
+      <div class="about__row"><button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">ログアウト</button><button type="button" class="btn btn--small btn--danger btn--quiet" data-cloud="deleteAccount">アカウントを消す…</button></div>`
+    : `${CLOUD_INTRO}<div class="about__row"><button type="button" class="btn btn--small" data-cloud="link">ログイン・アカウントを作る…</button></div>`;
   if (s.busy) setTimeout(() => renderCloud(box), 2000); // 送り終わるまで見直す
   if (s.linked) showUsage(box);
   for (const b of box.querySelectorAll('[data-cloud]'))
     b.onclick = async () => {
       const what = b.dataset.cloud;
-      if (
-        what === 'wipe' &&
-        !(await confirmDialog(
-          'サーバーに置いたこのアプリのデータを、すべて消しますか？ このパソコンのデータは消えません。',
-          {ok: '消す', danger: true}
-        ))
-      )
-        return;
       if (
         what === 'unlink' &&
         !(await confirmDialog(
@@ -615,7 +599,6 @@ async function renderCloud(box, st = null) {
         return;
       if (what === 'link') return loginCloud(box);
       if (what === 'deleteAccount') return deleteAccount(box);
-      if (what === 'passphrase') return setPassphrase(box);
       if (what === 'unlock') return unlockCloud(box);
       if (what === 'adoptIpad') return adoptIpad(box);
       if (what === 'adoptDrive') return adoptIpad(box, {pc: true});
@@ -645,32 +628,28 @@ async function renderCloud(box, st = null) {
  * 連携しなくても、この iPad だけで使える
  */
 function renderIpadCloud(box, s) {
-  const when = (iso) => (iso ? new Date(iso).toLocaleString('ja-JP', {dateStyle: 'short', timeStyle: 'short'}) : '');
   const intro = `${CLOUD_INTRO}<p class="muted">ログインしなくても、この iPad だけで使えます。</p>`;
   const btn = (what, label, quiet = false) =>
     `<button type="button" class="btn btn--small${quiet ? ' btn--quiet' : ''}" data-icloud="${what}">${label}</button>`;
   const unlink = btn('unlink', 'ログアウト', true);
   const del = `<button type="button" class="btn btn--small btn--danger btn--quiet" data-icloud="deleteAccount">アカウントを消す…</button>`;
-  const who = `<p><strong>${esc(s.email ?? '')}</strong> でログインしています。`;
+  const who = `<p><strong>${esc(s.email ?? '')}</strong> で同期しています。</p>`;
   if (!s.linked) box.innerHTML = `${intro}<div class="about__row">${btn('link', 'ログイン・アカウントを作る…')}</div>`;
   else if (s.locked)
-    box.innerHTML = `${intro}${who}</p><p>このアカウントには、別の合言葉で守った鍵があります（前の版で別々に決めたもの）。その合言葉を入れると、この iPad でも使えます。</p><div class="about__row">${btn('unlock', '合言葉を入れる…')}${unlink}</div>`;
+    box.innerHTML = `${who}<p class="error-text">このアカウントの鍵は、別の合言葉で守られています（前の版で決めたもの）。その合言葉を入れてください。</p><div class="about__row">${btn('unlock', '合言葉を入れる…')}${unlink}</div>`;
   else {
-    const last = s.last
-      ? s.last.ok
-        ? `最後に送った日時 ${esc(when(s.last.at))}`
-        : `<span class="error-text">送れませんでした（${esc(when(s.last.at))}）：${esc(s.last.message)}</span>`
-      : 'まだ送っていません';
-    box.innerHTML = `${intro}${who}<span class="muted">${last}${s.busy ? '（送っています…）' : ''}</span></p>
-      ${s.fingerprint ? `<p class="muted">鍵の印：<code>${esc(s.fingerprint)}</code>（パソコンと同じ鍵か確かめるときに使います）</p>` : ''}
+    const failed = s.last && !s.last.ok && !s.last.conflict ? s.last.message : null;
+    box.innerHTML = `${who}
+      ${failed ? `<p class="error-text">${esc(failed)}</p>` : ''}
       <p class="muted" data-cloud-usage></p>
-      <div class="about__row">${btn('push', 'いま送る')}${btn('pull', 'サーバーから読み込む…')}${unlink}${del}</div>
-      <p class="muted">この iPad で書いたものと、パソコン（ほかの iPad）で書いたものは、暗号化してサーバーを通し、開いているあいだ 15 秒ほどでお互いに届きます。「サーバーから読み込む…」は、この iPad のデータをサーバーのものに置き換えたいときだけ使います。</p>
       ${
         s.last?.conflict
-          ? `<p>この iPad で読み込んだあとに、パソコン（またはほかの iPad）でもサーバーのデータが変わっています。どちらを残すか選んでください。</p><div class="about__row">${btn('pull', 'パソコンのものを読み込む…')}${btn('replace', 'この iPad のもので置き換える…', true)}</div>`
-          : ''
-      }`;
+          ? `<p>パソコン（またはほかの iPad）でもデータが変わっています。どちらを残すか選んでください。</p><div class="about__row">${btn('pull', 'サーバーのものを読み込む…')}${btn('replace', 'この iPad のもので置き換える…', true)}</div>`
+          : !s.pulled && !s.last
+            ? `<div class="about__row">${btn('pull', 'サーバーのデータを読み込む…')}</div>`
+            : ''
+      }
+      <div class="about__row">${unlink}${del}</div>`;
   }
   if (s.busy) setTimeout(() => renderCloud(box), 2000);
   if (s.linked && !s.locked) showUsage(box);
@@ -787,31 +766,9 @@ async function adoptIpad(box, {pc = false} = {}) {
   else toast('次にアプリを開いたときに入れ替わります', {untilNavigate: true});
 }
 
-/** 合言葉を変える（2 回入れる）。ログインの合言葉も変わる。忘れるとサーバーのデータを開けないことを先に知らせる */
-async function setPassphrase(box) {
-  const ok = await confirmDialog(
-    '合言葉を変えると、ログインの合言葉も変わります（ほかの端末はログアウトするので、新しい合言葉でログインし直してください）。合言葉はどこにも保存しません。忘れると、サーバーのデータは誰にも開けなくなります（このパソコンのデータはそのまま使えます）。',
-    {ok: '変える'}
-  );
-  if (!ok) return;
-  const p1 = await promptDialog('合言葉（10 文字以上。長く、ほかで使っていないもの）', {
-    type: 'password',
-    maxlength: 200
-  });
-  if (p1 == null) return;
-  const p2 = await promptDialog('もう一度入れてください', {type: 'password', maxlength: 200});
-  if (p2 == null) return;
-  if (p1 !== p2) return toast('2 回入れた合言葉が違います', {error: true});
-  toast('合言葉で鍵を包んでいます…');
-  const r = await api['cloud.setPassphrase']({passphrase: p1});
-  if (r?.error) return toast(r.error, {error: true});
-  toast('合言葉を変えました。ほかの端末では、新しい合言葉でログインし直してください');
-  renderCloud(box, r.status);
-}
-
 /** 同期の説明（パソコン・iPad で同じ） */
 const CLOUD_INTRO =
-  '<p class="muted">データと資料を暗号化して、パレットノートの同期のサーバーに置きます。メールアドレスと合言葉でログインすると、パソコンと iPad で同じデータを使えます（パソコンが閉じていても iPad で使えます）。鍵はあなたの端末だけが持ち、合言葉はどこにも送りません（サーバーからも中身は読めません）。置ける量は、無料版 200 MB・有料版 5 GB です。</p>';
+  '<p class="muted">ログインすると、パソコンと iPad で同じデータが自動でそろいます（暗号化して送り、中身はあなたの端末でしか読めません）。</p>';
 
 /** 使っている量を出す（サーバーに聞く。つながらなければ出さない） */
 async function showUsage(box) {

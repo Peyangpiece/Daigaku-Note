@@ -726,3 +726,31 @@ test('行ごとに受け渡している iPad が写しを送っても、パソ�
   await pc.relay();
   assert.equal(pcRepo.get('term', 't1').label, '後期', '止めていても、受け渡している iPad の変更は届く');
 });
+
+test('前の版（Google ドライブ）の連携の記録が残っていて、ログインの印がない：ログインしていないことにする', async () => {
+  const fake = fakeDrive();
+  const settings = new Map([
+    ['cloud.account', {email: 'old@gmail.com', linkedAt: '2026-11-01T00:00:00Z'}],
+    [
+      'cloud.last',
+      {at: '2026-12-10T15:09:00Z', ok: false, message: '同期のサーバーにつながりませんでした（ログインしていません）'}
+    ]
+  ]);
+  const pc = pcDevice(fake, {key: newMasterKey(), settings});
+  const st = await pc.cloud.status();
+  assert.equal(st.linked, false);
+  assert.equal(st.email, null);
+  assert.equal(st.last, null);
+  assert.equal(settings.has('cloud.account'), false);
+});
+
+test('サーバーがログインを外した（401）：送れなかったら、ログインしていないことにする', async () => {
+  const fake = fakeDrive();
+  const pc = pcDevice(fake);
+  await pc.cloud.link({email: 'hanako@example.com', passphrase: 'ながいあいことばです2026', create: true});
+  await pc.cloud.push().catch(() => {});
+  pc.store.set('cloud.session', {token: `${'0'.repeat(32)}.${'Z'.repeat(43)}`});
+  await assert.rejects(pc.cloud.push(), (e) => e.status === 401);
+  assert.equal((await pc.cloud.status()).linked, false);
+  assert.equal(pc.settings.has('cloud.account'), false);
+});

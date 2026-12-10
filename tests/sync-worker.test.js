@@ -9,6 +9,7 @@ import {
   LOCK_AFTER,
   PAID_QUOTA,
   accountOf,
+  changeDevice,
   createSyncAccount,
   handleAccount,
   planVerifier,
@@ -206,4 +207,48 @@ test('入口：ログインはメールアドレスで振り分け、ほかは�
   r = await call('POST', '/sync/logout', {token});
   r = await call('GET', '/sync/files', {token});
   assert.equal(r.status, 401);
+});
+
+test('すぐ知らせる口（/sync/live）：印は副プロトコルで受ける。行ごとの変更が届いたら、送った端末のほかへ知らせる', async () => {
+  const email = 'live@example.com';
+  const acct = await accountOf(email);
+  const acc = createSyncAccount({sql: memSql(), bucket: memBucket(), acct, verifyPlan: async () => ({ok: false})});
+  const lives = [];
+  const changed = [];
+  const opts = {onLive: (d) => (lives.push(d), new Response(null, {status: 204})), onChanged: (d) => changed.push(d)};
+  const send = async (req) => handleAccount(req, acc, await routeOf(req.clone()), opts);
+  let r = await send(
+    new Request('https://x/sync/login', {method: 'POST', body: JSON.stringify({email, auth: AUTH, create: true})})
+  );
+  const {token} = await r.json();
+  // 副プロトコルの印で、ログインしたアカウントへ回る
+  const liveReq = (t, upgrade = 'websocket') =>
+    new Request('https://x/sync/live?d=pc-1', {
+      headers: {Upgrade: upgrade, 'Sec-WebSocket-Protocol': `palettenote, t.${t}`}
+    });
+  assert.equal((await routeOf(liveReq(token))).acct, acct);
+  await assert.rejects(routeOf(liveReq('nope')), (e) => e.status === 401);
+  r = await send(liveReq(token));
+  assert.equal(r.status, 204);
+  assert.deepEqual(lives, ['pc-1']);
+  r = await send(liveReq(token, 'h2c'));
+  assert.equal(r.status, 426);
+  // 違う印（外した・別のアカウントの形）は通さない
+  r = await send(liveReq(`${acct}.${AUTH2}`));
+  assert.equal(r.status, 401);
+  // 行ごとの変更のかたまりだけ知らせる（送った端末の番号を渡す）
+  const put = (name) =>
+    send(
+      new Request(`https://x/sync/files/${name}`, {
+        method: 'PUT',
+        headers: {Authorization: `Bearer ${token}`},
+        body: new Uint8Array([1])
+      })
+    );
+  await put('c-iPad-ab12-000001796900000-0000000012');
+  await put('manifest');
+  await put('f-abc');
+  assert.deepEqual(changed, ['iPad-ab12']);
+  assert.equal(changeDevice('c-0f1e-aa-000001796900000-0000000001'), '0f1e-aa');
+  assert.equal(changeDevice('c-x-1-2'), null);
 });
