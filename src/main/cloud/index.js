@@ -63,6 +63,8 @@ export function createCloud({
   serverUrl = undefined,
   // 有料版の証明（PN1-…。招待コード・サブスクリプションの証明）の並び。アカウントに渡すと置ける量が 5 GB になる
   planProofs = () => [],
+  // 管理者がアカウントに付けた招待コード（/sync/me の grant）を受け取る（docs/ADMIN.md）
+  onGrant = () => {},
   onChange = () => {},
   now = () => new Date(),
   // 行ごとの変更の受け渡し（docs/SYNC.md §16）：{db, device, readFile, hasFile, placeFile, localValues, onRemote}。なければしない
@@ -143,7 +145,13 @@ export function createCloud({
     return {id: f.id, ring: readKeyringBytes(await drive.get(f.id))};
   };
   const sentProofs = new Set(); // このあいだに渡した証明（同じものは 1 度だけ）
+  let grantAt = 0; // 付けられたコードを最後に聞いた時刻（1 時間に 1 度）
   async function syncPlan() {
+    if (now().getTime() - grantAt > 3600_000) {
+      grantAt = now().getTime();
+      const me = await drive.me().catch(() => null);
+      if (me?.grant) await Promise.resolve(onGrant(me.grant)).catch((e) => log(`cloud grant: ${e.message}`));
+    }
     for (const code of planProofs() ?? []) {
       if (!code || sentProofs.has(code)) continue;
       await drive
@@ -354,6 +362,7 @@ export function createCloud({
         throw e;
       }
       sentProofs.clear();
+      grantAt = 0;
       await syncPlan();
       api.push().catch(() => {}); // 最初の送り出しは裏で
       return {ok: true, email, created: r.created};

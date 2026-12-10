@@ -19,6 +19,30 @@ class_name = "SyncAccount"
 tag = "v1"
 new_sqlite_classes = ["SyncAccount"]
 
+# 管理者ページ（docs/ADMIN.md）：会員の台帳
+[[durable_objects.bindings]]
+name = "REGISTRY"
+class_name = "Registry"
+
+[[migrations]]
+tag = "v2"
+new_sqlite_classes = ["Registry"]
+
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "palette-note-sync"
+
+# 管理者ページのページ（src/admin/）を文字列として取り込む
+[[rules]]
+type = "Text"
+globs = ["**/admin/*.html", "**/admin/*.js"]
+fallthrough = false
+
+# 毎日 15:10 UTC（日本時間 00:10）：前の月のレポートがなければ作る
+[triggers]
+crons = ["10 15 * * *"]
+
+# Cloudflare Access（管理者ページの入口）。値は秘密ではない（docs/ADMIN.md）
+[vars]
+ACCESS_TEAM = ""
+ACCESS_AUD = ""

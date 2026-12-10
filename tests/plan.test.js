@@ -331,3 +331,49 @@ test('サブスクリプション：署名が違う証明は受け取らない�
   assert.equal(s.via, 'sub');
   assert.equal(new Date(s.expiresAt).getTime(), (today() + 31) * DAY);
 });
+
+test('管理者ページの招待コード（サーバーの鍵で署名）も入れられる。止められたら 1 日 1 度の確認で外す（v0.37.0）', async (t) => {
+  const {repo} = await setup(t);
+  let now = new Date();
+  const calls = [];
+  let revoked = false;
+  const plan = planWith(repo, {
+    now: () => now,
+    fetch: async (url, init) => {
+      calls.push([new URL(url).pathname, JSON.parse(init.body)]);
+      return {ok: true, status: 200, json: async () => ({revoked})};
+    }
+  });
+  const code = issue({expDays: today() + 30, id: 99, key: server.privateKey});
+  assert.equal(plan.redeem(code).via, 'code');
+  await plan.refresh();
+  assert.deepEqual(calls[0], ['/code/status', {code: toBase32(fromBase32(normalizeCode(code)))}]);
+  await plan.refresh();
+  assert.equal(calls.filter((c) => c[0] === '/code/status').length, 1, '1 日に 1 度だけ');
+  revoked = true;
+  now = new Date(now.getTime() + DAY + 1000);
+  const s = await plan.refresh();
+  assert.equal(s.paid, false);
+  assert.equal(s.code, null);
+  assert.match(s.revoked, /^PN1-…/);
+  // 入れ直すと知らせは消える
+  plan.redeem(issue({expDays: today() + 30, id: 100}));
+  assert.equal(plan.status().revoked, null);
+});
+
+test('管理者が付けたコードを受け取る：サーバーの鍵で署名・期限が今より遅いときだけ（v0.37.0）', async (t) => {
+  const {repo} = await setup(t);
+  const plan = planWith(repo);
+  assert.equal(
+    plan.adopt(issue({expDays: today() + 30})),
+    false,
+    '開発者の Mac の鍵は受け取らない（管理者ページはサーバーの鍵）'
+  );
+  assert.equal(plan.adopt(issue({expDays: today() - 1, key: server.privateKey})), false, '期限切れ');
+  const g = issue({expDays: today() + 30, id: 5, key: server.privateKey});
+  assert.equal(plan.adopt(g), true);
+  assert.equal(plan.status().via, 'code');
+  assert.equal(plan.adopt(g), false, '同じもの');
+  assert.equal(plan.adopt(issue({expDays: today() + 10, id: 6, key: server.privateKey})), false, '今より早い');
+  assert.equal(plan.adopt(issue({expDays: today() + 60, id: 7, key: server.privateKey})), true);
+});

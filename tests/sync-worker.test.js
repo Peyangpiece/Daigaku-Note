@@ -114,7 +114,7 @@ test('置く・読む・一覧・消す（R2 には アカウント/名前 で�
 test('量：無料版は 200 MB まで（小さい記録は少し超えても置ける）。有料版の証明で 5 GB になり、期限が来たら戻る', async () => {
   let t = Date.parse('2026-12-10T00:00:00Z');
   const until = Date.parse('2027-01-10T00:00:00Z');
-  const {a} = account({now: () => t, verifyPlan: async (c) => (c === 'GOOD' ? {ok: true, until} : {ok: false})});
+  const {a} = account({now: () => t, verifyPlan: async (c) => (c === 'GOOD' ? {ok: true, id: 1, until} : {ok: false})});
   await a.login({auth: AUTH, create: true});
   // 大きさだけを見る（中身は作らない）
   const big = (n) => ({byteLength: n});
@@ -146,7 +146,7 @@ test('有料版の証明（PN1-…）の署名を確かめる', async () => {
   };
   const verify = planVerifier([pub]);
   const exp = Math.floor(Date.parse('2027-03-01T00:00:00Z') / 86_400_000);
-  assert.deepEqual(await verify(code(privateKey, exp)), {ok: true, until: (exp + 1) * 86_400_000});
+  assert.deepEqual(await verify(code(privateKey, exp)), {ok: true, id: 7, until: (exp + 1) * 86_400_000});
   assert.deepEqual(await verify(code(other.privateKey, exp)), {ok: false});
   assert.deepEqual(await verify('PN1-AAAA'), {ok: false});
 });

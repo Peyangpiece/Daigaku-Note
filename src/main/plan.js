@@ -1,6 +1,7 @@
 // 無料版と有料版（v0.34.0・サブスクリプションは v0.35.0。docs/PLAN.md）。パソコンのアプリだけ（main.js が ctx.plan を作る。
 // iPad のアプリは作らない）。有料版の証明は 2 つ：
-//   ・招待コード（plan.code）：開発者が自分の Mac にある秘密鍵で署名したもの（scripts/plan-code.mjs）
+//   ・招待コード（plan.code）：開発者が自分の Mac にある秘密鍵で署名したもの（scripts/plan-code.mjs）か、
+//     管理者ページ（v0.37.0。docs/ADMIN.md）でサーバーの鍵で署名したもの。管理者は止められる（1 日に 1 度確かめる）
 //   ・サブスクリプション（plan.sub）：支払いのあと、サーバー（server/plan-worker）が期間の終わりまでの証明に署名して渡す
 // アプリは公開鍵で署名を確かめるだけ。秘密鍵はリポジトリに入れない。買う場所（PLAN_BUY_URL）がまだなければ、無料版の制限はかけない
 import crypto from 'node:crypto';
@@ -33,6 +34,8 @@ export const PLAN_BUY_URL = 'https://buy.stripe.com/8x200j2rk3XF3fo3QW5sA00';
 const RENEW_DAYS = 7;
 /** 支払いの画面を開いてから、この日数のあいだは「支払いの完了」を待つ */
 const PENDING_DAYS = 7;
+/** 招待コードが止められていないか、この間をあけて確かめる */
+const REVOKE_CHECK_MS = 86_400_000;
 const DAY = 86400000;
 
 const SPKI_ED25519 = Buffer.from('302a300506032b6570032100', 'hex');
@@ -75,6 +78,7 @@ const maskCode = (code) => `${CODE_PREFIX}…${code.slice(-4)}`;
  *   status()        → {enforced, paid, via, expiresAt, expired, code, sub, pending, usage, limits, buyUrl}
  *   redeem(text)    → 招待コードを入れる（正しく期限内なら保存して status を返す。違えば例外）
  *   remove()        → 招待コードを外す
+ *   adopt(code)     → 管理者が同期のアカウントに付けたコードを受け取る（今より期限が遅ければ入れる。入れたら true）
  *   buy()           → 支払いの画面の URL を作る（アプリの番号を付ける。支払いが済むと refresh() で有料版になる）
  *   refresh()       → サーバーに聞く：支払いが済んだか・期限が近い証明の更新。つながらなければ何もしない
  *   portal()        → サブスクリプションの管理画面（Stripe）の URL
@@ -104,7 +108,8 @@ export function createPlan({
     const sub = repo.getSetting('plan.sub', null);
     return {
       code,
-      invite: verify(code, inviteKey),
+      // 招待コード：開発者の Mac の鍵か、管理者ページ（サーバーの鍵）で署名したもの
+      invite: verify(code, inviteKey) ?? verify(code, subKey),
       sub: sub && typeof sub === 'object' ? sub : null,
       subPass: sub && typeof sub === 'object' ? verify(sub.token, subKey) : null
     };
@@ -132,7 +137,9 @@ export function createPlan({
       pending: !!pending() && !sub,
       usage: planUsage(repo.db),
       limits: {...FREE_LIMITS},
-      buyUrl: enforced ? buyUrl : null
+      buyUrl: enforced ? buyUrl : null,
+      // 管理者が止めた招待コード（外したもの。画面で知らせる）
+      revoked: repo.getSetting('plan.revoked', null)?.code ?? null
     };
   };
   const room = (what) => {
@@ -160,9 +167,29 @@ export function createPlan({
     });
     return true;
   };
+  /** 招待コードが止められていないか（1 日に 1 度）。止められていれば外す */
+  const checkRevoked = async () => {
+    const {code, invite} = read();
+    if (!code || !invite || invite.expired) return;
+    const last = repo.getSetting('plan.codeChecked', null);
+    if (last?.code === code && now().getTime() - Date.parse(last.at) < REVOKE_CHECK_MS) return;
+    const r = await post('/code/status', {code});
+    if (!r.ok) return;
+    repo.setSetting('plan.codeChecked', {code, at: now().toISOString()});
+    if (r.data?.revoked === true) {
+      repo.setSetting('plan.code', null);
+      repo.setSetting('plan.revoked', {code: maskCode(code), at: now().toISOString()});
+    }
+  };
   let busy = null;
   const refreshOnce = async () => {
-    if (!enforced || !fetchFn) return status();
+    if (!fetchFn) return status();
+    try {
+      await checkRevoked();
+    } catch {
+      // つながらない：次の機会にまた確かめる
+    }
+    if (!enforced) return status();
     const {sub, subPass} = read();
     try {
       if (!sub) {
@@ -189,15 +216,28 @@ export function createPlan({
     redeem(text) {
       // 制限をかける前でも、招待コードは入れられる（同期のサーバーに置ける量が 5 GB になる）
       if (!inviteKey) throw new Error('この版では招待コードはまだ使えません');
-      const v = verifyCode(text, {publicKeys: [inviteKey], now: now()});
+      const v = verifyCode(text, {publicKeys: [inviteKey, subKey], now: now()});
       if (!v.ok) throw new Error(v.message);
       if (v.expired) throw new Error('このコードは期限が切れています');
       repo.setSetting('plan.code', toBase32(fromBase32(normalizeCode(text))));
+      repo.setSetting('plan.revoked', null);
       return status();
     },
     remove() {
       repo.setSetting('plan.code', null);
+      repo.setSetting('plan.revoked', null);
       return status();
+    },
+    adopt(text) {
+      const v = text ? verifyCode(text, {publicKeys: [subKey], now: now()}) : null;
+      if (!v?.ok || v.expired) return false;
+      const code = toBase32(fromBase32(normalizeCode(text)));
+      const {code: cur, invite} = read();
+      if (cur === code) return false;
+      if (invite && !invite.expired && invite.expiresAt.getTime() >= v.expiresAt.getTime()) return false;
+      repo.setSetting('plan.code', code);
+      repo.setSetting('plan.revoked', null);
+      return true;
     },
     buy() {
       if (!enforced) throw new Error('この版ではまだ有料版を買えません');
