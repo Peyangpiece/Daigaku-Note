@@ -138,10 +138,9 @@ export const methods = {
     const live = liveInk();
     if (live) {
       d.native = 'app';
-      live
-        .confirm({...opts, x: e.clientX, y: e.clientY})
-        .then((r) => r?.shown && this.drawing === d && d.native && hide())
-        .catch(() => {});
+      // ここの下書きも描き続ける（隠さない）：アプリの線が同じ色で上に重なる。アプリが描けなかったときにも線が消えない
+      // （v0.38.1。0.38.0 は隠していたので、アプリの板が出ていないと離すまで線が出なかった）
+      live.confirm({...opts, x: e.clientX, y: e.clientY}).catch(() => {});
       return;
     }
     if (globalThis.Capacitor?.isNativePlatform?.()) return;

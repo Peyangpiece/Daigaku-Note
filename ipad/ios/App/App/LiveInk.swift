@@ -53,6 +53,7 @@ final class LiveInkView: UIView {
     }
 
     func began(_ t: UITouch) {
+        superview?.bringSubviewToFront(self) // ページの上に重ねる（ほかの層が上に来ていても）
         let s = Stroke()
         s.points.append(sample(t))
         active = s
@@ -88,7 +89,9 @@ final class LiveInkView: UIView {
     /// 見せたら true。触れがもう離れていた・違う触れなら false（ページが描く）
     func confirm(color: UIColor, width: CGFloat, thinning: CGFloat, even: Bool, at: CGPoint?) -> Bool {
         let s: Stroke
-        if let a = active, !a.shown, !a.ended, let first = a.points.first,
+        // 板が画面に出ていない（大きさがない・隠れている）ときは見せない：ページが描く
+        let visible = window != nil && !isHidden && bounds.width > 1 && bounds.height > 1
+        if visible, let a = active, !a.shown, !a.ended, let first = a.points.first,
            at.map({ hypot($0.x - first.0.x, $0.y - first.0.y) < 24 }) ?? true {
             s = a
             s.color = color
@@ -242,9 +245,17 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
     /// アプリの画面（WKWebView）の上に板を重ね、ペンの動きを見る仕組みを付ける
     private func install() {
         guard ink == nil, let web = bridge?.webView else { return }
+        // 大きさは制約で画面に合わせる（v0.38.1。0.38.0 は作ったときの大きさに合わせていた。アプリを開いた直後は画面の大きさが
+        // まだ 0 で、板も 0 のまま広がらず、何も描けなかった。ページの下書きは隠したので、離すまで線が出なかった）
         let view = LiveInkView(frame: web.bounds)
-        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        view.translatesAutoresizingMaskIntoConstraints = false
         web.addSubview(view)
+        NSLayoutConstraint.activate([
+            view.leadingAnchor.constraint(equalTo: web.leadingAnchor),
+            view.trailingAnchor.constraint(equalTo: web.trailingAnchor),
+            view.topAnchor.constraint(equalTo: web.topAnchor),
+            view.bottomAnchor.constraint(equalTo: web.bottomAnchor)
+        ])
         let r = LiveInkRecognizer(target: nil, action: nil)
         r.ink = view
         web.addGestureRecognizer(r)

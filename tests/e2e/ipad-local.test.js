@@ -813,7 +813,7 @@ test(
       await pg.mouse.up();
       await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
       // ペン（Apple Pencil）で書く：書いている途中の線はアプリに頼み（confirm）、書き終えて線を描いたら消してもらう（done）。
-      // アプリが描いている間は、ページの下書きは隠す（v0.38.0）。マウスで書いた線は頼まない
+      // ページの下書きは隠さない（v0.38.1。アプリが描けなくても線が消えない）。マウスで書いた線は頼まない
       const live = await pg.evaluate(async () => {
         const el = document.querySelector('.pdf-page');
         const r = el.getBoundingClientRect();
@@ -850,7 +850,7 @@ test(
       });
       assert.deepEqual(
         live,
-        {calls: [['confirm', true, true, false, true], ['done']], hidden: 'hidden', drawn: true, draft: 0},
+        {calls: [['confirm', true, true, false, true], ['done']], hidden: '', drawn: true, draft: 0},
         'ペンの線はアプリが途中を描き、ページの線と入れ替える'
       );
       await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
