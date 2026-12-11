@@ -10,7 +10,7 @@
 //   色の計算（フィルタ）だけで見え方を作ると、線のふちや色によって字や線がうっすら透けるため、描き分けて確実に隠す
 // 付箋の右下はめくれていて、押すか左上へ引くと、はがれて下の新しい紙になる。書いた線はこの画面を開いている間だけ覚える（保存しない）
 import {esc} from '../ui-kit.js';
-import {createCapture, drawMode, streamlineOf, strokePath, syntheticMove} from '../../shared/ink.js';
+import {createCapture, drawMode, smoothOf, streamlineOf, strokePath, syntheticMove} from '../../shared/ink.js';
 import {PEN_SIZES, TOOL_TYPES, fadesUnderRedSheet, heldPen, itemOf, needsRedSheet} from '../../shared/stationery.js';
 
 const SIZE = 300; // 付箋の座標（75mm 角の付箋を 1 = 0.25mm で）
@@ -181,7 +181,11 @@ function startInk(e, svg) {
     el: group.lastElementChild,
     rect: svg.getBoundingClientRect(),
     pressure: drawMode(item, e.pointerType), // 筆圧を使わないペンは 'even'
-    cap: createCapture({minGap: 0.4, streamline: streamlineOf(ink.feel, e.pointerType)}),
+    cap: createCapture({
+      minGap: 0.4,
+      streamline: streamlineOf(ink.feel, e.pointerType),
+      smooth: smoothOf(e.pointerType, 0.4)
+    }),
     frame: 0
   };
   const add = (ev) => {

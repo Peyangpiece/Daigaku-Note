@@ -239,9 +239,10 @@ export function strokePath(points, width, {pressure = true, flipY = false, feel 
  * 毎回描き直すのは尾だけなので、長い線でも 1 回の手間が増えない。固めた区切りと尾は 2 点重ね、丸い端で継ぎ目を隠す。
  * update(points, extra) → {frozen: [新しく固めたパス…], live: 尾のパス}。extra は尾の先に足す点（今の指・ペンの位置や予測。保存しない）
  */
-export function createDraft(width, {pressure = true, feel = null, chunk = 48} = {}) {
+export function createDraft(width, {pressure = true, feel = null, chunk = 48, hold = 0} = {}) {
   const opts = strokeOptions(width, {pressure, feel});
-  const margin = (opts.taperEnd || 0) + width * 2; // この長さより前の点は、もう太さが変わらない
+  // この長さより前の点は、もう太さが変わらない。hold：点のぶれ取り（capture の smooth）が決め直す長さ。その中は固めない
+  const margin = Math.max((opts.taperEnd || 0) + width * 2, hold);
   const along = [0];
   let start = 0; // 尾の始まり（点の番号）
   return {
@@ -267,31 +268,81 @@ export function createDraft(width, {pressure = true, feel = null, chunk = 48} = 
 }
 
 /**
- * なぞる点を受け取り、間引きとなめらかにする（手ぶれを抑える）。
- * 画面の点を PDF の点に直してから渡す。minGap より近い点は捨て、streamline の割合だけ前の点に寄せる
+ * ペン先の点のぶれを取る幅（v0.38.3）。gap は capture の minGap（画面の 0.3px にあたる長さ）なので、その何倍かで画面の px にそろう。
+ * iPad の画面（WebKit）はペンの位置を 1px 単位にまるめて渡すので、補正をしないと斜めの線のふちが階段のように波打ち、
+ * にじんだように見えた。指・マウスは streamline で補正するので使わない
  */
-export function createCapture({minGap = 0.2, streamline = 0.35} = {}) {
+export const smoothOf = (pointerType, gap) => (pointerType === 'pen' ? gap * (4 / 0.3) : 0);
+
+/**
+ * なぞる点を受け取り、間引きとなめらかにする（手ぶれを抑える）。
+ * 画面の点を PDF の点に直してから渡す。minGap より近い点は捨て、streamline の割合だけ前の点に寄せる。
+ * smooth（v0.38.3）：前後の点を、線に沿った長さで重みをつけて平均する（ガウス。幅 smooth が標準偏差の 2 倍。画面の 4px）。
+ * 前後を同じだけ見るので、streamline と違って線が遅れず、形も後ろへずれない。いちばん新しい点（ペン先）と書き始めの点は
+ * 動かさない（両端に近いほど見る幅を狭める）。points の終わりの幅 smooth の中の点は、点が増えると決め直す
+ */
+export function createCapture({minGap = 0.2, streamline = 0.35, smooth = 0} = {}) {
   const points = [];
+  const raw = []; // smooth のとき：なめらかにする前の点
+  const along = []; // smooth のとき：書き始めから各点までの長さ
   let last = null;
+  const settle = () => {
+    const n = raw.length - 1;
+    const total = along[n];
+    for (let i = n; i >= 0 && total - along[i] < smooth * 1.01; i--) {
+      const h = Math.min(smooth, along[i], total - along[i]);
+      if (h <= 0) {
+        points[i] = raw[i];
+        continue;
+      }
+      const k = 2 / (h * h); // 標準偏差 h/2 のガウス
+      let sx = 0,
+        sy = 0,
+        sp = 0,
+        sw = 0;
+      for (let j = i; j >= 0 && along[i] - along[j] <= h; j--) {
+        const w = Math.exp(-k * (along[i] - along[j]) ** 2);
+        sx += raw[j][0] * w;
+        sy += raw[j][1] * w;
+        sp += raw[j][2] * w;
+        sw += w;
+      }
+      for (let j = i + 1; j <= n && along[j] - along[i] <= h; j++) {
+        const w = Math.exp(-k * (along[j] - along[i]) ** 2);
+        sx += raw[j][0] * w;
+        sy += raw[j][1] * w;
+        sp += raw[j][2] * w;
+        sw += w;
+      }
+      points[i] = [sx / sw, sy / sw, sp / sw];
+    }
+  };
+  const push = (pt) => {
+    if (!smooth) return void points.push(pt);
+    along.push(raw.length ? along[along.length - 1] + dist(raw[raw.length - 1], pt) : 0);
+    raw.push(pt);
+    points.push(pt);
+    settle();
+  };
   return {
     points,
     add(x, y, p) {
       if (!last) {
         last = [x, y, p];
-        points.push(last);
+        push(last);
         return true;
       }
       const t = 1 - streamline;
       const next = [last[0] + (x - last[0]) * t, last[1] + (y - last[1]) * t, last[2] + (p - last[2]) * t];
       if (dist(last, next) < minGap) return false;
       last = next;
-      points.push(next);
+      push(next);
       return points.length < POINTS_MAX;
     },
     /** 離したところ：なめらかにして遅れた分、最後の点を指の位置まで届かせる */
     finish(x, y, p) {
       if (last && dist(last, [x, y]) >= minGap * 0.5 && points.length < POINTS_MAX)
-        points.push([x, y, last[2] * 0.5 + p * 0.5]);
+        push([x, y, last[2] * 0.5 + p * 0.5]);
       return points;
     }
   };

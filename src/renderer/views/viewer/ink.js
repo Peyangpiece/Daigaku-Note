@@ -8,6 +8,7 @@ import {
   drawMode,
   feelStyle,
   liveFeel,
+  smoothOf,
   streamlineOf,
   encodePoints,
   modeStyle,
@@ -36,6 +37,44 @@ const liveInk = () => {
   const cap = globalThis.Capacitor;
   return cap?.isNativePlatform?.() ? (cap.Plugins?.LiveInk ?? null) : null; // 古いアプリでは呼んでも失敗するだけ（ここで描く）
 };
+/**
+ * アプリが知らせる、ペンが触れた・離れた（v0.38.3）。iPad の画面（WebKit）は、すぐ離した触れ（点を打つ）の「離した」を
+ * 渡さないことがあり、そのまま次の画の動きが同じ線に足されて、点と次の画が線でつながった。アプリはペンそのものを見ているので、
+ * 書いている途中に新しい触れが始まったら、そこで線を分ける。at：触れた時刻、ended：離した時刻、claimed：その触れの線がある
+ */
+const pen = {at: 0, ended: 0, claimed: true, watching: false, viewer: null};
+const watchPen = (live, viewer) => {
+  pen.viewer = viewer;
+  if (pen.watching) return;
+  pen.watching = true;
+  try {
+    live
+      .addListener?.('began', () => {
+        pen.at = performance.now();
+        pen.ended = 0;
+        pen.claimed = false;
+        const d = pen.viewer?.drawing;
+        if (d?.kind !== 'ink' || !d.byPen) return;
+        // 書き始めてすぐ：この線の触れ（ページへの動きのほうが先に届いた）。そうでなければ、離したのを受け取りそこねた
+        if (!d.touchAt && pen.at - d.startedAt < 150) {
+          d.touchAt = pen.at;
+          pen.claimed = true;
+        } else d.retouch = true;
+      })
+      ?.catch?.(() => {});
+    live
+      .addListener?.('ended', () => {
+        pen.ended = performance.now();
+        setTimeout(() => pen.viewer?.penLifted?.(), 250);
+      })
+      ?.catch?.(() => {});
+  } catch {
+    // 古いアプリ：知らせはない
+  }
+};
+/** スクリブル（手書きを文字にする iPadOS の機能）を、ペンで書く道具のときは外す（LiveInk.swift の setScribble） */
+let scribbleOn = null;
+const byPenNow = (e) => e.pointerType === 'pen';
 /** パソコン（Surface など）：窓に重ねた低遅延のキャンバス（live-canvas.js）。窓ごとに 1 つ */
 let liveCanvas = null;
 const canvasInk = () => (liveCanvas ??= createLiveCanvas());
@@ -52,11 +91,15 @@ const shapeSnapOn = () => {
 
 export const methods = {
   // ---- ペン・マーカー・消しゴム（§9.8）----
-  startDraw(e, penEraser = false) {
-    if (e.button !== 0 && !penEraser) return;
-    if (e.target.closest('.anno-note__pop')) return;
-    const pageEl = e.target.closest('.pdf-page');
+  // resume：離したのを受け取りそこねたあとの、次の触れの動き（e は pointermove。ペンを捕まえているので、要素は位置から探す）
+  startDraw(e, penEraser = false, resume = false) {
+    if (e.button !== 0 && !penEraser && !resume) return;
+    const target = resume ? document.elementFromPoint(e.clientX, e.clientY) : e.target;
+    if (!target || target.closest('.anno-note__pop')) return;
+    const pageEl = target.closest('.pdf-page');
     if (!pageEl) return;
+    // 前の線がまだ終わっていない（離したのが届かなかった）：そこまでで残す
+    if (this.drawing?.kind === 'ink' && e.pointerType !== 'touch') this.finishInk({type: 'pointercancel'});
     // ペンを使ったあとの指：書かずに、1 本指でスクロールする（手のひらが当たっても線にならない）
     if (e.pointerType === 'touch' && this.penSeen) {
       if (!this.drawing) this.pan = {pointer: e.pointerId, x: e.clientX, y: e.clientY};
@@ -96,7 +139,12 @@ export const methods = {
     p.ink.append(el);
     // 間引き：画面で 0.3px より近い点は捨てる。なめらかさ：ペンは控えめ（遅れを小さく）、指・マウスは強め（手ぶれを抑える）
     // 手ぶれ補正はペンの書き味（型番ごと）。指・マウスは少し強め
-    const cap = createCapture({minGap: 0.3 / vp.scale, streamline: streamlineOf(this.penItem.feel, e.pointerType)});
+    const gap = 0.3 / vp.scale;
+    const cap = createCapture({
+      minGap: gap,
+      streamline: streamlineOf(this.penItem.feel, e.pointerType),
+      smooth: smoothOf(e.pointerType, gap)
+    });
     // ペン先で筆圧を使う線は、書き終わりを細くしない（離したときに形が変わらないように。liveFeel。v0.38.2）
     const feel = e.pointerType === 'pen' && pressure === true ? liveFeel(this.penItem.feel) : this.penItem.feel;
     const d = (this.drawing = {
@@ -104,7 +152,8 @@ export const methods = {
       p,
       el,
       live,
-      draft: createDraft(this.penItem.width, {pressure, feel}),
+      draft: createDraft(this.penItem.width, {pressure, feel, hold: smoothOf(e.pointerType, gap)}),
+      hold: smoothOf(e.pointerType, gap),
       feel,
       cap,
       box,
@@ -116,16 +165,74 @@ export const methods = {
       last: null,
       rule: this.rulerEdgeAt(e.clientX, e.clientY) // 定規のふちのすぐ外から書き始めたら、ふちに沿わせる
     });
+    d.startedAt = performance.now();
+    if (byPenNow(e) && !pen.claimed && d.startedAt - pen.at < 150) {
+      d.touchAt = pen.at; // アプリの「触れた」が先に届いた
+      pen.claimed = true;
+    }
     this.addInkPoint(d, e);
     this.drawInk();
-    this.liveStart(d, e);
+    this.liveStart(d, e, resume);
+  },
+
+  /**
+   * 書いている途中に、アプリが新しい触れを知らせていた（離したのが届かなかった）：その触れの最初の動き（前の点から時間が
+   * あいた・離れた所）で線を分ける。分けたら true
+   */
+  penRetouched(d, e) {
+    if (!d.retouch) return false;
+    const ev = e.getCoalescedEvents?.()?.[0] ?? e;
+    const l = d.lastEv;
+    if (l && ev.timeStamp - l.t < 40 && Math.hypot(ev.clientX - l.x, ev.clientY - l.y) < 8) return false;
+    this.finishInk({type: 'pointercancel'});
+    this.startDraw(e, false, true);
+    if (this.drawing) {
+      this.drawing.touchAt = pen.at;
+      pen.claimed = true;
+    }
+    return true;
+  },
+
+  /** アプリがペンを離したと知らせてから少し待っても、線が終わっていない（離したのが届かなかった）：そこまでで残す */
+  penLifted() {
+    const d = this.drawing;
+    if (this.destroyed || d?.kind !== 'ink' || !d.byPen || !pen.ended || pen.at > pen.ended) return;
+    if ((d.movedAt ?? 0) > pen.ended) return; // 離したあとにも動きが来ている（まだ届く途中）
+    this.liftMissed = {pointer: d.pointer, at: pen.ended};
+    this.finishInk({type: 'pointercancel'});
+  },
+
+  /** 離したのが届かなかった線のあとで、次の触れの動きだけが来た（触れたのが届かない）：その動きから書き始める */
+  penResume(e) {
+    const m = this.liftMissed;
+    if (!m || this.drawing || m.pointer !== e.pointerId || e.pointerType !== 'pen') return false;
+    if (!(pen.at > m.at && pen.at > pen.ended)) return false; // アプリが新しい触れを知らせていない
+    this.liftMissed = null;
+    if (this.tool !== 'ink') return false;
+    this.startDraw(e, false, true);
+    if (this.drawing) {
+      this.drawing.touchAt = pen.at;
+      pen.claimed = true;
+    }
+    return !!this.drawing;
+  },
+
+  /** 持った道具に合わせて、アプリのスクリブルを外す・戻す。アプリの知らせも受け始める */
+  penScribble(tool) {
+    const live = liveInk();
+    if (!live) return;
+    watchPen(live, this);
+    const on = !['ink', 'line', 'eraser', 'mask', 'lasso'].includes(tool);
+    if (on === scribbleOn) return;
+    scribbleOn = on;
+    live.scribble?.({on})?.catch?.(() => {});
   },
 
   /**
    * ペンで書き始めた線の、書いている途中をすぐ出す。iPad のアプリはアプリに描いてもらい（LiveInk.swift）、
    * パソコンは低遅延のキャンバスに描く（live-canvas.js）。定規に沿わせる線は、ここで位置を直すので頼まない
    */
-  liveStart(d, e) {
+  liveStart(d, e, resume = false) {
     if (e.pointerType !== 'pen' || d.rule) return;
     const width = d.item.width * d.p.viewport.scale; // 画面の px
     // ページの線と同じ太さの変わり方（筆圧・書き始めの細り・当たりの向き・手ごたえ）で描いてもらう。離したときに形が変わらないように
@@ -149,7 +256,8 @@ export const methods = {
       d.native = 'app';
       // ここの下書きも描き続ける（隠さない）：アプリの線が同じ色で上に重なる。アプリが描けなかったときにも線が消えない
       // （v0.38.1。0.38.0 は隠していたので、アプリの板が出ていないと離すまで線が出なかった）
-      live.confirm({...opts, x: e.clientX, y: e.clientY}).catch(() => {});
+      // 続きから書き始めた（resume）ときは、アプリの触れの始まりと位置が合わないので、位置で確かめない
+      live.confirm(resume ? opts : {...opts, x: e.clientX, y: e.clientY}).catch(() => {});
       return;
     }
     if (globalThis.Capacitor?.isNativePlatform?.()) return;
@@ -240,7 +348,7 @@ export const methods = {
     d.shapeAt = null;
     d.hold = null;
     d.el.replaceChildren(d.live);
-    d.draft = createDraft(d.item.width, {pressure: d.pressure, feel: d.feel});
+    d.draft = createDraft(d.item.width, {pressure: d.pressure, feel: d.feel, hold: d.hold});
     this.drawInk();
   },
 
@@ -299,7 +407,11 @@ export const methods = {
     }
     // 間の点（画面の描き直しより細かく来る点）もすべて使う。線がかくかくしない
     const evs = e.getCoalescedEvents?.() ?? [];
-    for (const ev of evs.length ? evs : [e]) {
+    const list = evs.length ? evs : [e];
+    const lastEv = list[list.length - 1];
+    d.lastEv = {x: lastEv.clientX, y: lastEv.clientY, t: lastEv.timeStamp};
+    d.movedAt = performance.now();
+    for (const ev of list) {
       const [x, y, pr] = this.inkPoint(d, ev);
       if (!d.cap.add(x, y, pr) && d.cap.points.length >= 5000) return this.finishInk(e);
     }

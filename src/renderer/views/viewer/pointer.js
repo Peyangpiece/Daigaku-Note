@@ -543,10 +543,12 @@ export const methods = {
       if (this.drawing) return; // ペンで書いている間の手のひら
       return void this.panBy(pan, e);
     }
+    if (!this.drawing && this.liftMissed && this.penResume(e)) return this.drawInk();
     const dr = this.drawing;
     // 書いている・消している・引いている間の、押していない合成の動き（buttons が 0）は使わない（書いていない線が出るため。v0.16.28）
     if (dr?.pointer === e.pointerId && syntheticMove(e)) return;
     if (dr?.pointer === e.pointerId && dr.kind === 'ink') {
+      if (dr.byPen && this.penRetouched(dr, e)) return this.drawInk(); // 離したのが届かなかった：次の画として分けた
       this.addInkPoint(dr, e);
       return this.drawInk();
     }

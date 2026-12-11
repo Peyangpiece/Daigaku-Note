@@ -305,3 +305,23 @@ test('ペン先の線（v0.38.2）：手ぶれ補正をしない。書き終わ�
   const old = createDraft(1.1, {feel: FEEL_DEFAULT}).update(pts).live;
   assert.notEqual(old, strokePath(pts, 1.1, {feel: FEEL_DEFAULT}), '前の版は離すと書き終わりが細くなっていた');
 });
+
+test('ペン先の点のぶれ取り（v0.38.3）：1px にまるめた斜めの線のふちが波打たない。ペン先と書き始めは動かさない', async () => {
+  const {createCapture, smoothOf} = await import('../src/shared/ink.js');
+  assert.equal(smoothOf('pen', 0.3), 4, '画面の 4px');
+  assert.equal(smoothOf('touch', 0.3), 0, '指は使わない');
+  const run = (smooth) => {
+    const cap = createCapture({minGap: 0.3, streamline: 0, smooth});
+    // 傾き 1/5 の線を、iPad の画面のように 1px にまるめて渡す
+    for (let i = 0; i <= 100; i++) cap.add(i, Math.round(i / 5), 0.5);
+    return cap;
+  };
+  const off = (pts) => Math.max(...pts.slice(10, -10).map(([x, y]) => Math.abs(y - x / 5)));
+  const raw = run(0),
+    sm = run(4);
+  assert.ok(off(raw.points) >= 0.4, 'まるめたままは 0.4px ずれる');
+  assert.ok(off(sm.points) < 0.15, `なめらかにすると線に近い（${off(sm.points)}）`);
+  assert.deepEqual(sm.points.at(-1), [100, 20, 0.5], 'ペン先の点は動かない（遅れない）');
+  assert.deepEqual(sm.points[0], [0, 0, 0.5], '書き始めの点も動かない');
+  assert.equal(sm.points.length, raw.points.length);
+});

@@ -34,6 +34,7 @@ export const methods = {
       if (this.selected && this.selected.kind !== tool) this.select(null);
     }
     this.pagesEl.dataset.tool = tool;
+    this.penScribble?.(tool); // iPad のアプリ：ペンで書く道具ではスクリブルを外す（viewer/ink.js）
     for (const b of this.root.querySelectorAll('[data-tool]'))
       b.setAttribute('aria-pressed', String(b.dataset.tool === tool));
     for (const b of this.root.querySelectorAll('[data-slot]'))
