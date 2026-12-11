@@ -91,6 +91,16 @@ function capacitorStub() {
   window.Capacitor = {
     isNativePlatform: () => true,
     Plugins: {
+      // 書いている途中の線（ipad/ios/App/App/LiveInk.swift の代わり）：頼まれた順を覚える
+      LiveInk: {
+        confirm: async (o) => {
+          (window.__live ??= []).push(['confirm', o]);
+          return {shown: true};
+        },
+        done: async () => {
+          (window.__live ??= []).push(['done']);
+        }
+      },
       // 印刷（ipad/ios/App/App/PrintPlugin.swift の代わり）：渡された PDF を覚える
       Print: {
         printPdf: async ({data, name}) => {
@@ -801,6 +811,48 @@ test(
       await pg.mouse.down();
       for (let i = 1; i <= 10; i++) await pg.mouse.move(box.x + 120 + i * 15, box.y + 200 + (i % 2) * 10);
       await pg.mouse.up();
+      await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
+      // ペン（Apple Pencil）で書く：書いている途中の線はアプリに頼み（confirm）、書き終えて線を描いたら消してもらう（done）。
+      // アプリが描いている間は、ページの下書きは隠す（v0.38.0）。マウスで書いた線は頼まない
+      const live = await pg.evaluate(async () => {
+        const el = document.querySelector('.pdf-page');
+        const r = el.getBoundingClientRect();
+        const before = document.querySelectorAll('.pdf-page__ink path').length;
+        const ev = (type, i, buttons) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 7,
+              pointerType: 'pen',
+              isPrimary: true,
+              buttons,
+              button: type === 'pointermove' ? -1 : 0,
+              pressure: buttons ? 0.5 : 0,
+              clientX: r.left + 100 + i * 12,
+              clientY: r.top + 320 + (i % 2) * 8
+            })
+          );
+        ev('pointerdown', 0, 1);
+        await new Promise((ok) => setTimeout(ok, 50));
+        const hidden = document.querySelector('.ink-draft')?.style.visibility;
+        for (let i = 1; i <= 8; i++) ev('pointermove', i, 1);
+        ev('pointerup', 8, 0);
+        await new Promise((ok) => setTimeout(ok, 300));
+        return {
+          calls: (window.__live ?? []).map(([k, o]) =>
+            k === 'confirm' ? [k, o.width > 0, /^#/.test(o.color), o.even, o.thinning >= 0] : [k]
+          ),
+          hidden,
+          drawn: document.querySelectorAll('.pdf-page__ink path').length > before,
+          draft: document.querySelectorAll('.ink-draft').length
+        };
+      });
+      assert.deepEqual(
+        live,
+        {calls: [['confirm', true, true, false, true], ['done']], hidden: 'hidden', drawn: true, draft: 0},
+        'ペンの線はアプリが途中を描き、ページの線と入れ替える'
+      );
       await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
       await pg.locator('[data-v="back"]').click();
       await pg.waitForTimeout(3000);

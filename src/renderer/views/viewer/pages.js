@@ -216,6 +216,7 @@ export const methods = {
       this.recordGroup(dr.steps);
     } else if (dr) {
       if (dr.el !== this.ring) dr.el.remove();
+      this.liveDone?.(dr); // iPad：アプリが描いていた線も消す
       this.drawing = null;
     }
     const d = this.drag;
