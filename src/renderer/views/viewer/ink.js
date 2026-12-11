@@ -17,6 +17,7 @@ import {
   touchesStroke
 } from '../../../shared/ink.js';
 import {lineOf, ERASER_PX, SVG_NS} from './shared.js';
+import {createLiveCanvas} from './live-canvas.js';
 
 /** 書き終わりでペン先をこの時間止めると、図形に直す（ms。Apple のメモと同じくらい） */
 const HOLD_MS = 600;
@@ -34,6 +35,9 @@ const liveInk = () => {
   const cap = globalThis.Capacitor;
   return cap?.isNativePlatform?.() ? (cap.Plugins?.LiveInk ?? null) : null; // 古いアプリでは呼んでも失敗するだけ（ここで描く）
 };
+/** パソコン（Surface など）：窓に重ねた低遅延のキャンバス（live-canvas.js）。窓ごとに 1 つ */
+let liveCanvas = null;
+const canvasInk = () => (liveCanvas ??= createLiveCanvas());
 
 /** 図形に直すかどうか（筆箱の「図形に直す」。ふだんは直す） */
 const SHAPE_KEY = 'viewer.shapeSnap';
@@ -113,40 +117,60 @@ export const methods = {
     this.liveStart(d, e);
   },
 
-  /** ペンで書き始めた線を、アプリに描いてもらう（iPad のアプリ。定規に沿わせる線は、ここで位置を直すので頼まない） */
+  /**
+   * ペンで書き始めた線の、書いている途中をすぐ出す。iPad のアプリはアプリに描いてもらい（LiveInk.swift）、
+   * パソコンは低遅延のキャンバスに描く（live-canvas.js）。定規に沿わせる線は、ここで位置を直すので頼まない
+   */
   liveStart(d, e) {
-    const live = e.pointerType === 'pen' && !d.rule ? liveInk() : null;
-    if (!live) return;
+    if (e.pointerType !== 'pen' || d.rule) return;
     const width = d.item.width * d.p.viewport.scale; // 画面の px
-    d.native = true;
-    live
-      .confirm({
-        color: d.item.color,
-        width,
-        thinning: d.pressure === true ? strokeOptions(width, {pressure: true, feel: d.item.feel}).thinning : 0,
-        even: d.pressure !== true,
-        x: e.clientX,
-        y: e.clientY
-      })
-      .then((r) => {
-        // アプリが描いている間は、ここの下書きは描かない（重ねても見えないので、手間を省く）
-        if (r?.shown && this.drawing === d && d.native) {
-          d.nativeShown = true;
-          d.el.style.visibility = 'hidden';
-        }
-      })
-      .catch(() => {});
+    const opts = {
+      color: d.item.color,
+      width,
+      thinning: d.pressure === true ? strokeOptions(width, {pressure: true, feel: d.item.feel}).thinning : 0,
+      even: d.pressure !== true
+    };
+    const hide = () => {
+      // 途中の線を別に描いている間は、ここの下書きは描かない（重ねても見えないので、手間を省く）
+      d.nativeShown = true;
+      d.el.style.visibility = 'hidden';
+    };
+    const live = liveInk();
+    if (live) {
+      d.native = 'app';
+      live
+        .confirm({...opts, x: e.clientX, y: e.clientY})
+        .then((r) => r?.shown && this.drawing === d && d.native && hide())
+        .catch(() => {});
+      return;
+    }
+    if (globalThis.Capacitor?.isNativePlatform?.()) return;
+    let s = null;
+    try {
+      s = canvasInk().begin(e, opts);
+    } catch {
+      s = null; // 描けない環境：ここで描く
+    }
+    if (!s) return;
+    d.native = 'canvas';
+    d.liveStroke = s;
+    hide();
   },
 
-  /** アプリが描いていた線を消してもらう（ここで描いた線と入れ替える）。later：ここの線が画面に出てから */
+  /** 途中の線を消す（ここで描いた線と入れ替える）。later：ここの線が画面に出てから */
   liveDone(d, later = false) {
     if (!d?.native) return;
+    const kind = d.native,
+      s = d.liveStroke;
     d.native = false;
     d.nativeShown = false;
+    d.liveStroke = null;
     const go = () =>
-      liveInk()
-        ?.done()
-        .catch(() => {});
+      kind === 'app'
+        ? liveInk()
+            ?.done()
+            .catch(() => {})
+        : liveCanvas?.done(s);
     if (later) requestAnimationFrame(() => requestAnimationFrame(go));
     else go();
   },

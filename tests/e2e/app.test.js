@@ -166,6 +166,49 @@ test(
         null,
         {timeout: 30000}
       );
+      // ペン（Surface など）で書く：書いている途中の線は、窓に重ねた低遅延のキャンバスに描き、ページの下書きは隠す。
+      // 書き終えて線を描いたら、キャンバスの線は消す（v0.38.0）
+      await win.keyboard.press('Control+1'); // 筆箱の 1 本目
+      assert.equal(await win.evaluate(() => document.querySelector('.viewer-pages')?.dataset.tool), 'ink');
+      const pen = await win.evaluate(async () => {
+        const el = document.querySelector('.pdf-page');
+        const r = el.getBoundingClientRect();
+        const before = document.querySelectorAll('.pdf-page__ink path').length;
+        const ev = (type, i, buttons) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 11,
+              pointerType: 'pen',
+              isPrimary: true,
+              buttons,
+              button: type === 'pointerdown' || type === 'pointerup' ? 0 : -1,
+              pressure: buttons ? 0.6 : 0,
+              clientX: r.left + 80 + i * 10,
+              clientY: r.top + 150 + (i % 2) * 6
+            })
+          );
+        ev('pointerdown', 0, 1);
+        const canvas = document.querySelectorAll('canvas.live-ink').length;
+        const hidden = document.querySelector('.ink-draft')?.style.visibility;
+        for (let i = 1; i <= 6; i++) ev('pointermove', i, 1);
+        ev('pointerup', 6, 0);
+        await new Promise((ok) => setTimeout(ok, 300));
+        return {
+          canvas,
+          hidden,
+          drawn: document.querySelectorAll('.pdf-page__ink path').length > before,
+          draft: document.querySelectorAll('.ink-draft').length
+        };
+      });
+      assert.deepEqual(
+        pen,
+        {canvas: 2, hidden: 'hidden', drawn: true, draft: 0},
+        'ペンの途中の線は低遅延のキャンバスに'
+      );
+      await win.keyboard.press('Control+Z'); // 書いた線は戻す（このあとの確かめに入れない）
+      await win.keyboard.press('Escape');
       // 複数選択とコピー・貼り付け（v0.27.13）：文字入れを 2 つ作り、囲んで選ぶ → コピー → 貼る（ずらして 2 つ増える）
       // → 取り消し（1 手で 2 つ消える）→ Shift＋クリックで 1 つ外す → 切り取り → 貼る
       const texts = () =>
