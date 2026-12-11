@@ -24,22 +24,77 @@ function fnv(s) {
 
 export const inkTextId = (sha256, page) => `${sha256}:${page}`;
 
-/** ペンの線のあるページ：[{id, sha256, page, sig, rows}] */
-export function inkPages(db) {
-  const pages = new Map();
-  for (const r of db
-    .prepare(
-      "SELECT id, sha256, page, body, style_json, updated_at FROM annotation WHERE kind = 'ink' ORDER BY sha256, page, id"
-    )
-    .all()) {
-    const k = inkTextId(r.sha256, r.page);
-    if (!pages.has(k)) pages.set(k, {id: k, sha256: r.sha256, page: r.page, rows: []});
-    pages.get(k).rows.push(r);
+/** 線の中身のしるしを覚えておく数の上限（超えたら、いまない線のものを捨てる） */
+const CACHE_MAX = 200_000;
+/** 中身のしるしを 1 つずつ聞く数の上限（これより多く足りなければ、まとめて 1 回で読む） */
+const ONE_BY_ONE = 200;
+
+/** 覚えるときの鍵：id・更新の時刻・中身の長さ（同じミリ秒に書き直した線も、長さが変われば読み直す） */
+const key = (r) => `${r.id}@${r.updated_at}@${r.n}`;
+
+/**
+ * 線ごとの中身のしるし（`id@更新の時刻@長さ` → fnv(body)）。足りない分だけ中身を読む（v0.37.2。前はページを数えるたびに
+ * すべての線の中身を読んでしるしを作り直していた。iPad では画面と同じところで動くので、線の多い人ほど画面が止まり、
+ * その間のペンの線が丸ごと出なかった）
+ */
+function bodySigs(db, rows, cache) {
+  const missing = rows.filter((r) => !cache.has(key(r)));
+  if (missing.length > ONE_BY_ONE) {
+    for (const r of db
+      .prepare("SELECT id, updated_at, length(body) AS n, body FROM annotation WHERE kind = 'ink'")
+      .all())
+      cache.set(key(r), fnv(r.body ?? ''));
+  } else {
+    const one = missing.length ? db.prepare('SELECT body FROM annotation WHERE id = ?') : null;
+    for (const r of missing) cache.set(key(r), fnv(one.get(r.id)?.body ?? ''));
   }
-  for (const p of pages.values())
-    p.sig = fnv(p.rows.map((r) => `${r.id}@${r.updated_at}@${fnv(r.body ?? '')}`).join('|'));
-  return [...pages.values()];
+  if (cache.size > CACHE_MAX) {
+    const live = new Set(rows.map((r) => key(r)));
+    for (const k of cache.keys()) if (!live.has(k)) cache.delete(k);
+  }
 }
+
+/** 線の並び（ページごとにまとまった順）から、ページとしるしを作る */
+function pagesOf(rows, cache) {
+  const pages = new Map();
+  for (const r of rows) {
+    const k = inkTextId(r.sha256, r.page);
+    if (!pages.has(k)) pages.set(k, {id: k, sha256: r.sha256, page: r.page, parts: []});
+    pages.get(k).parts.push(`${r.id}@${r.updated_at}@${cache.get(key(r))}`);
+  }
+  return [...pages.values()].map(({parts, ...p}) => ({...p, sig: fnv(parts.join('|'))}));
+}
+
+/**
+ * ペンの線のあるページ：[{id, sha256, page, sig}]（線の中身は読まない。読むときは pageRows）。
+ * sig：線の id・更新の時刻・中身のしるしから作る（どの端末でも同じ）。cache：線ごとの中身のしるし（同じものは作り直さない）
+ */
+export function inkPages(db, cache = new Map()) {
+  const rows = db
+    .prepare(
+      "SELECT id, sha256, page, updated_at, length(body) AS n FROM annotation WHERE kind = 'ink' ORDER BY sha256, page, id"
+    )
+    .all();
+  bodySigs(db, rows, cache);
+  return pagesOf(rows, cache);
+}
+
+/** 1 ページのしるし（線がなければ null） */
+function pageSig(db, sha256, page, cache) {
+  const rows = db
+    .prepare(
+      "SELECT id, sha256, page, updated_at, length(body) AS n FROM annotation WHERE kind = 'ink' AND sha256 = ? AND page = ? ORDER BY id"
+    )
+    .all(sha256, page);
+  bodySigs(db, rows, cache);
+  return pagesOf(rows, cache)[0]?.sig ?? null;
+}
+
+/** 1 ページの線（読み取りに渡す。strokesOf） */
+export const pageRows = (db, sha256, page) =>
+  db
+    .prepare("SELECT id, body, style_json FROM annotation WHERE kind = 'ink' AND sha256 = ? AND page = ? ORDER BY id")
+    .all(sha256, page);
 
 /** 読み取りに渡す線：[{w: 太さ（pt）, p: [x, y, x, y, …]（PDF の座標）}]。点のない線は除く */
 export function strokesOf(rows) {
@@ -72,6 +127,7 @@ export function createInkText({
   now = () => new Date().toISOString()
 }) {
   const failed = new Map(); // ページ → 失敗したときの sig（線が変われば読み直す）
+  const sigs = new Map(); // 線ごとの中身のしるし（inkPages）
   let timer = null,
     running = null;
   const can = () => (typeof recognize === 'function' ? true : !!recognize?.available?.());
@@ -85,7 +141,7 @@ export function createInkText({
         .all()
         .map((r) => [r.id, r.sig])
     );
-    const pages = inkPages(db);
+    const pages = inkPages(db, sigs);
     const live = new Set(pages.map((p) => p.id));
     return {
       read: pages.filter((p) => have.get(p.id) !== p.sig && failed.get(p.id) !== p.sig),
@@ -101,15 +157,14 @@ export function createInkText({
     for (const p of read.slice(0, BATCH)) {
       let text;
       try {
-        text = String((await call({strokes: strokesOf(p.rows)})) ?? '').trim();
+        text = String((await call({strokes: strokesOf(pageRows(db, p.sha256, p.page))})) ?? '').trim();
       } catch (e) {
         failed.set(p.id, p.sig);
         log(`ink-text: 手書きを読み取れませんでした（${p.id}）：${e.message}`);
         continue;
       }
       // 読んでいるあいだに線が変わっていたら、次に読み直す（古い文字を新しいしるしで残さない）
-      const cur = inkPages(db).find((x) => x.id === p.id);
-      if (!cur || cur.sig !== p.sig) continue;
+      if (pageSig(db, p.sha256, p.page, sigs) !== p.sig) continue;
       db.prepare(
         `INSERT INTO ink_text (id, sha256, page, sig, body, updated_at) VALUES (?, ?, ?, ?, ?, ?)
          ON CONFLICT(id) DO UPDATE SET sig = excluded.sig, body = excluded.body, updated_at = excluded.updated_at`
