@@ -269,3 +269,39 @@ test('書き味は書き味のない線より細く・短くしない。書い�
     '本当に動いたマウス'
   );
 });
+
+test('ペン先の線（v0.38.2）：手ぶれ補正をしない。書き終わりを細くしないので、書いている途中と離したあとで形が同じ', async () => {
+  const {FEEL_DEFAULT, createCapture, createDraft, liveFeel, strokePath, streamlineOf} = await import(
+    '../src/shared/ink.js'
+  );
+  assert.equal(streamlineOf({st: 0.8}, 'pen'), 0, 'ペン先は補正しない');
+  assert.ok(streamlineOf({st: 0.2}, 'touch') > 0, '指は補正する');
+  // 補正しないと、点は書いた位置のまま
+  const cap = createCapture({minGap: 0.1, streamline: streamlineOf(null, 'pen')});
+  for (const [x, y] of [
+    [0, 0],
+    [10, 0],
+    [10, 10]
+  ])
+    cap.add(x, y, 0.5);
+  assert.deepEqual(
+    cap.points.map(([x, y]) => [x, y]),
+    [
+      [0, 0],
+      [10, 0],
+      [10, 10]
+    ]
+  );
+  assert.deepEqual(
+    liveFeel(null),
+    {th: FEEL_DEFAULT.th, ts: FEEL_DEFAULT.ts, te: 0},
+    '書き味がなければ前の版の値で、抜きなし'
+  );
+  assert.deepEqual(liveFeel({th: 0.5, ts: 1, te: 2, st: 0.3, sw: 0.2}), {th: 0.5, ts: 1, te: 0, sw: 0.2});
+  const pts = Array.from({length: 30}, (_, i) => [i * 2, Math.sin(i / 3) * 5, 0.3 + (i % 5) / 10]);
+  const feel = liveFeel({th: 0.4, ts: 1, te: 1.5, sw: 0.2, gr: 0.1});
+  const {live} = createDraft(1.1, {feel}).update(pts);
+  assert.equal(live, strokePath(pts, 1.1, {feel}), '途中（下書き）と離したあとの線が同じ形');
+  const old = createDraft(1.1, {feel: FEEL_DEFAULT}).update(pts).live;
+  assert.notEqual(old, strokePath(pts, 1.1, {feel: FEEL_DEFAULT}), '前の版は離すと書き終わりが細くなっていた');
+});
