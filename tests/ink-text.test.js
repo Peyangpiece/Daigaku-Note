@@ -7,7 +7,7 @@ import path from 'node:path';
 import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
 import {createSearch} from '../src/main/search.js';
-import {createInkText, inkPages, inkTextId, strokesOf} from '../src/shared/ink-text.js';
+import {createInkText, inkPages, inkTextId, pageRows, strokesOf} from '../src/shared/ink-text.js';
 import {normalizeAnnotation} from '../src/shared/annotation.js';
 
 async function setup() {
@@ -36,7 +36,7 @@ test('ページごとの線・しるし・読み取りに渡す線', async () =>
   repo.saveAnnotation('h1base', null, ink(3, [1, 2, 0.5]));
   const pages = inkPages(db);
   assert.deepEqual(
-    pages.map((p) => [p.id, p.rows.length]),
+    pages.map((p) => [p.id, pageRows(db, p.sha256, p.page).length]),
     [
       [inkTextId('h1base', 2), 2],
       [inkTextId('h1base', 3), 1]
@@ -45,7 +45,7 @@ test('ページごとの線・しるし・読み取りに渡す線', async () =>
   assert.match(pages[0].sig, /^[0-9a-f]{8}$/);
   // 並びは id 順（同じ時刻に作った線の順は決まらないので、太さで並べて比べる）
   assert.deepEqual(
-    strokesOf(pages[0].rows).sort((x, y) => x.w - y.w),
+    strokesOf(pageRows(db, 'h1base', 2)).sort((x, y) => x.w - y.w),
     [
       {w: 2, p: [10, 20, 30, 40]},
       {w: 3, p: [50, 60]}
@@ -55,6 +55,30 @@ test('ページごとの線・しるし・読み取りに渡す線', async () =>
   const before = pages[0].sig;
   db.prepare("UPDATE annotation SET updated_at = '2099-01-01' WHERE id = ?").run(a.id);
   assert.notEqual(inkPages(db)[0].sig, before);
+});
+
+test('しるしは覚えた中身を使っても同じ。線の中身は足りない分だけ読む', async () => {
+  const {repo, db} = await setup();
+  for (let i = 0; i < 5; i++) repo.saveAnnotation('h1base', null, ink(1 + (i % 2), [i, i, 0.5]));
+  const cache = new Map();
+  const first = inkPages(db, cache);
+  assert.equal(cache.size, 5);
+  assert.deepEqual(inkPages(db, cache), first);
+  assert.deepEqual(inkPages(db), first);
+  // 中身を読む問い合わせを数える：覚えていれば読まない
+  const prepare = db.prepare.bind(db);
+  let reads = 0;
+  db.prepare = (sql) => {
+    if (/SELECT[^]*body/.test(sql)) reads++;
+    return prepare(sql);
+  };
+  inkPages(db, cache);
+  assert.equal(reads, 0);
+  repo.saveAnnotation('h1base', null, ink(1, [9, 9, 0.5]));
+  const next = inkPages(db, cache);
+  assert.equal(reads, 1);
+  db.prepare = prepare;
+  assert.deepEqual(next, inkPages(db));
 });
 
 test('手書きを読み取って探せる。線が変われば読み直し、消えれば文字も消す。失敗は読み直さない', async () => {
