@@ -314,7 +314,7 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
     private func setScribble(_ on: Bool) {
         guard let web = bridge?.webView else { return }
         if on {
-            for (v, i) in scribbles where !v.interactions.contains(where: { $0 === i }) { v.addInteraction(i) }
+            for (v, i) in scribbles where !v.interactions.contains(where: { $0.isEqual(i) }) { v.addInteraction(i) }
             scribbles = []
             return
         }

@@ -84,7 +84,9 @@ jobs:
         shell: bash # pipefail：xcodebuild の失敗を tail で隠さない
         run: |
           xcodebuild -project ipad/ios/App/App.xcodeproj -scheme App -configuration Debug \
-            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO | tail -n 30
+            -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' build CODE_SIGNING_ALLOWED=NO > build.log 2>&1 \
+            || { grep -E 'error:' -A3 build.log | head -n 60; tail -n 30 build.log; exit 1; }
+          tail -n 30 build.log
       # 署名して TestFlight へ送る
       - if: steps.d.outputs.upload == 'true'
         shell: bash
