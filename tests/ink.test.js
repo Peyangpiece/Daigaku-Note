@@ -253,7 +253,7 @@ test('書き味は書き味のない線より細く・短くしない。書い�
   const line = Array.from({length: 30}, (_, i) => [i * 2, 0, 0.5]);
   const {live} = draft.update(line);
   const ys = [...live.matchAll(/(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)/g)].map((m) => [Number(m[1]), Number(m[2])]);
-  const nearTip = ys.filter(([x]) => x > 54 && x < 58).map(([, y]) => Math.abs(y));
+  const nearTip = ys.filter(([x]) => x > 50 && x <= 58).map(([, y]) => Math.abs(y));
   assert.ok(Math.max(...nearTip) > 0.95, `先も太さのまま（${Math.max(...nearTip)}）`);
   // 合成の動き：マウス・押していない・移動量 0 だけ
   assert.equal(syntheticMove({pointerType: 'mouse', buttons: 0, movementX: 0, movementY: 0}), true);

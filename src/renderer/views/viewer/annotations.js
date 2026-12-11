@@ -526,6 +526,7 @@ export const methods = {
 
   /** 注釈を消す。record が真なら取り消しの履歴に積む */
   removeAnno(a, record = true) {
+    if (a.kind === 'ink') this.dropSnaps?.(); // 拡大のあとの線の写しに、消した線が残って見えないように（pages.js）
     if (a.removed) return;
     if (record) this.record(a.key, this.snap(a), null);
     a.removed = true;

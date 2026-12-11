@@ -5,6 +5,9 @@ import {api, canvasScale, ZOOMS, clampZoom, PINCH_IDLE, PINCH_SPEED, INDEX_W, IN
 
 // iPad：動かすのをやめてから、新しく見えたページの絵を描き始めるまで（ms）
 const RENDER_IDLE = 150;
+// ペンの線の写し（inkSnap）の大きさの上限（画素の数）と、拡大のあとに残しておく時間（ms）
+const SNAP_PX = 3e6;
+const SNAP_KEEP = 2500;
 
 export const methods = {
   // ---- 表示 ----
@@ -81,6 +84,7 @@ export const methods = {
 
   /** at（画面の座標）を渡すと、その下にあったページの場所を描き直したあとも同じ位置に保つ（ピンチの指の下） */
   setZoom(z, at = null) {
+    this.snapInk(false); // 拡大のあと、ペンの線を描き直すまでの間も線が消えないように（inkSnap）
     this.clearLasso(); // 投げ縄で選んだ囲みは、大きさが変わると合わなくなる
     this.fitting = false;
     // 指の下（ページとページの間なら、いちばん近いページ）
@@ -98,6 +102,70 @@ export const methods = {
       const fy = (at.y - before.top) / before.height;
       window.scrollBy(after.left + fx * after.width - at.x, after.top + fy * after.height - at.y);
     }
+    this.unsnapLater();
+  },
+
+  /**
+   * ペンの線の写し（v0.38.4）：ページのペンの線（SVG）を、そのページと同じ大きさのキャンバスに 1 枚の絵として描く。
+   * SVG の線は、拡大率が変わるたびに WebKit が全部を描き直す。線が多いと重く、ピンチの間は見た目の拡大が止まり、
+   * 指を離したあとも描き直すまで 1 秒ほど線が消えていた。キャンバスは絵なので、拡大しても描き直さない
+   */
+  inkSnap(p) {
+    if (!p.visible || p.snap) return;
+    const paths = [...p.ink.children].filter(
+      (el) => el.tagName === 'path' && el.getAttribute('d') && !el.style.clipPath && el.style.display !== 'none'
+    );
+    if (!paths.length) return;
+    const w = p.el.clientWidth,
+      h = p.el.clientHeight;
+    const r = Math.min(window.devicePixelRatio || 1, Math.sqrt(SNAP_PX / Math.max(1, w * h)));
+    const c = document.createElement('canvas');
+    c.className = 'pdf-page__snap';
+    c.setAttribute('aria-hidden', 'true');
+    c.width = Math.max(1, Math.round(w * r));
+    c.height = Math.max(1, Math.round(h * r));
+    const ctx = c.getContext('2d');
+    if (!ctx || typeof Path2D !== 'function') return;
+    const [a, b, cc, d, e, f] = p.viewport.transform;
+    ctx.setTransform(a * r, b * r, cc * r, d * r, e * r, f * r);
+    for (const el of paths) {
+      ctx.fillStyle = el.getAttribute('fill') || '#000';
+      try {
+        ctx.fill(new Path2D(el.getAttribute('d')));
+      } catch {
+        // 読めないパス：写さない
+      }
+    }
+    p.el.querySelector('.pdf-page__layer')?.before(c);
+    p.snap = c;
+  },
+
+  /** 見えているページのペンの線を写す。hide：SVG の線は隠す（ピンチの間。絵だけを動かす） */
+  snapInk(hide) {
+    clearTimeout(this.snapTimer);
+    for (const p of this.pages) {
+      this.inkSnap(p);
+      if (hide && p.snap) p.ink.ownerSVGElement.style.visibility = 'hidden';
+    }
+  },
+
+  /** SVG の線を出し直す。写しは、WebKit が線を描き直すまでの間、下に残しておき、少しあとで捨てる */
+  unsnapLater() {
+    for (const p of this.pages) p.ink.ownerSVGElement.style.visibility = '';
+    clearTimeout(this.snapTimer);
+    this.snapTimer = setTimeout(() => this.dropSnaps(), SNAP_KEEP);
+  },
+
+  /** 写しを捨てる（線を書き足す・消すときは、すぐ。写しに古い線が残って見えないように） */
+  dropSnaps() {
+    clearTimeout(this.snapTimer);
+    for (const p of this.pages) {
+      if (!p.snap) continue;
+      p.snap.remove();
+      p.snap.width = p.snap.height = 0;
+      p.snap = null;
+      p.ink.ownerSVGElement.style.visibility = '';
+    }
   },
 
   // トラックパッドの 2 本指（ピンチ）と Ctrl＋ホイールで拡大・縮小する。Chromium はピンチを ctrlKey 付きの wheel として送る。
@@ -109,6 +177,7 @@ export const methods = {
       const r = this.pagesEl.getBoundingClientRect();
       this.pinch = {zoom: this.zoom, x: e.clientX, y: e.clientY};
       this.pagesEl.style.transformOrigin = `${e.clientX - r.left}px ${e.clientY - r.top}px`;
+      this.snapInk(true);
     }
     const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY; // 行単位（マウスのホイール）はおよそのピクセルに
     this.pinch.zoom = clampZoom(this.pinch.zoom * Math.exp(-dy * PINCH_SPEED));
@@ -127,7 +196,10 @@ export const methods = {
     this.pagesEl.style.willChange = '';
     if (Math.abs(p.zoom - this.zoom) > 0.001)
       this.setZoom(p.zoom, p); // 2 本指で動かしただけなら描き直さない
-    else for (const q of this.pages) if (q.visible && !q.rendered) this.renderPage(q); // ピンチの間に止めた絵を描き直す
+    else {
+      this.unsnapLater();
+      for (const q of this.pages) if (q.visible && !q.rendered) this.renderPage(q); // ピンチの間に止めた絵を描き直す
+    }
     if (p.dx || p.dy) window.scrollBy(-p.dx, -p.dy); // 指を動かした分だけ、ページも指について動く
   },
 
@@ -140,6 +212,7 @@ export const methods = {
     this.pagesEl.style.transform = '';
     this.pagesEl.style.transformOrigin = '';
     this.pagesEl.style.willChange = '';
+    this.unsnapLater();
     this.renderSoon();
   },
 
@@ -176,6 +249,8 @@ export const methods = {
     this.pauseRenders();
     // 指を動かしている間は、ページの並びを 1 枚の絵として GPU で動かす（拡大のたびに全ページを描き直さない。iPad で重かった）
     this.pagesEl.style.willChange = 'transform';
+    // ペンの線（SVG）は写しの絵に替える。SVG のままだと、拡大のたびに WebKit が線を全部描き直し、見た目の拡大が止まった（v0.38.4）
+    this.snapInk(true);
   },
 
   onTouchMove(e) {
