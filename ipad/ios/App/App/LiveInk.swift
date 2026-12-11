@@ -318,9 +318,12 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
             scribbles = []
             return
         }
+        // UIIndirectScribbleInteraction は Swift では型の引数を持つので is で調べられない。Objective-C のクラスで調べる
+        let indirect: AnyClass? = NSClassFromString("UIIndirectScribbleInteraction")
         var views: [UIView] = [web]
         while let v = views.popLast() {
-            for i in v.interactions where i is UIScribbleInteraction || i is UIIndirectScribbleInteraction {
+            for i in v.interactions
+            where i is UIScribbleInteraction || indirect.map({ (i as AnyObject).isKind(of: $0) }) == true {
                 v.removeInteraction(i)
                 scribbles.append((v, i))
             }
