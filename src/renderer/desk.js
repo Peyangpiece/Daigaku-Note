@@ -16,6 +16,7 @@ import {
   createCapture,
   createDraft,
   drawMode,
+  smoothOf,
   streamlineOf,
   strokePath,
   syntheticMove,
@@ -245,11 +246,15 @@ class Desk extends DeskTools {
         el,
         live,
         frame: 0,
-        draft: createDraft(look.width, {pressure, feel}),
+        draft: createDraft(look.width, {pressure, feel, hold: smoothOf(e.pointerType, 0.3)}),
         width: look.width,
         pressure,
         feel,
-        cap: createCapture({minGap: 0.3, streamline: streamlineOf(this.held.item.feel, e.pointerType)}),
+        cap: createCapture({
+          minGap: 0.3,
+          streamline: streamlineOf(this.held.item.feel, e.pointerType),
+          smooth: smoothOf(e.pointerType, 0.3)
+        }),
         rule: this.held.item.type === 'pen' ? this.rulerEdgeAt(e.clientX, e.clientY) : null
       };
     }

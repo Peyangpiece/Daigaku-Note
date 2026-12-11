@@ -48,6 +48,8 @@ final class LiveInkView: UIView {
     private var active: Stroke?
     /// ページが confirm した順の線（done で前から消す。done と 1 対 1）
     private var queue: [Stroke] = []
+    /// ペンが触れた・離れた（ページに知らせる。ページがペンを離したのを受け取りそこねたときに、線を分けるため。v0.38.3）
+    var onTouch: ((String) -> Void)?
 
     override init(frame: CGRect) {
         super.init(frame: frame)
@@ -72,6 +74,7 @@ final class LiveInkView: UIView {
         let s = Stroke()
         s.add(sample(t))
         active = s
+        onTouch?("began")
     }
 
     func moved(_ t: UITouch, _ event: UIEvent?) {
@@ -93,6 +96,7 @@ final class LiveInkView: UIView {
         s.predicted = []
         s.ended = true
         s.endedAt = CACurrentMediaTime()
+        onTouch?("ended")
         if s.shown && !s.hidden { setNeedsDisplay(area(Array(s.points[start...]) + old, s)) }
         // ページが done を呼ばないまま残らないように（ページが止まっていたときなど）。少し待っても残っていれば消す
         DispatchQueue.main.asyncAfter(deadline: .now() + 3) { [weak self] in self?.hide(s) }
@@ -271,9 +275,12 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
     public let jsName = "LiveInk"
     public let pluginMethods: [CAPPluginMethod] = [
         CAPPluginMethod(name: "confirm", returnType: CAPPluginReturnPromise),
-        CAPPluginMethod(name: "done", returnType: CAPPluginReturnPromise)
+        CAPPluginMethod(name: "done", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "scribble", returnType: CAPPluginReturnPromise)
     ]
     private var ink: LiveInkView?
+    /// 外したスクリブル（手書きを文字にする iPadOS の機能）の仕組み（戻すときに付け直す）
+    private var scribbles: [(UIView, UIInteraction)] = []
 
     override public func load() {
         DispatchQueue.main.async { [weak self] in self?.install() }
@@ -296,7 +303,40 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
         let r = LiveInkRecognizer(target: nil, action: nil)
         r.ink = view
         web.addGestureRecognizer(r)
+        view.onTouch = { [weak self] phase in self?.notifyListeners(phase, data: [:]) }
         ink = view
+        setScribble(false)
+    }
+
+    /// スクリブルを外す・戻す（v0.38.3）。スクリブルは、ペンの動きが手書きの文字かどうかを見きわめる間、ページへの動きを止めて
+    /// あとからまとめて渡し、すぐ離した触れ（点を打つ）の「離した」が届かないことがある。そのため、点のあとの線が点とつながり、
+    /// 書いている途中の線も出なかった。ペンで書く道具のときは外し、それ以外（文字を打つ欄など）では戻す
+    private func setScribble(_ on: Bool) {
+        guard let web = bridge?.webView else { return }
+        if on {
+            for (v, i) in scribbles where !v.interactions.contains(where: { $0.isEqual(i) }) { v.addInteraction(i) }
+            scribbles = []
+            return
+        }
+        // UIIndirectScribbleInteraction は Swift では型の引数を持つので is で調べられない。Objective-C のクラスで調べる
+        let indirect: AnyClass? = NSClassFromString("UIIndirectScribbleInteraction")
+        var views: [UIView] = [web]
+        while let v = views.popLast() {
+            for i in v.interactions
+            where i is UIScribbleInteraction || indirect.map({ (i as AnyObject).isKind(of: $0) }) == true {
+                v.removeInteraction(i)
+                scribbles.append((v, i))
+            }
+            views.append(contentsOf: v.subviews)
+        }
+    }
+
+    @objc func scribble(_ call: CAPPluginCall) {
+        let on = call.getBool("on") ?? true
+        DispatchQueue.main.async { [weak self] in
+            self?.setScribble(on)
+            call.resolve()
+        }
     }
 
     @objc func confirm(_ call: CAPPluginCall) {

@@ -10,6 +10,7 @@ import {
   drawMode,
   syntheticMove,
   feelStyle,
+  smoothOf,
   streamlineOf,
   encodePoints,
   modeStyle,
@@ -108,10 +109,14 @@ export const methods = {
         pen,
         path,
         live,
-        draft: createDraft(pen.width * NOTE_INK_SCALE, {pressure, feel: pen.feel}),
+        draft: createDraft(pen.width * NOTE_INK_SCALE, {pressure, feel: pen.feel, hold: smoothOf(e.pointerType, 0.3)}),
         pressure,
         box: svg.getBoundingClientRect(),
-        cap: createCapture({minGap: 0.3, streamline: streamlineOf(pen.feel, e.pointerType)})
+        cap: createCapture({
+          minGap: 0.3,
+          streamline: streamlineOf(pen.feel, e.pointerType),
+          smooth: smoothOf(e.pointerType, 0.3)
+        })
       };
       svg.setPointerCapture(e.pointerId);
       const [x, y, pr] = point(e, d.box, d.pressure);

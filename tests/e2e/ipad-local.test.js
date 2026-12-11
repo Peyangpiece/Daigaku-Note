@@ -99,6 +99,15 @@ function capacitorStub() {
         },
         done: async () => {
           (window.__live ??= []).push(['done']);
+        },
+        // スクリブルを外す・戻す（覚えるだけ）
+        scribble: async ({on}) => {
+          window.__scribble = on;
+        },
+        // ペンが触れた・離れたの知らせ（テストから __pen('began') で送る）
+        addListener: (ev, cb) => {
+          ((window.__penL ??= {})[ev] ??= []).push(cb);
+          return Promise.resolve({remove() {}});
         }
       },
       // 印刷（ipad/ios/App/App/PrintPlugin.swift の代わり）：渡された PDF を覚える
@@ -853,6 +862,43 @@ test(
         {calls: [['confirm', true, true, false, true], ['done']], hidden: '', drawn: true, draft: 0},
         'ペンの線はアプリが途中を描き、ページの線と入れ替える'
       );
+      // 点を打ってすぐ離したのが届かず（iPad の WebKit）、次の画の動きが同じペンの線として来た：アプリの「触れた」の知らせで
+      // 線を分ける（v0.38.3。前は点と次の画が線でつながった）。ペンで書く道具のときはスクリブルを外している
+      const split = await pg.evaluate(async () => {
+        const el = document.querySelector('.pdf-page');
+        const r = el.getBoundingClientRect();
+        const before = document.querySelectorAll('.pdf-page__ink path').length;
+        const send = (k) => (window.__penL?.[k] ?? []).forEach((cb) => cb({}));
+        const wait = (ms) => new Promise((ok) => setTimeout(ok, ms));
+        const ev = (type, x, y) =>
+          el.dispatchEvent(
+            new PointerEvent(type, {
+              bubbles: true,
+              cancelable: true,
+              pointerId: 7,
+              pointerType: 'pen',
+              isPrimary: true,
+              buttons: type === 'pointerup' ? 0 : 1,
+              button: type === 'pointermove' ? -1 : 0,
+              pressure: type === 'pointerup' ? 0 : 0.5,
+              clientX: r.left + x,
+              clientY: r.top + y
+            })
+          );
+        send('began');
+        ev('pointerdown', 100, 420);
+        ev('pointermove', 102, 422);
+        send('ended'); // 離した（ページには届かない）
+        await wait(80);
+        send('began'); // 次の画
+        for (let i = 0; i <= 6; i++) ev('pointermove', 220 + i * 10, 440);
+        ev('pointerup', 280, 440);
+        await wait(400);
+        const paths = [...document.querySelectorAll('.pdf-page__ink path')].slice(before);
+        const boxes = paths.map((p) => p.getBoundingClientRect().width);
+        return {strokes: paths.length, narrow: boxes.every((w) => w < 100), scribble: window.__scribble};
+      });
+      assert.deepEqual(split, {strokes: 2, narrow: true, scribble: false}, '点と次の画は別の線');
       await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
       await pg.locator('[data-v="back"]').click();
       await pg.waitForTimeout(3000);

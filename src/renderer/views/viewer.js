@@ -347,6 +347,7 @@ class Viewer extends DeskTools {
     // 閉じる前の変更もファイルに残す（書きかけ・保存待ちの注釈も含む。文字入れの行は画面があるうちにここで写す。変更がなければ何もしない）
     this.saveFile();
     this.flushAll();
+    this.penScribble?.('select'); // iPad のアプリ：ほかの画面の文字の欄では、スクリブルを使えるように戻す
     this.destroyed = true;
     this.penBtn?.cancel(); // ペンの横のボタンの待ち（viewer/pointer.js）
     // 平らな絵の印を外す（root はほかの画面と同じ要素。残すと、筆箱やショップの文房具まで 2D で描いてしまう）
