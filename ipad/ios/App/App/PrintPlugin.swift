@@ -53,5 +53,6 @@ class MainViewController: CAPBridgeViewController {
     override open func capacitorDidLoad() {
         bridge?.registerPluginInstance(PrintPlugin())
         bridge?.registerPluginInstance(InkTextPlugin()) // 手書きの文字の読み取り（InkText.swift）
+        bridge?.registerPluginInstance(LiveInkPlugin()) // 書いている途中の線をすぐ出す（LiveInk.swift）
     }
 }

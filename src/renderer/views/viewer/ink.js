@@ -11,6 +11,7 @@ import {
   encodePoints,
   modeStyle,
   speedPressure,
+  strokeOptions,
   strokePath,
   syntheticMove,
   touchesStroke
@@ -25,6 +26,15 @@ const HOLD_PX = 4;
 const RESUME_PX = 10;
 /** これより小さい線（縦横の長いほうが画面でこの px 未満）は図形に直さない：字を書き終えて止めただけで形にならない（v0.32.8） */
 const SHAPE_MIN_PX = 40;
+/**
+ * 書いている途中の線をすぐ出す（v0.38.0。iPad のアプリだけ。ipad/ios/App/App/LiveInk.swift）。ページで描くと、ペンの動きが届くまでと
+ * 画面に出るまでに何コマかかかって線が遅れて見えるので、書いている途中の線はアプリが画面の上に直接描く。残す線はこれまでどおりここで作る
+ */
+const liveInk = () => {
+  const cap = globalThis.Capacitor;
+  return cap?.isNativePlatform?.() ? (cap.Plugins?.LiveInk ?? null) : null; // 古いアプリでは呼んでも失敗するだけ（ここで描く）
+};
+
 /** 図形に直すかどうか（筆箱の「図形に直す」。ふだんは直す） */
 const SHAPE_KEY = 'viewer.shapeSnap';
 const shapeSnapOn = () => {
@@ -100,6 +110,45 @@ export const methods = {
     });
     this.addInkPoint(d, e);
     this.drawInk();
+    this.liveStart(d, e);
+  },
+
+  /** ペンで書き始めた線を、アプリに描いてもらう（iPad のアプリ。定規に沿わせる線は、ここで位置を直すので頼まない） */
+  liveStart(d, e) {
+    const live = e.pointerType === 'pen' && !d.rule ? liveInk() : null;
+    if (!live) return;
+    const width = d.item.width * d.p.viewport.scale; // 画面の px
+    d.native = true;
+    live
+      .confirm({
+        color: d.item.color,
+        width,
+        thinning: d.pressure === true ? strokeOptions(width, {pressure: true, feel: d.item.feel}).thinning : 0,
+        even: d.pressure !== true,
+        x: e.clientX,
+        y: e.clientY
+      })
+      .then((r) => {
+        // アプリが描いている間は、ここの下書きは描かない（重ねても見えないので、手間を省く）
+        if (r?.shown && this.drawing === d && d.native) {
+          d.nativeShown = true;
+          d.el.style.visibility = 'hidden';
+        }
+      })
+      .catch(() => {});
+  },
+
+  /** アプリが描いていた線を消してもらう（ここで描いた線と入れ替える）。later：ここの線が画面に出てから */
+  liveDone(d, later = false) {
+    if (!d?.native) return;
+    d.native = false;
+    d.nativeShown = false;
+    const go = () =>
+      liveInk()
+        ?.done()
+        .catch(() => {});
+    if (later) requestAnimationFrame(() => requestAnimationFrame(go));
+    else go();
   },
 
   /**
@@ -135,6 +184,9 @@ export const methods = {
     if (!shape) return;
     d.shape = shape;
     d.shapeAt = {x: d.hold.x, y: d.hold.y};
+    // アプリが描いていた線は消し、ここで図形を見せる（このあとは、ここで描く）
+    this.liveDone(d);
+    d.el.style.visibility = '';
     cancelAnimationFrame(this.inkFrame);
     this.inkFrame = 0;
     d.el.replaceChildren();
@@ -227,7 +279,7 @@ export const methods = {
     this.inkFrame = requestAnimationFrame(() => {
       this.inkFrame = 0;
       const d = this.drawing;
-      if (d?.kind !== 'ink' || d.shape) return;
+      if (d?.kind !== 'ink' || d.shape || d.nativeShown) return;
       // 固めた区切りは足すだけで、描き直すのは尾だけ（長い線でも重くならない）。描くのは書いた点だけ
       const {frozen, live} = d.draft.update(d.cap.points);
       for (const f of frozen) {
@@ -255,7 +307,7 @@ export const methods = {
       : e?.type === 'pointercancel'
         ? d.cap.points
         : d.cap.finish(...this.inkPoint(d, e));
-    if (!points.length) return;
+    if (!points.length) return void this.liveDone(d);
     const style = {
       color: d.item.color,
       width: d.item.width,
@@ -273,6 +325,7 @@ export const methods = {
     });
     this.record(a.key, null, this.snap(a));
     this.scheduleSave(a, 0);
+    this.liveDone(d, true); // ここの線が画面に出てから、アプリの線を消す（線が一瞬消えないように）
     this.autoNotePage?.(a); // ノートの最後のページの下のほうに書いたら、次のページを足す（viewer/notebook.js）
     return a;
   },
