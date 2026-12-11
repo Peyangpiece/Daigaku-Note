@@ -69,7 +69,7 @@ test('しるしは覚えた中身を使っても同じ。線の中身は足り�
   const prepare = db.prepare.bind(db);
   let reads = 0;
   db.prepare = (sql) => {
-    if (/SELECT[^]*body/.test(sql)) reads++;
+    if (/[\s,]body\s+FROM/.test(sql)) reads++; // length(body) は中身を読まない
     return prepare(sql);
   };
   inkPages(db, cache);
@@ -79,6 +79,17 @@ test('しるしは覚えた中身を使っても同じ。線の中身は足り�
   assert.equal(reads, 1);
   db.prepare = prepare;
   assert.deepEqual(next, inkPages(db));
+  // 同じ時刻（同じミリ秒）に書き直した線も、しるしが変わる
+  const one = db.prepare("SELECT id FROM annotation WHERE kind = 'ink' AND page = 2 LIMIT 1").get().id;
+  db.prepare('UPDATE annotation SET body = ? WHERE id = ?').run(
+    JSON.stringify([
+      [1, 2, 0.5],
+      [3, 4, 0.5]
+    ]),
+    one
+  );
+  assert.notDeepEqual(inkPages(db, cache), next);
+  assert.deepEqual(inkPages(db, cache), inkPages(db));
 });
 
 test('手書きを読み取って探せる。線が変われば読み直し、消えれば文字も消す。失敗は読み直さない', async () => {

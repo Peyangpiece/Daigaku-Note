@@ -29,22 +29,27 @@ const CACHE_MAX = 200_000;
 /** 中身のしるしを 1 つずつ聞く数の上限（これより多く足りなければ、まとめて 1 回で読む） */
 const ONE_BY_ONE = 200;
 
+/** 覚えるときの鍵：id・更新の時刻・中身の長さ（同じミリ秒に書き直した線も、長さが変われば読み直す） */
+const key = (r) => `${r.id}@${r.updated_at}@${r.n}`;
+
 /**
- * 線ごとの中身のしるし（`id@更新の時刻` → fnv(body)）。足りない分だけ中身を読む（v0.37.2。前はページを数えるたびに
+ * 線ごとの中身のしるし（`id@更新の時刻@長さ` → fnv(body)）。足りない分だけ中身を読む（v0.37.2。前はページを数えるたびに
  * すべての線の中身を読んでしるしを作り直していた。iPad では画面と同じところで動くので、線の多い人ほど画面が止まり、
  * その間のペンの線が丸ごと出なかった）
  */
 function bodySigs(db, rows, cache) {
-  const missing = rows.filter((r) => !cache.has(`${r.id}@${r.updated_at}`));
+  const missing = rows.filter((r) => !cache.has(key(r)));
   if (missing.length > ONE_BY_ONE) {
-    for (const r of db.prepare("SELECT id, updated_at, body FROM annotation WHERE kind = 'ink'").all())
-      cache.set(`${r.id}@${r.updated_at}`, fnv(r.body ?? ''));
+    for (const r of db
+      .prepare("SELECT id, updated_at, length(body) AS n, body FROM annotation WHERE kind = 'ink'")
+      .all())
+      cache.set(key(r), fnv(r.body ?? ''));
   } else {
     const one = missing.length ? db.prepare('SELECT body FROM annotation WHERE id = ?') : null;
-    for (const r of missing) cache.set(`${r.id}@${r.updated_at}`, fnv(one.get(r.id)?.body ?? ''));
+    for (const r of missing) cache.set(key(r), fnv(one.get(r.id)?.body ?? ''));
   }
   if (cache.size > CACHE_MAX) {
-    const live = new Set(rows.map((r) => `${r.id}@${r.updated_at}`));
+    const live = new Set(rows.map((r) => key(r)));
     for (const k of cache.keys()) if (!live.has(k)) cache.delete(k);
   }
 }
@@ -55,7 +60,7 @@ function pagesOf(rows, cache) {
   for (const r of rows) {
     const k = inkTextId(r.sha256, r.page);
     if (!pages.has(k)) pages.set(k, {id: k, sha256: r.sha256, page: r.page, parts: []});
-    pages.get(k).parts.push(`${r.id}@${r.updated_at}@${cache.get(`${r.id}@${r.updated_at}`)}`);
+    pages.get(k).parts.push(`${r.id}@${r.updated_at}@${cache.get(key(r))}`);
   }
   return [...pages.values()].map(({parts, ...p}) => ({...p, sig: fnv(parts.join('|'))}));
 }
@@ -66,7 +71,9 @@ function pagesOf(rows, cache) {
  */
 export function inkPages(db, cache = new Map()) {
   const rows = db
-    .prepare("SELECT id, sha256, page, updated_at FROM annotation WHERE kind = 'ink' ORDER BY sha256, page, id")
+    .prepare(
+      "SELECT id, sha256, page, updated_at, length(body) AS n FROM annotation WHERE kind = 'ink' ORDER BY sha256, page, id"
+    )
     .all();
   bodySigs(db, rows, cache);
   return pagesOf(rows, cache);
@@ -76,7 +83,7 @@ export function inkPages(db, cache = new Map()) {
 function pageSig(db, sha256, page, cache) {
   const rows = db
     .prepare(
-      "SELECT id, sha256, page, updated_at FROM annotation WHERE kind = 'ink' AND sha256 = ? AND page = ? ORDER BY id"
+      "SELECT id, sha256, page, updated_at, length(body) AS n FROM annotation WHERE kind = 'ink' AND sha256 = ? AND page = ? ORDER BY id"
     )
     .all(sha256, page);
   bodySigs(db, rows, cache);
