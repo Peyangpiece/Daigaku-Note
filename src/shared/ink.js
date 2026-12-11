@@ -9,6 +9,8 @@ export const WIDTH_MIN = 0.2;
 export const WIDTH_MAX = 12;
 
 const dist = (a, b) => Math.hypot(b[0] - a[0], b[1] - a[1]);
+// 線のパスで捨てる輪郭の出入り（線の太さに対する割合）。丸い端の点（16 分の 1 周の弧のふくらみは太さの 1% ほど）は残る大きさ
+const PATH_TOL = 0.006;
 const round2 = (v) => Math.round(v * 100) / 100;
 
 /** 点の並びを本文（DB の body）に入れる文字列にする。0.01pt・筆圧 0.01 の細かさ */
@@ -102,6 +104,38 @@ export function strokeOutline(
   return [...left, ...end, ...right.reverse(), ...start];
 }
 
+/** 点の並びを、tol より小さい出入りの点を捨てて減らす（Ramer–Douglas–Peucker。両端は残す）。arr をその場で書き換える */
+function simplify(arr, tol) {
+  if (arr.length < 3 || !(tol > 0)) return;
+  const keep = new Uint8Array(arr.length);
+  keep[0] = keep[arr.length - 1] = 1;
+  const stack = [[0, arr.length - 1]];
+  while (stack.length) {
+    const [i, j] = stack.pop();
+    const [ax, ay] = arr[i],
+      [bx, by] = arr[j];
+    const dx = bx - ax,
+      dy = by - ay;
+    const len = Math.hypot(dx, dy);
+    let far = -1,
+      best = tol;
+    for (let k = i + 1; k < j; k++) {
+      const [px, py] = arr[k];
+      const d = len ? Math.abs((px - ax) * dy - (py - ay) * dx) / len : Math.hypot(px - ax, py - ay);
+      if (d > best) {
+        best = d;
+        far = k;
+      }
+    }
+    if (far < 0) continue;
+    keep[far] = 1;
+    stack.push([i, far], [far, j]);
+  }
+  let n = 0;
+  for (let k = 0; k < arr.length; k++) if (keep[k]) arr[n++] = arr[k];
+  arr.length = n;
+}
+
 /** 中心 c のまわりを、from から反対側まで（線の進む向きの側を通って）半円で回る点 */
 function cap(c, from, r) {
   const a0 = Math.atan2(from[1] - c[1], from[0] - c[0]);
@@ -125,9 +159,15 @@ function circle(c, r) {
 
 /**
  * 輪郭を SVG のパスにする（点の中点を通る 2 次曲線で、角を立てない）。
- * flipY：PDF へ書き出すとき（pdf-lib の drawSvgPath は y が下向きなので、上下を返す）
+ * flipY：PDF へ書き出すとき（pdf-lib の drawSvgPath は y が下向きなので、上下を返す）。
+ * tol（v0.38.4）：tol より小さい出入りの輪郭の点は捨てる（見た目は変わらない）。点はペンの細かい動きの数だけあり、
+ * 線が多いページは拡大・スクロールのたびの描き直しが重かった
  */
-export function outlinePath(outline, {flipY = false} = {}) {
+export function outlinePath(outline, {flipY = false, tol = 0} = {}) {
+  if (tol > 0 && outline.length > 3) {
+    outline = outline.slice();
+    simplify(outline, tol);
+  }
   if (outline.length < 3) return '';
   const f = (v) => String(Math.round(v * 100) / 100);
   const y = (v) => (flipY ? -v : v);
@@ -230,7 +270,7 @@ export const feelStyle = (feel, mode, key = 'feel') => {
 
 /** 線のパス（SVG）。points・幅・筆圧が取れたか・書き味から一度に作る */
 export function strokePath(points, width, {pressure = true, flipY = false, feel = null} = {}) {
-  return outlinePath(strokeOutline(points, strokeOptions(width, {pressure, feel})), {flipY});
+  return outlinePath(strokeOutline(points, strokeOptions(width, {pressure, feel})), {flipY, tol: width * PATH_TOL});
 }
 
 /**
@@ -254,13 +294,18 @@ export function createDraft(width, {pressure = true, feel = null, chunk = 48, ho
       while (j > start && along[j] > total - margin) j--;
       if (j - start >= chunk) {
         const s = Math.max(0, start - 2);
-        frozen.push(outlinePath(strokeOutline(points.slice(s, j + 1), {...opts, from: along[s], tail: false})));
+        frozen.push(
+          outlinePath(strokeOutline(points.slice(s, j + 1), {...opts, from: along[s], tail: false}), {
+            tol: width * PATH_TOL
+          })
+        );
         start = j - 1;
       }
       const s = Math.max(0, start - 2);
       // 書いている先は細くしない（書き終わりの細りは離したあとに付く）。先が細いまま遅れて見えないように（v0.16.29）
       const live = outlinePath(
-        strokeOutline([...points.slice(s), ...extra], {...opts, from: along[s] ?? 0, tail: false})
+        strokeOutline([...points.slice(s), ...extra], {...opts, from: along[s] ?? 0, tail: false}),
+        {tol: width * PATH_TOL}
       );
       return {frozen, live};
     }

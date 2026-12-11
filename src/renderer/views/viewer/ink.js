@@ -98,6 +98,7 @@ export const methods = {
     if (!target || target.closest('.anno-note__pop')) return;
     const pageEl = target.closest('.pdf-page');
     if (!pageEl) return;
+    this.dropSnaps?.(); // 拡大のあとのペンの線の写し（pages.js の inkSnap）は捨てる。書き足す・消す線と食い違わないように
     // 前の線がまだ終わっていない（離したのが届かなかった）：そこまでで残す
     if (this.drawing?.kind === 'ink' && e.pointerType !== 'touch') this.finishInk({type: 'pointercancel'});
     // ペンを使ったあとの指：書かずに、1 本指でスクロールする（手のひらが当たっても線にならない）

@@ -347,6 +347,14 @@
   position: absolute;
   inset: 0;
 }
+/* ペンの線の写し（拡大の間と直後だけ。viewer/pages.js の inkSnap） */
+.pdf-page__snap {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
 /* 文字の層（pdf.js の TextLayer）：絵と同じ位置に透明な文字。pdf.js の pdf_viewer.css の .textLayer と同じ決まり
    （--scale-factor・--total-scale-factor はページの要素に viewer.js が入れる。--min-font-size は TextLayer が入れる） */
 .pdf-page {

@@ -899,6 +899,17 @@ test(
         return {strokes: paths.length, narrow: boxes.every((w) => w < 100), scribble: window.__scribble};
       });
       assert.deepEqual(split, {strokes: 2, narrow: true, scribble: false}, '点と次の画は別の線');
+      // 拡大：ペンの線の写し（キャンバス）を下に敷き、描き直す間も線が消えない。少しあとで捨てる（v0.38.4）
+      const snap = await pg.evaluate(async () => {
+        const btn = document.querySelector('[data-v="zoom-in"]');
+        btn.click();
+        const during = document.querySelectorAll('.pdf-page__snap').length;
+        const svg = getComputedStyle(document.querySelector('.pdf-page__ink')).visibility;
+        await new Promise((ok) => setTimeout(ok, 3000));
+        return {during: during > 0, svg, after: document.querySelectorAll('.pdf-page__snap').length};
+      });
+      assert.deepEqual(snap, {during: true, svg: 'visible', after: 0}, '拡大の間は線の写しを敷く');
+      await pg.locator('[data-v="zoom-out"]').click();
       await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
       await pg.locator('[data-v="back"]').click();
       await pg.waitForTimeout(3000);
