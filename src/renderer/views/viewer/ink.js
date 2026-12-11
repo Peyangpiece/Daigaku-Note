@@ -7,6 +7,7 @@ import {
   createDraft,
   drawMode,
   feelStyle,
+  liveFeel,
   streamlineOf,
   encodePoints,
   modeStyle,
@@ -96,12 +97,15 @@ export const methods = {
     // 間引き：画面で 0.3px より近い点は捨てる。なめらかさ：ペンは控えめ（遅れを小さく）、指・マウスは強め（手ぶれを抑える）
     // 手ぶれ補正はペンの書き味（型番ごと）。指・マウスは少し強め
     const cap = createCapture({minGap: 0.3 / vp.scale, streamline: streamlineOf(this.penItem.feel, e.pointerType)});
+    // ペン先で筆圧を使う線は、書き終わりを細くしない（離したときに形が変わらないように。liveFeel。v0.38.2）
+    const feel = e.pointerType === 'pen' && pressure === true ? liveFeel(this.penItem.feel) : this.penItem.feel;
     const d = (this.drawing = {
       kind: 'ink',
       p,
       el,
       live,
-      draft: createDraft(this.penItem.width, {pressure, feel: this.penItem.feel}),
+      draft: createDraft(this.penItem.width, {pressure, feel}),
+      feel,
       cap,
       box,
       pressure,
@@ -124,11 +128,16 @@ export const methods = {
   liveStart(d, e) {
     if (e.pointerType !== 'pen' || d.rule) return;
     const width = d.item.width * d.p.viewport.scale; // 画面の px
+    // ページの線と同じ太さの変わり方（筆圧・書き始めの細り・当たりの向き・手ごたえ）で描いてもらう。離したときに形が変わらないように
+    const o = d.pressure === true ? strokeOptions(width, {pressure: true, feel: d.feel}) : null;
     const opts = {
       color: d.item.color,
       width,
-      thinning: d.pressure === true ? strokeOptions(width, {pressure: true, feel: d.item.feel}).thinning : 0,
-      even: d.pressure !== true
+      thinning: o?.thinning ?? 0,
+      taper: o?.taperStart ?? 0,
+      sweet: o?.sweet ?? 0,
+      grain: o?.grain ?? 0,
+      even: !o
     };
     const hide = () => {
       // 途中の線を別に描いている間は、ここの下書きは描かない（重ねても見えないので、手間を省く）
@@ -231,7 +240,7 @@ export const methods = {
     d.shapeAt = null;
     d.hold = null;
     d.el.replaceChildren(d.live);
-    d.draft = createDraft(d.item.width, {pressure: d.pressure, feel: d.item.feel});
+    d.draft = createDraft(d.item.width, {pressure: d.pressure, feel: d.feel});
     this.drawInk();
   },
 
@@ -335,7 +344,7 @@ export const methods = {
       color: d.item.color,
       width: d.item.width,
       ...modeStyle(pressure),
-      ...feelStyle(d.item.feel, pressure)
+      ...feelStyle(d.feel, pressure)
     };
     const a = this.addAnno({
       key: `k${this.seq++}`,

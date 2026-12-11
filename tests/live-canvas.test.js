@@ -108,3 +108,28 @@ test('Windows のペン先までの線（navigator.ink）があれば頼み、�
   assert.deepEqual(win.trail[0][1], {color: '#ff0000', diameter: 3});
   assert.ok(!canvases[1].ctx.ops.some(([k]) => k === 'lineTo'), 'OS が描くので予測の点は描かない');
 });
+
+test('途中の線の太さ（v0.38.2）：ページの線と同じく、書き始めを細くし、当たりの向き・手ごたえで変える', async () => {
+  const {liveWidth} = await import('../src/renderer/views/viewer/live-canvas.js');
+  const s = {width: 4, thinning: 0.4, taper: 8, sweet: 0, grain: 0, even: false};
+  s.points = [
+    [0, 0, 0.5],
+    [4, 0, 0.5],
+    [8, 0, 0.5],
+    [12, 0, 1]
+  ];
+  s.along = [0, 4, 8, 12];
+  assert.equal(liveWidth(s, 0), 4 * 0.35, '書き始めは細い');
+  assert.equal(liveWidth(s, 2), 4, '細くする長さを過ぎれば元の太さ');
+  assert.ok(Math.abs(liveWidth(s, 3) - 4 * 1.4) < 1e-9, '筆圧で太くなる');
+  assert.equal(liveWidth({...s, even: true}, 0), 4, '筆圧なしは同じ太さ');
+  const side = liveWidth({...s, taper: 0, sweet: 0.3}, 1);
+  assert.ok(Math.abs(side - 4 * 0.7) < 1e-9, '横の線は当たりの向きから外れて細い');
+  const up = {...s, taper: 0, sweet: 0.3, points: s.points.map(([x, y, p]) => [y, x, p])};
+  assert.equal(liveWidth(up, 1), 4, '縦の線は細くならない');
+  assert.notEqual(
+    liveWidth({...s, taper: 0, grain: 0.2}, 1),
+    liveWidth({...s, taper: 0, grain: 0.2}, 2),
+    '手ごたえで太さがゆらぐ'
+  );
+});

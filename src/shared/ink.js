@@ -176,12 +176,21 @@ export const feelOf = (style) => cleanFeel(style?.feel ?? style?.f);
  */
 export const syntheticMove = (e) => e.pointerType === 'mouse' && e.buttons === 0 && !e.movementX && !e.movementY;
 /**
- * 書くときの手ぶれ補正：書き味の st の半分（ペン先は 0〜0.25）、指・マウスは 0.15 だけ強め（v0.16.28）。
- * 補正が強いほど線の先がペン・指より遅れて見えるので、遅れが目立たない範囲にとどめる。
- * 下書きに今の位置までの直線や予測の点を足して遅れを隠すと、急な曲がりで書いていない線が見えるため、それはしない
+ * 書くときの手ぶれ補正：指・マウスは書き味の st の半分に 0.15 を足す（v0.16.28）。
+ * ペン先は補正しない（v0.38.2）：ペンの動きは細かく正確なので、補正すると書いた形（角・はね・止め）が丸まり、
+ * 書いている途中の線（アプリ・低遅延のキャンバスが、補正せずに描く）と離したあとの線の位置もずれた
  */
 export const streamlineOf = (feel, pointerType) =>
-  Math.min(0.4, (feel?.st ?? FEEL_DEFAULT.st) * 0.5 + (pointerType === 'pen' ? 0 : 0.15));
+  pointerType === 'pen' ? 0 : Math.min(0.4, (feel?.st ?? FEEL_DEFAULT.st) * 0.5 + 0.15);
+/**
+ * ペン先で筆圧を使って書く線の書き味（v0.38.2）：書き終わりを細くしない（te: 0）。
+ * 書き終わりの細りは離したときに初めて付くので、書いている途中の線と、離したあとの線の形が変わって見えた。
+ * 筆圧の取れるペンは、抜くときに筆圧が下がって自然に細くなる。保存する書き味に te: 0 を入れるので、前の線の形は変わらない
+ */
+export const liveFeel = (feel) => {
+  const f = cleanFeel(feel) ?? {th: FEEL_DEFAULT.th, ts: FEEL_DEFAULT.ts, te: FEEL_DEFAULT.te};
+  return {...f, te: 0};
+};
 
 /**
  * 書き味の設定（太さの変わり方）。pressure は 3 とおり：

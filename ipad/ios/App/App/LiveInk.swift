@@ -20,7 +20,22 @@ final class LiveInkView: UIView {
         var color = UIColor.black
         var width: CGFloat = 2
         var thinning: CGFloat = 0
+        /// 書き始めを細くする長さ（板の座標）・当たりの向きで細くなる割合・手ごたえ（太さのゆらぎ）。ページの線と同じ（v0.38.2）
+        var taper: CGFloat = 0
+        var sweet: CGFloat = 0
+        var grain: CGFloat = 0
         var even = true
+        /// 線の始まりから各点までの長さ
+        var along: [CGFloat] = []
+
+        func add(_ pt: (CGPoint, CGFloat)) {
+            if let last = points.last, let l = along.last {
+                along.append(l + hypot(pt.0.x - last.0.x, pt.0.y - last.0.y))
+            } else {
+                along.append(0)
+            }
+            points.append(pt)
+        }
         /// ページが「書く」と決めた（描く）
         var shown = false
         /// 消した（ページの線と入れ替えた・ページが取りやめた）
@@ -55,7 +70,7 @@ final class LiveInkView: UIView {
     func began(_ t: UITouch) {
         superview?.bringSubviewToFront(self) // ページの上に重ねる（ほかの層が上に来ていても）
         let s = Stroke()
-        s.points.append(sample(t))
+        s.add(sample(t))
         active = s
     }
 
@@ -64,7 +79,7 @@ final class LiveInkView: UIView {
         // 描き直すのは、増えた所と予測の点のあたりだけ（長い線でも重くならない）
         let start = max(0, s.points.count - 1)
         let old = s.predicted
-        for c in event?.coalescedTouches(for: t) ?? [t] { s.points.append(sample(c)) }
+        for c in event?.coalescedTouches(for: t) ?? [t] { s.add(sample(c)) }
         s.predicted = (event?.predictedTouches(for: t) ?? []).map(sample)
         if s.shown && !s.hidden { setNeedsDisplay(area(Array(s.points[start...]) + old + s.predicted, s)) }
     }
@@ -74,7 +89,7 @@ final class LiveInkView: UIView {
         active = nil
         let start = max(0, s.points.count - 1)
         let old = s.predicted
-        if let t, !cancelled { s.points.append(sample(t)) }
+        if let t, !cancelled { s.add(sample(t)) }
         s.predicted = []
         s.ended = true
         s.endedAt = CACurrentMediaTime()
@@ -87,7 +102,8 @@ final class LiveInkView: UIView {
 
     /// ページが線を書き始めた：いま触れているペンの線を、この色・太さで見せる。at：ページが受けた触れの位置（違う触れには付けない）。
     /// 見せたら true。触れがもう離れていた・違う触れなら false（ページが描く）
-    func confirm(color: UIColor, width: CGFloat, thinning: CGFloat, even: Bool, at: CGPoint?) -> Bool {
+    func confirm(color: UIColor, width: CGFloat, thinning: CGFloat, taper: CGFloat, sweet: CGFloat, grain: CGFloat,
+                 even: Bool, at: CGPoint?) -> Bool {
         let s: Stroke
         // 板が画面に出ていない（大きさがない・隠れている）ときは見せない：ページが描く
         let visible = window != nil && !isHidden && bounds.width > 1 && bounds.height > 1
@@ -97,6 +113,9 @@ final class LiveInkView: UIView {
             s.color = color
             s.width = max(width, 0.5)
             s.thinning = thinning
+            s.taper = taper
+            s.sweet = sweet
+            s.grain = grain
             s.even = even
             s.shown = true
             setNeedsDisplay(dirtyRect(s))
@@ -131,10 +150,28 @@ final class LiveInkView: UIView {
 
     // MARK: 描く
 
-    private func lineWidth(_ s: Stroke, _ p: CGFloat) -> CGFloat {
-        if s.even { return s.width }
-        // ページの線（perfect-freehand）と同じ：太さ × (1 − 筆圧の効き × (1 − 2 × 筆圧))
-        return max(s.width * (1 - s.thinning * (1 - 2 * p)), s.width * 0.15)
+    /// i 番目の点の線の太さ（直径）。ページの線（src/shared/ink.js の strokeOutline）と同じ式（v0.38.2。0.38.1 までは筆圧だけで、
+    /// 書き始めの細り・当たりの向き・手ごたえがなく、離してページの線と入れ替わると形が変わって見えた）。予測の点は最後の点と同じ太さ
+    private func lineWidth(_ s: Stroke, _ i: Int) -> CGFloat {
+        if s.even || s.points.isEmpty { return s.width }
+        let n = s.points.count
+        let k = min(i, n - 1)
+        let along = k < s.along.count ? s.along[k] : 0
+        var d = s.width * max(0.45, 1 + s.thinning * (s.points[k].1 - 0.5) * 2)
+        if s.taper > 0 {
+            let t = min(1, along / s.taper)
+            d *= 0.35 + 0.65 * (1 - (1 - t) * (1 - t))
+        }
+        if s.sweet > 0 {
+            let a = s.points[max(0, k - 2)].0, b = s.points[min(n - 1, k + 2)].0
+            let len = hypot(b.x - a.x, b.y - a.y)
+            d *= 1 - s.sweet * (1 - (len > 0 ? abs(b.y - a.y) / len : 1))
+        }
+        if s.grain > 0 {
+            let t = along / s.width
+            d *= 1 + s.grain * (sin(t * 1.7) + sin(t * 4.3 + 1.3) * 0.6) / 1.6
+        }
+        return s.sweet > 0 || s.grain > 0 ? max(s.width * 0.16, d) : d
     }
 
     /// 点の並びの描かれる範囲（太さの分だけ広げる）
@@ -157,14 +194,14 @@ final class LiveInkView: UIView {
             ctx.setStrokeColor(s.color.cgColor)
             ctx.setFillColor(s.color.cgColor)
             if pts.count == 1 {
-                let w = lineWidth(s, first.1)
+                let w = lineWidth(s, 0)
                 ctx.fillEllipse(in: CGRect(x: first.0.x - w / 2, y: first.0.y - w / 2, width: w, height: w))
                 continue
             }
             // 太さが点ごとに違うので、区切りごとに描く（丸い端でつなぎ目を隠す）
             for i in 1..<pts.count {
                 let a = pts[i - 1], b = pts[i]
-                let w = (lineWidth(s, a.1) + lineWidth(s, b.1)) / 2
+                let w = (lineWidth(s, i - 1) + lineWidth(s, i)) / 2
                 let seg = CGRect(x: min(a.0.x, b.0.x), y: min(a.0.y, b.0.y), width: abs(a.0.x - b.0.x), height: abs(a.0.y - b.0.y))
                     .insetBy(dx: -w, dy: -w)
                 guard seg.intersects(rect) else { continue }
@@ -266,13 +303,18 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
         let color = LiveInkPlugin.color(call.getString("color") ?? "#000")
         let width = CGFloat(call.getDouble("width") ?? 2)
         let thinning = CGFloat(call.getDouble("thinning") ?? 0)
+        let taper = CGFloat(call.getDouble("taper") ?? 0)
+        let sweet = CGFloat(call.getDouble("sweet") ?? 0)
+        let grain = CGFloat(call.getDouble("grain") ?? 0)
         let even = call.getBool("even") ?? true
         let at: CGPoint? = {
             guard let x = call.getDouble("x"), let y = call.getDouble("y") else { return nil }
             return CGPoint(x: x, y: y)
         }()
         DispatchQueue.main.async { [weak self] in
-            let shown = self?.ink?.confirm(color: color, width: width, thinning: thinning, even: even, at: at) ?? false
+            let shown = self?.ink?.confirm(
+                color: color, width: width, thinning: thinning, taper: taper, sweet: sweet, grain: grain, even: even, at: at
+            ) ?? false
             call.resolve(["shown": shown])
         }
     }
