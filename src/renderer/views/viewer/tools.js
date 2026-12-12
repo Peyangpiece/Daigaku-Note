@@ -21,6 +21,7 @@ import {dressCase} from '../../model3d.js';
 
 /** ペンの横のボタンを使ってからこの間（ms）の右クリックは、ボタンから来たものとして何もしない */
 const BARREL_MENU_MS = 1500;
+const SPOT_IDLE = 600; // スクロールが止まってから、見ている場所を覚えるまで（ms）
 const PIN_MIN_WIDTH = 1100; // これより狭い窓では、開いたままにしない（PDF が小さくなりすぎる）
 
 export const methods = {
@@ -491,13 +492,34 @@ export const methods = {
     // ページ番号を入れて移る。スクロールしたら今のページを出す
     const page = this.$('page');
     const goPage = () => {
-      const n = Math.min(this.pages.length, Math.max(1, Math.round(Number(page.value) || 1)));
+      // 欄が空・数でない（消しただけ・スクリブルで字が入った）ときは移らない。0.38.4 までは 1 ページ目へ飛んでいた
+      const v = Number(page.value);
+      if (!page.value.trim() || !Number.isFinite(v)) {
+        if (this.pages.length) page.value = String(this.currentSpot().page);
+        return;
+      }
+      const n = Math.min(this.pages.length, Math.max(1, Math.round(v)));
       page.value = String(n);
       this.jumpTo({page: n, y: 0});
     };
     this.on(page, 'change', goPage);
     this.on(page, 'keydown', (e) => e.key === 'Enter' && goPage());
-    this.on(window, 'scroll', () => this.showPage(), {passive: true});
+    // 見ている場所は、スクロールが止まるたびに覚える。iPad はメモリが足りなくなると画面（WebView）が読み直され、
+    // 閉じるときに覚える（unmount）が呼ばれないため、1 ページ目から開き直していた（v0.38.5）
+    const keepSpot = () => {
+      clearTimeout(this.spotTimer);
+      this.spotTimer = setTimeout(() => this.spotReady && !this.destroyed && this.saveSpot(), SPOT_IDLE);
+    };
+    this.on(
+      window,
+      'scroll',
+      () => {
+        this.showPage();
+        keepSpot();
+      },
+      {passive: true}
+    );
+    this.on(document, 'visibilitychange', () => document.hidden && this.spotReady && this.saveSpot());
     const size = this.$('size');
     this.on(size, 'change', () => {
       const v = clampSize(size.value);
