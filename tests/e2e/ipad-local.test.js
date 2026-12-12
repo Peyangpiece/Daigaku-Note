@@ -909,6 +909,19 @@ test(
         return {during: during > 0, svg, after: document.querySelectorAll('.pdf-page__snap').length};
       });
       assert.deepEqual(snap, {during: true, svg: 'visible', after: 0}, '拡大の間は線の写しを敷く');
+      // ページ番号の欄を空にしても（スクリブルで字が入っても）1 ページ目へ飛ばない。見ている場所は止まるたびに覚える（v0.38.5）
+      const stay = await pg.evaluate(async () => {
+        window.scrollBy(0, 300);
+        const y = window.scrollY;
+        const input = document.querySelector('[data-v="page"]');
+        input.value = '';
+        input.dispatchEvent(new Event('change'));
+        await new Promise((ok) => setTimeout(ok, 1000));
+        const id = location.hash.split('/viewer/')[1]?.split('?')[0];
+        const spot = JSON.parse(localStorage.getItem(`viewer.spot.${id}`) ?? 'null');
+        return {moved: y > 0, same: window.scrollY === y, value: input.value, kept: (spot?.y ?? 0) > 0};
+      });
+      assert.deepEqual(stay, {moved: true, same: true, value: '1', kept: true}, '空の番号では移らない');
       await pg.locator('[data-v="zoom-out"]').click();
       await pg.waitForFunction(() => document.body.textContent.includes('保存しました'), null, {timeout: 30000});
       await pg.locator('[data-v="back"]').click();

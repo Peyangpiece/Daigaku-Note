@@ -289,6 +289,9 @@ public class LiveInkPlugin: CAPPlugin, CAPBridgedPlugin {
     /// アプリの画面（WKWebView）の上に板を重ね、ペンの動きを見る仕組みを付ける
     private func install() {
         guard ink == nil, let web = bridge?.webView else { return }
+        // 画面のいちばん上（時計のあたり）に触れると、iOS がページの並びをいちばん上（1 ページ目）まで戻す。
+        // ペンや手が上の端に触れただけで 1 ページ目へ飛んでいたので、この動きを止める（v0.38.5）
+        web.scrollView.scrollsToTop = false
         // 大きさは制約で画面に合わせる（v0.38.1。0.38.0 は作ったときの大きさに合わせていた。アプリを開いた直後は画面の大きさが
         // まだ 0 で、板も 0 のまま広がらず、何も描けなかった。ページの下書きは隠したので、離すまで線が出なかった）
         let view = LiveInkView(frame: web.bounds)

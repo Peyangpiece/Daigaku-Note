@@ -296,6 +296,7 @@ class Viewer extends DeskTools {
     this.mountAddPage();
     this.restoreSpot(); // 並べる・並べるのをやめるなどで開き直したとき：見ていた場所から
     this.openAtSpot();
+    this.spotReady = true; // ここからは、見ている場所を覚えてよい（読み込みの途中の 1 ページ目を覚えない）
     this.renderBookmarks();
     // 前の版のしおりは付箋に移す（v0.12.2）
     const old = (r.bookmarks ?? []).filter((b) => b.page >= 1 && b.page <= this.pages.length);
@@ -355,6 +356,7 @@ class Viewer extends DeskTools {
     this.offPhone?.();
     clearTimeout(this.pinchTimer);
     clearTimeout(this.renderTimer);
+    clearTimeout(this.spotTimer);
     clearTimeout(this.syncTimer);
     for (const off of this.listeners) off();
     this.observer?.disconnect();
