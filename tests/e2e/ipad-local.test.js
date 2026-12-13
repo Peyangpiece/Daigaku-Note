@@ -1511,3 +1511,283 @@ test(
     }
   }
 );
+
+// ---- AI ペン（v0.39.0）：同じ ipad/www を組み立てるので、ほかのファイルと並べて走らせないようこのファイルに置く ----
+/** Capacitor の代わり：ファイルとキーチェーン（SecretStore）はメモリ。ほかは何もしない */
+function aiCapacitorStub() {
+  const mem = {};
+  const keys = {};
+  const none = () => Promise.resolve({remove() {}});
+  window.Capacitor = {
+    isNativePlatform: () => true,
+    Plugins: {
+      LiveInk: {
+        confirm: async () => ({shown: true}),
+        done: async () => {},
+        scribble: async () => {},
+        addListener: none
+      },
+      App: {addListener: none},
+      Browser: {addListener: none, close: async () => {}, open: async () => {}},
+      SecretStore: {
+        get: async ({key}) => ({value: key in keys ? keys[key] : null}),
+        set: async ({key, value}) => {
+          keys[key] = value;
+          window.__keychain = Object.keys(keys);
+        },
+        remove: async ({key}) => {
+          delete keys[key];
+        }
+      },
+      Filesystem: {
+        readdir: async ({path: p}) => {
+          const names = Object.keys(mem)
+            .filter((k) => k.startsWith(`${p}/`))
+            .map((k) => k.slice(p.length + 1));
+          if (!names.length) throw new Error('なし');
+          return {files: names.map((name) => ({name}))};
+        },
+        readFile: async ({path: p}) => {
+          if (!(p in mem)) throw new Error('なし');
+          return {data: mem[p]};
+        },
+        writeFile: async ({path: p, data}) => {
+          mem[p] = data;
+          return {};
+        },
+        stat: async ({path: p}) => {
+          if (!(p in mem)) throw new Error('なし');
+          return {type: 'file'};
+        },
+        rename: async ({from, to}) => {
+          mem[to] = mem[from];
+          delete mem[from];
+        },
+        deleteFile: async ({path: p}) => {
+          delete mem[p];
+        },
+        rmdir: async () => {}
+      }
+    }
+  };
+}
+
+const ANSWER =
+  '**光合成**は葉緑体で行われます（p.1）。\n- 光のエネルギーで糖を作ります\n［一般］身近な例は植物の葉です';
+
+/** Claude の API の代わり。届いた頼みを seen に残す。答えはストリーム（SSE）で、ウェブ検索 → 答えの順 */
+async function routeClaude(pg, seen) {
+  const h = {
+    'access-control-allow-origin': '*',
+    'access-control-allow-headers': '*',
+    'access-control-allow-methods': '*'
+  };
+  await pg.route('https://api.anthropic.com/**', async (r) => {
+    const req = r.request();
+    const u = new URL(req.url());
+    if (req.method() === 'OPTIONS') return r.fulfill({status: 204, headers: h});
+    if (u.pathname.startsWith('/v1/models/'))
+      return r.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        headers: h,
+        body: JSON.stringify({
+          type: 'model',
+          id: u.pathname.split('/').pop(),
+          display_name: 'x',
+          created_at: '2026-01-01T00:00:00Z'
+        })
+      });
+    if (u.pathname === '/v1/messages') {
+      seen.push({headers: req.headers(), body: JSON.parse(req.postData() || '{}'), query: u.search});
+      const ev = (t, d) => `event: ${t}\ndata: ${JSON.stringify({type: t, ...d})}\n\n`;
+      const body = [
+        ev('message_start', {
+          message: {
+            id: 'msg_1',
+            type: 'message',
+            role: 'assistant',
+            model: 'claude-opus-5-5',
+            content: [],
+            stop_reason: null,
+            usage: {input_tokens: 1200, output_tokens: 0}
+          }
+        }),
+        ev('content_block_start', {
+          index: 0,
+          content_block: {type: 'server_tool_use', id: 'srvtoolu_1', name: 'web_search', input: {}}
+        }),
+        ev('content_block_delta', {index: 0, delta: {type: 'input_json_delta', partial_json: '{"query":"光合成"}'}}),
+        ev('content_block_stop', {index: 0}),
+        ev('content_block_start', {
+          index: 1,
+          content_block: {
+            type: 'web_search_tool_result',
+            tool_use_id: 'srvtoolu_1',
+            content: [
+              {
+                type: 'web_search_result',
+                url: 'https://example.org/photosynthesis',
+                title: '光合成のしくみ',
+                encrypted_content: 'x',
+                page_age: null
+              }
+            ]
+          }
+        }),
+        ev('content_block_stop', {index: 1}),
+        ev('content_block_start', {index: 2, content_block: {type: 'text', text: ''}}),
+        ev('content_block_delta', {index: 2, delta: {type: 'text_delta', text: ANSWER}}),
+        ev('content_block_stop', {index: 2}),
+        ev('message_delta', {
+          delta: {stop_reason: 'end_turn'},
+          usage: {output_tokens: 80, server_tool_use: {web_search_requests: 1}}
+        }),
+        ev('message_stop', {})
+      ].join('');
+      return r.fulfill({status: 200, headers: {...h, 'content-type': 'text/event-stream'}, body});
+    }
+    return r.fulfill({status: 404, headers: h, body: '{}'});
+  });
+}
+
+test(
+  'AI ペン：囲んだ資料の文字について Palette AI に聞くと、資料を優先した答えと出典がパネルに出る（iPad のアプリ）',
+  {skip: !chromium && 'Playwright がない', timeout: 240000},
+  async () => {
+    const built = spawnSync(process.execPath, ['ipad/build-www.mjs'], {cwd: ROOT, encoding: 'utf8'});
+    assert.equal(built.status, 0, built.stderr);
+    const www = path.join(ROOT, 'ipad', 'www');
+    const TYPES = {
+      '.js': 'text/javascript',
+      '.mjs': 'text/javascript',
+      '.css': 'text/css',
+      '.html': 'text/html',
+      '.json': 'application/json',
+      '.wasm': 'application/wasm',
+      '.svg': 'image/svg+xml',
+      '.png': 'image/png'
+    };
+    const srv = http
+      .createServer((q, r) => {
+        let u = decodeURIComponent(q.url.split('?')[0]);
+        if (u === '/') u = '/index.html';
+        const p = path.join(www, u);
+        if (!p.startsWith(www)) return r.writeHead(404).end();
+        fs.readFile(p, (e, b) => {
+          if (e) return r.writeHead(404).end();
+          r.setHeader('content-type', TYPES[path.extname(p)] ?? 'application/octet-stream');
+          r.end(b);
+        });
+      })
+      .listen(0);
+    const browser = await chromium.launch(process.env.PW_CHROMIUM ? {executablePath: process.env.PW_CHROMIUM} : {});
+    try {
+      const ctx = await browser.newContext({viewport: {width: 1180, height: 820}});
+      await ctx.addInitScript(aiCapacitorStub);
+      const pg = await ctx.newPage();
+      const errors = [];
+      pg.on('pageerror', (e) => errors.push(e.message));
+      const seen = [];
+      await routeClaude(pg, seen);
+      await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
+      await pg.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      // 資料：上のほうに英語の 1 行
+      const {PDFDocument, StandardFonts} = require('pdf-lib');
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      const page = doc.addPage([595, 842]);
+      page.drawText('Photosynthesis happens in chloroplasts', {x: 56, y: 760, size: 24, font});
+      page.drawText('Unrelated footer line', {x: 56, y: 100, size: 12, font});
+      const pdf = Buffer.from(await doc.save());
+      const id = await pg.evaluate(async (b64) => {
+        const d = window.daigaku;
+        await d['term.save']({
+          term: {label: '秋学期', year: 2026, start_date: '2026-10-01', end_date: '2027-03-31', rounds: 15}
+        });
+        const f = await d['folder.create']({name: '生物学', scope: 'always', mode: 'new'});
+        const data = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+        await d['material.uploadData']({courseId: f.courseId, files: [{name: 'bio.pdf', data}]});
+        const st = await d['state.get']();
+        return Object.values(st.materials ?? {}).flat()[0]?.id;
+      }, pdf.toString('base64'));
+      assert.ok(id);
+      // API キーを入れる（同意して）。キーはキーチェーンに置く
+      const key = await pg.evaluate(() =>
+        window.daigaku['quiz.setKey']({apiKey: `sk-ant-${'t'.repeat(40)}`, consent: true})
+      );
+      assert.equal(key.ok, true, JSON.stringify(key));
+      assert.deepEqual(await pg.evaluate(() => window.__keychain), ['ai:anthropic']);
+      // 資料を開いて AI ペンを持つ
+      await pg.evaluate((m) => (location.hash = `#/viewer/${m}`), id);
+      await pg.waitForSelector('.pdf-page[data-page="1"] canvas.pdf-page__canvas', {timeout: 60000});
+      await pg.waitForFunction(() => document.querySelector('.pdf-page__text span'), null, {timeout: 30000});
+      await pg.click('[data-tool="ai"]');
+      assert.equal(await pg.getAttribute('[data-tool="ai"]', 'aria-pressed'), 'true');
+      // 1 行目を楕円で囲む（PDF の y = 760〜784 → ページの上から 58〜82。x = 56〜480 ほど）
+      const box = await pg.locator('.pdf-page[data-page="1"]').boundingBox();
+      const s = box.width / 595;
+      const cx = box.x + 270 * s,
+        cy = box.y + 72 * s,
+        rx = 250 * s,
+        ry = 28 * s;
+      await pg.mouse.move(cx + rx, cy);
+      await pg.mouse.down();
+      for (let i = 1; i <= 36; i++) {
+        const a = (i / 36) * 2 * Math.PI;
+        await pg.mouse.move(cx + rx * Math.cos(a), cy + ry * Math.sin(a));
+      }
+      await pg.mouse.up();
+      await pg.waitForSelector('.ai-panel', {timeout: 10000});
+      assert.equal(await pg.getAttribute('.ai-mark', 'data-kind'), 'circle');
+      const quote = await pg.textContent('.ai-panel__quote');
+      assert.match(quote, /Photosynthesis/);
+      assert.doesNotMatch(quote, /footer/); // 囲んでいない所は入らない
+      // 「説明して」
+      await pg.click('[data-ai-quick="explain"]');
+      await pg.waitForSelector('.ai-turn__a strong', {timeout: 30000});
+      // 届いた頼み：囲んだ文字・ページの本文・絵・ウェブ検索の道具。キーはブラウザから直接（iPad のアプリ）
+      assert.equal(seen.length, 1);
+      const {headers, body} = seen[0];
+      assert.equal(headers['x-api-key'], `sk-ant-${'t'.repeat(40)}`);
+      assert.equal(headers['anthropic-dangerous-direct-browser-access'], 'true');
+      assert.match(headers['anthropic-beta'] ?? '', /server-side-fallback/);
+      const [img, txt] = body.messages[0].content;
+      assert.equal(img.type, 'image');
+      assert.equal(img.source.media_type, 'image/jpeg');
+      assert.match(txt.text, /Photosynthesis happens in chloroplasts/);
+      assert.match(txt.text, /Unrelated footer line/); // ページの本文（根拠）も送る
+      assert.match(txt.text, /ここを説明して/);
+      assert.equal(body.tools?.[0]?.type, 'web_search_20260318');
+      assert.match(body.system[0].text, /資料/);
+      // 答えの見た目
+      const ans = await pg.evaluate(() => {
+        const a = document.querySelector('.ai-turn__a');
+        return {
+          bold: a.querySelector('strong')?.textContent,
+          page: a.querySelector('[data-ai-page]')?.dataset.aiPage,
+          li: a.querySelectorAll('ul li').length,
+          general: a.querySelector('.ai-badge')?.textContent,
+          web: a.querySelector('.ai-turn__web a')?.getAttribute('href')
+        };
+      });
+      assert.deepEqual(ans, {
+        bold: '光合成',
+        page: '1',
+        li: 2, // 箇条書き 1 つと、出典 1 つ
+        general: '一般',
+        web: 'https://example.org/photosynthesis'
+      });
+      // 費用は AI ペンとして残る
+      const usage = await pg.evaluate(() => window.daigaku['state.get']().then((s) => s.quiz));
+      assert.ok(usage, 'AI の設定がある');
+      // 閉じると囲みの印も消える
+      await pg.click('[data-ai="close"]');
+      assert.equal(await pg.locator('.ai-panel, .ai-mark').count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+      srv.close();
+    }
+  }
+);

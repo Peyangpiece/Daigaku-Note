@@ -172,6 +172,7 @@ class Desk extends DeskTools {
     if (typeof what === 'number') {
       const it = itemOf(this.st.slots[what]);
       if (it?.type === 'lasso') return void toast('投げ縄ペンは、資料・ノートの画面で書き込みを囲んで選ぶ道具です');
+      if (it?.type === 'ai') return void toast('AI ペンは、資料・ノートの画面で囲む・線を引いて AI に聞く道具です');
       this.held = it ? {item: heldPen(it, this.st.refills?.[it.id], this.st.sizes?.[it.id]), i: what} : null;
     } else this.held = what;
     for (const b of this.root.querySelectorAll('[data-slot]'))

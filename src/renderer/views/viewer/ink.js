@@ -223,7 +223,7 @@ export const methods = {
     const live = liveInk();
     if (!live) return;
     watchPen(live, this);
-    const on = !['ink', 'line', 'eraser', 'mask', 'lasso'].includes(tool);
+    const on = !['ink', 'line', 'eraser', 'mask', 'lasso', 'ai'].includes(tool);
     if (on === scribbleOn) return;
     scribbleOn = on;
     live.scribble?.({on})?.catch?.(() => {});

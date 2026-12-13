@@ -1,5 +1,5 @@
 // iPad アプリに入れる画面（www）を組み立てる：入口（src/index.html。すぐホームへ）・ドライブの部品（src/cloud）・パソコンと同じ画面と窓口（m/p）
-import {cpSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
+import {cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
 
@@ -38,6 +38,37 @@ nm('pdf-lib/dist/pdf-lib.esm.js');
 nm('sql.js/dist/sql-wasm-browser.js');
 nm('sql.js/dist/sql-wasm-browser.wasm');
 nm('@noble/ciphers');
+// Claude の SDK（Palette AI。v0.39.0）：ブラウザで読める .mjs だけ
+cpSync(path.join(repo, 'node_modules', '@anthropic-ai/sdk'), p('node_modules', '@anthropic-ai/sdk'), {
+  recursive: true,
+  filter: (src) => !/\.(map|ts|mts|js|cjs|md)$/.test(src) || src.endsWith('.mjs')
+});
+// SDK が読む OpenTelemetry（ESM 版）は、import の行き先に拡張子がない。ブラウザで読めるように .js（またはフォルダの index.js）を付ける
+{
+  const from = path.join(repo, 'node_modules', '@opentelemetry/api/build/esm');
+  const to = p('node_modules', '@opentelemetry/api/build/esm');
+  const walk = (dir) => {
+    for (const ent of readdirSync(dir, {withFileTypes: true})) {
+      const f = path.join(dir, ent.name);
+      if (ent.isDirectory()) walk(f);
+      else if (f.endsWith('.js')) {
+        const src = readFileSync(f, 'utf8').replace(
+          /(from\s+|import\s*\(?\s*)(['"])(\.{1,2}\/[^'"]+)\2/g,
+          (m, pre, q, rel) => {
+            if (/\.m?js$/.test(rel)) return m;
+            const abs = path.resolve(path.dirname(f), rel);
+            const fix = existsSync(`${abs}.js`) ? `${rel}.js` : `${rel}/index.js`;
+            return `${pre}${q}${fix}${q}`;
+          }
+        );
+        const out = path.join(to, path.relative(from, f));
+        mkdirSync(path.dirname(out), {recursive: true});
+        writeFileSync(out, src);
+      }
+    }
+  };
+  walk(from);
+}
 nm('@noble/hashes');
 // パソコンと同じ画面の部品（bridge.js）が話す相手を、このアプリの中の窓口にする
 mkdirSync(path.join(www, 'm', 'app'), {recursive: true});

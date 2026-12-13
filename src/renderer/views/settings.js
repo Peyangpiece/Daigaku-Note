@@ -1,7 +1,7 @@
 // 設定（SPEC §12.2）。学期・授業・保存先・クイズ・見た目、下に LMS との連携（任意）と同期。変更はすぐ保存する。
 import {AI_CONSENT_VERSION, AI_NOT_SENDS, AI_SENDS} from '../../shared/policy.js';
 import {confirmDialog, esc, promptDialog, toast} from '../ui-kit.js';
-import {reload} from '../store.js';
+import {reload, state} from '../store.js';
 import {ROLES, USES, features, importFor, lmsFor} from '../../shared/profile.js';
 import {sharedHost} from '../../shared/import-sites.js';
 
@@ -69,7 +69,9 @@ function engineChoice(q) {
     return `<label class="qz-engine${off ? ' qz-engine--off' : ''}"><input type="radio" name="qz-engine" value="${id}"${id === engine ? ' checked' : ''}${off ? ' disabled' : ''}>
       <span><strong>${esc(q.engines?.[id] ?? id)}</strong> <span class="muted">${state}${id === engine && q.key?.set ? '・使用中' : ''}</span><br><span class="muted">${esc(ENGINE_NOTE[id])}</span></span></label>`;
   };
-  return `<fieldset class="qz-engines"><legend class="sr-only">問題を作る AI</legend>
+  // iPad：Claude Code・Codex はパソコンのコマンドなので、API キーだけ（v0.39.0）
+  if (onPad()) return `<fieldset class="qz-engines"><legend class="sr-only">使う AI</legend>${row('api')}</fieldset>`;
+  return `<fieldset class="qz-engines"><legend class="sr-only">使う AI</legend>
       ${['api', 'claude-code', 'codex'].map(row).join('')}
       <div><button type="button" class="btn btn--small btn--quiet" data-quiz-detect>Claude Code・Codex を探し直す</button></div>
     </fieldset>`;
@@ -102,22 +104,45 @@ function quizSection(q) {
         `<label>${label}<input class="input" type="number" min="0" max="30" id="qz-mix-${t}" value="${q.mix?.[t] ?? 0}"></label>`
     )
     .join('');
-  return `<section class="card" id="st-quiz"><h3>問題を作る AI</h3>
-    ${key}
-    <p class="muted" style="margin: var(--space-1) 0 0">今日の作成 ${q.today} ／ ${q.perDay} 回${engine === 'api' ? `・今月 $${(q.monthUsd ?? 0).toFixed(2)} ／ $${q.perMonthUsd}` : ''}</p>
-  </section>
-  <section class="card"><h3>1 回に作る問題</h3>
+  const pad = onPad();
+  const model = `<label>モデル（API キー・Claude Code）<select class="input" id="qz-model">${Object.entries(
+    q.models ?? {}
+  )
+    .map(([id, label]) => `<option value="${esc(id)}" ${id === q.model ? 'selected' : ''}>${esc(label)}</option>`)
+    .join('')}</select></label>`;
+  const perMonth = `<label>月の費用の上限（ドル・API キー）<input class="input" type="number" min="0.5" max="500" step="0.5" id="qz-permonth" value="${q.perMonthUsd}"></label>`;
+  // Palette AI（AI ペン。v0.39.0）：資料で足りないときにウェブで調べるか
+  const pen = `<section class="card" id="st-pen"><h3>Palette AI（AI ペン）</h3>
+    <p class="muted" style="margin: 0 0 4px">ツールバーか筆箱の AI ペンで資料を囲む・線を引くと、その所について質問できます。答えは資料をいちばんの根拠にし、足りないところを一般的な知識で補います。</p>
+    <label style="display:block"><input type="checkbox" id="pen-web"${q.penWeb === false ? '' : ' checked'}${engine === 'api' ? '' : ' disabled'}> 資料と一般的な知識で足りないときは、ウェブで調べて補う（API キーのときだけ。検索 1 回 およそ 1.5 円）</label>
+  </section>`;
+  const usage = [
+    pad ? '' : `今日の作成 ${q.today} ／ ${q.perDay} 回`,
+    engine === 'api' ? `今月 $${(q.monthUsd ?? 0).toFixed(2)} ／ $${q.perMonthUsd}` : ''
+  ]
+    .filter(Boolean)
+    .join('・');
+  const tune = pad
+    ? `<section class="card"><h3>AI の設定</h3>
+    <div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">${model}${perMonth}</div>
+    <div class="actions"><button class="btn" data-quiz-save>保存</button></div>
+  </section>`
+    : `<section class="card"><h3>1 回に作る問題</h3>
     <p class="muted" style="margin: 0 0 4px">種類ごとの数（合計 1〜30 問）</p>
     <div class="qz-mix">${mix}</div>
     <div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-2); margin-top: var(--space-2)">
-      <label>モデル（API キー・Claude Code）<select class="input" id="qz-model">${Object.entries(q.models ?? {})
-        .map(([id, label]) => `<option value="${esc(id)}" ${id === q.model ? 'selected' : ''}>${esc(label)}</option>`)
-        .join('')}</select></label>
+      ${model}
       <label>1 日に作れる回数<input class="input" type="number" min="1" max="200" id="qz-perday" value="${q.perDay}"></label>
-      <label>月の費用の上限（ドル・API キー）<input class="input" type="number" min="0.5" max="500" step="0.5" id="qz-permonth" value="${q.perMonthUsd}"></label>
+      ${perMonth}
     </div>
     <div class="actions"><button class="btn" data-quiz-save>保存</button></div>
   </section>`;
+  return `<section class="card" id="st-quiz"><h3>使う AI</h3>
+    ${key}
+    <p class="muted" style="margin: var(--space-1) 0 0">${usage}</p>
+  </section>
+  ${pen}
+  ${tune}`;
 }
 
 /**
@@ -154,14 +179,15 @@ export function browserState(b) {
 const TABS = [
   ['basic', '基本'],
   ['lms', '授業と資料'],
-  ['quiz', 'クイズ'],
+  ['quiz', 'AI・クイズ'],
   ['mobile', 'スマホ'],
   ['data', 'データ'],
   ['about', '情報']
 ];
-// iPad（window.daigaku.pad）：クイズを作る AI とスマホ連携はパソコンだけなので、そのタブは出さない（v0.32.4。前は空の画面・「準備できませんでした」が出た）
+// iPad（window.daigaku.pad）：スマホ連携はパソコンだけなので、そのタブは出さない（v0.32.4。前は空の画面・「準備できませんでした」が出た）。
+// AI のタブは、iPad のアプリ（キーチェーンに API キーを置ける）なら出す（v0.39.0。AI ペンと、問題への質問）
 const onPad = () => !!window.daigaku?.pad;
-const tabsHere = () => TABS.filter(([k]) => !(onPad() && (k === 'quiz' || k === 'mobile')));
+const tabsHere = () => TABS.filter(([k]) => !(onPad() && (k === 'mobile' || (k === 'quiz' && !state.data?.quiz))));
 export const settingsTab = (route) => {
   const q = new URLSearchParams(route.split('?')[1] ?? '');
   const tab = q.get('tab') ?? (q.get('focus') === 'quiz' ? 'quiz' : 'basic');
@@ -981,18 +1007,25 @@ function bind() {
   const qsave = document.querySelector('[data-quiz-save]');
   if (qsave)
     qsave.onclick = async () => {
-      const mix = Object.fromEntries(Object.keys(TYPE_NAMES).map((t) => [t, Number($(`qz-mix-${t}`).value) || 0]));
+      // iPad には問題の数の欄がない（AI ペン・質問だけ）
+      const mix = $('qz-mix-choice')
+        ? Object.fromEntries(Object.keys(TYPE_NAMES).map((t) => [t, Number($(`qz-mix-${t}`).value) || 0]))
+        : undefined;
       const r = await api['quiz.settings']({
         patch: {
           model: $('qz-model').value,
-          mix,
-          perDay: Number($('qz-perday').value),
+          ...(mix ? {mix} : {}),
+          ...($('qz-perday') ? {perDay: Number($('qz-perday').value)} : {}),
           perMonthUsd: Number($('qz-permonth').value)
         }
       });
       if (r?.error) return toast(r.error, {error: true});
       reload();
     };
+  $('pen-web')?.addEventListener('change', async (e) => {
+    const r = await api['ai.penSettings']({web: e.target.checked});
+    if (r?.error) toast(r.error, {error: true});
+  });
   const save = async (patch) => {
     const r = await api['settings.update']({patch});
     if (r?.error) toast(r.error, {error: true});

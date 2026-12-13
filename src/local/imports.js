@@ -20,6 +20,10 @@ export function localImports(base = '/p/') {
     'qrcode-generator': `${s}qrcode-generator.js`,
     'pdf-lib': `${nm}pdf-lib/dist/pdf-lib.esm.js`,
     'pdfjs-dist/legacy/build/pdf.mjs': `${nm}pdfjs-dist/legacy/build/pdf.mjs`,
+    // Claude の SDK（Palette AI。v0.39.0）。SDK が読む OpenTelemetry は、組み立てで import に .js を付けたもの
+    '@anthropic-ai/sdk': `${nm}@anthropic-ai/sdk/index.mjs`,
+    '@opentelemetry/api': `${nm}@opentelemetry/api/build/esm/index.js`,
+    standardwebhooks: `${s}standardwebhooks.js`,
     '@noble/ciphers/': `${nm}@noble/ciphers/`,
     '@noble/hashes/': `${nm}@noble/hashes/`
   };

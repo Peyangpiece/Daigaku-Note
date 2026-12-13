@@ -7,6 +7,7 @@ import {registerIpc} from '../main/ipc/index.js';
 import {FileManager} from '../main/sync/files.js';
 import {createFolders} from '../main/folders.js';
 import {SqlJsDatabase} from '../shared/sqljs-db.js';
+import {createQuizService} from '../main/quiz/service.js';
 import {promises as fsp} from 'node:fs';
 
 const NOT_HERE = 'この操作は iPad ではできません（パソコンで開いてください）';
@@ -21,7 +22,26 @@ export function startLocal({SQL, bytes, db = null, log = console, onChange = () 
   const repo = new Repo(database);
   const logger = {info: (m) => log.info?.(m), warn: (m) => log.warn?.(m), error: (m) => log.error?.(m)};
   const ctx = {db: database, repo, log: logger};
-  ctx.secrets = {get: async () => null, set: async () => {}, remove: async () => {}};
+  // 秘密（Claude の API キー）：iPad のアプリならキーチェーン（ipad/ios/App/App/SecretStore.swift）。ほかでは置かない
+  const store = globalThis.window?.Capacitor?.isNativePlatform?.()
+    ? globalThis.window.Capacitor.Plugins?.SecretStore
+    : null;
+  ctx.secrets = store
+    ? {
+        available: async () => true,
+        get: async (key) => {
+          const v = (await store.get({key}))?.value;
+          if (v == null) return null;
+          try {
+            return JSON.parse(v);
+          } catch {
+            return null;
+          }
+        },
+        set: async (key, value) => void (await store.set({key, value: JSON.stringify(value)})),
+        remove: async (key) => void (await store.remove({key}))
+      }
+    : {available: async () => false, get: async () => null, set: async () => {}, remove: async () => {}};
   ctx.rootDir = () => repo.getSetting('storage.root') || '/app/desktop/パレットノート';
   ctx.files = new FileManager({
     repo,
@@ -38,7 +58,17 @@ export function startLocal({SQL, bytes, db = null, log = console, onChange = () 
   ctx.jobs = {enqueue: notHere, list: () => [], status: () => ({})};
   ctx.importer = {list: () => [], scan: notHere};
   ctx.browser = {state: 'none', message: ''};
-  ctx.quiz = null;
+  // AI（Palette AI・クイズへの質問。v0.39.0）：本人の Claude の API キーで、iPad から直接 Claude に聞く。
+  // Claude Code・Codex はパソコンのコマンドなので、iPad では探さない（API キーだけ）
+  ctx.quiz = store
+    ? createQuizService({
+        repo,
+        secrets: ctx.secrets,
+        log: (m) => logger.info(m),
+        detect: async () => ({}),
+        clientOptions: {dangerouslyAllowBrowser: true}
+      })
+    : null;
   ctx.local = true;
   // 手書きの文字の読み取り（shared/ink-text.js）：iPad のアプリの中なら Apple の文字認識（ipad/ios/App/App/InkText.swift）
   const ink = globalThis.window?.Capacitor?.isNativePlatform?.() ? globalThis.window.Capacitor.Plugins?.InkText : null;

@@ -281,6 +281,10 @@ export const methods = {
       this.lasso.svg.remove();
       this.lasso = null;
     }
+    if (this.aiMark) {
+      this.aiMark.svg.remove();
+      this.aiMark = null;
+    }
     this.dropLassoDrag?.();
     if (this.pan?.frame) cancelAnimationFrame(this.pan.frame);
     this.pan = null;

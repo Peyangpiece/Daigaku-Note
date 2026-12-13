@@ -567,6 +567,11 @@ export const methods = {
         this.lasso = null;
         return;
       }
+      if (this.aiMark?.pointer === e.pointerId) {
+        this.aiMark.svg.remove();
+        this.aiMark = null;
+        return;
+      }
       if ([this.drawing, this.drag, this.tap, this.pan].some((t) => t?.pointer === e.pointerId)) this.cancelPointer();
     });
     // 画面に触れている指（ページの外で離したときも数え落とさないよう window で受ける）

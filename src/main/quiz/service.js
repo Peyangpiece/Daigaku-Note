@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import {DEFAULT_MODEL, MODELS, friendlyAiError, generateQuiz} from './generate.js';
 import {CLI_ENGINES, ENGINES, createCliClient, detectClis} from './cli.js';
 import {askAboutQuestion} from './ask.js';
+import {askPalette} from './palette.js';
 
 const KEY = 'ai:anthropic';
 const err = (message) => Object.assign(new Error(message), {code: 'quiz-service'});
@@ -16,7 +17,8 @@ export function createQuizService({
   notify = () => {},
   anthropic = null,
   detect = detectClis,
-  cliClient = createCliClient
+  cliClient = createCliClient,
+  clientOptions = {} // iPad のアプリ（画面の中で動かす）は {dangerouslyAllowBrowser: true}。キーは本人のもので、本人の iPad の中だけに置く
 }) {
   const loadSdk = async () => anthropic ?? (await import('@anthropic-ai/sdk')).default;
   const state = new Map(); // roundId -> {state: 'queued'|'running'|'failed', message}
@@ -51,7 +53,7 @@ export function createQuizService({
     const key = await secrets.get(KEY);
     if (!key?.apiKey) throw err('クイズを作るには Claude API キーが必要です（設定 → クイズ）');
     const Anthropic = await loadSdk();
-    return new Anthropic({apiKey: key.apiKey});
+    return new Anthropic({...clientOptions, apiKey: key.apiKey});
   }
 
   function setState(roundId, s) {
@@ -122,6 +124,26 @@ export function createQuizService({
     }
   }
 
+  /** AI ペン（Palette AI）：資料の上を囲んだ所について質問する（列には積まず、すぐ聞く）。戻りは palette.js の askPalette */
+  async function pen(opts) {
+    const s = settings();
+    try {
+      return await askPalette(
+        {repo, client: await client(), log},
+        {
+          ...opts,
+          model: s.engine === 'codex' ? 'codex' : s.model,
+          cli: s.engine !== 'api',
+          web: repo.getSetting('pen.web', true) !== false,
+          limits: {perMonthUsd: s.perMonthUsd}
+        }
+      );
+    } catch (e) {
+      log(`[pen] 答えられませんでした：${e.code ?? ''} ${e.message}`);
+      throw err(friendlyAiError(e, await loadSdk().catch(() => null)));
+    }
+  }
+
   /** API キーを確かめて保存する（費用のかからないモデル情報の取得で確かめる） */
   async function setKey(apiKey) {
     const k = String(apiKey ?? '').trim();
@@ -129,7 +151,7 @@ export function createQuizService({
     if (!(await secrets.available())) throw err('このパソコンでは暗号化して保存できないため、API キーは保存しません');
     const Anthropic = await loadSdk();
     try {
-      await new Anthropic({apiKey: k, maxRetries: 1}).models.retrieve(settings().model);
+      await new Anthropic({...clientOptions, apiKey: k, maxRetries: 1}).models.retrieve(settings().model);
     } catch (e) {
       throw err(friendlyAiError(e, Anthropic));
     }
@@ -217,6 +239,7 @@ export function createQuizService({
       models: Object.fromEntries(Object.entries(MODELS).map(([id, m]) => [id, m.label])),
       engines: Object.fromEntries(Object.entries(ENGINES).map(([id, e]) => [id, e.label])),
       cli: repo.getSetting('quiz.cli', null), // 探した結果（まだ探していなければ null）
+      penWeb: repo.getSetting('pen.web', true) !== false, // AI ペン：資料で足りないときにウェブで調べる
       types: TYPES,
       generating: Object.fromEntries(state)
     };
@@ -225,6 +248,7 @@ export function createQuizService({
   return {
     generate,
     ask,
+    pen,
     setKey,
     keyInfo,
     removeKey: () => secrets.remove(KEY),

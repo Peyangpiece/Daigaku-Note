@@ -83,6 +83,8 @@ function sample(item) {
     return `<svg class="fb-sample" viewBox="0 0 120 24" aria-hidden="true"><text x="8" y="14" font-size="12" fill="#333">パレットノート</text><rect x="6" y="${item.thick ? 10 : 13}" width="72" height="${item.thick ? 7 : 3.5}" rx="2" fill="${item.color}" style="mix-blend-mode:multiply"/></svg>`;
   if (item.type === 'lasso')
     return `<svg class="fb-sample" viewBox="0 0 120 24" aria-hidden="true"><text x="12" y="16" font-size="12" fill="#333">パレットノート</text><ellipse cx="54" cy="12" rx="50" ry="10.5" fill="none" stroke="${item.color}" stroke-width="1" stroke-dasharray="3 2.5"/></svg>`;
+  if (item.type === 'ai')
+    return `<svg class="fb-sample" viewBox="0 0 120 24" aria-hidden="true"><text x="8" y="14" font-size="12" fill="#333">パレットノート</text><path d="M6 19 Q40 16 78 19" fill="none" stroke="${item.color}" stroke-width="1.6" stroke-linecap="round"/><text x="88" y="16" font-size="10" fill="${item.color}">AI</text></svg>`;
   if (item.type === 'hider')
     return `<svg class="fb-sample" viewBox="0 0 120 24" aria-hidden="true"><text x="8" y="16" font-size="12" fill="#333">パレットノート</text><rect x="6" y="5" width="64" height="14" rx="2" fill="${item.color}" style="mix-blend-mode:multiply"/></svg>`;
   return '';
@@ -101,6 +103,7 @@ function spec(item) {
   if (item.type === 'marker') return item.thick ? '太め' : 'ふつう';
   if (item.type === 'hider') return '赤シートで隠れる色';
   if (item.type === 'lasso') return '囲んで選ぶ・動かす';
+  if (item.type === 'ai') return '囲む・線を引くと AI に聞ける';
   return '';
 }
 
@@ -347,6 +350,7 @@ function seriesCard(series, s) {
   else if (it.type === 'marker') sub.push(it.thick ? '太め' : 'ふつう');
   else if (it.type === 'hider') sub.push('赤シートで隠れる');
   else if (it.type === 'lasso') sub.push('囲んで選ぶ・動かす');
+  else if (it.type === 'ai') sub.push('囲む・線を引くと AI に聞ける');
   return `<article class="shop-card shop-card--${tier.id}${owned ? ' is-owned' : ''}" data-series="${esc(series.id)}">
     ${ribbons(it)}
     <button type="button" class="shop-card__stage" data-action="nav" data-route="${detailRoute(it)}" aria-label="${esc(it.name)}をくわしく見る">${it.type === 'notebook' ? `<span class="nb-shop-art">${cardArt(it, {format: it.format}, {cover: 50, page: 66})}</span>` : thumb(it)}</button>
@@ -550,6 +554,11 @@ function detail(s, id) {
       '使い方',
       '筆箱に入れて持ち、書き込みをなぞって囲むと選べます（ペンの線も）。囲みの中をつかむとまとめて動き、右下のつまみで大きさを変えられます。色の変更・複製・「消す」もできます'
     ]);
+  else if (it.type === 'ai')
+    rows.push([
+      '使い方',
+      '資料・ノートの画面の上の「AI ペン」で持つか、筆箱に入れて持ちます。わからない所を囲むか、下に線を引くと、Palette AI に質問できます。答えは資料を優先し、足りない所は一般的な知識（とウェブ検索）で補います。AI の設定（設定 → AI・クイズ）が要ります'
+    ]);
   else if ((it.type === 'case' && CASE_INFO[it.style]) || (it.type === 'pouch' && POUCH_INFO[it.style])) {
     const c = (it.type === 'case' ? CASE_INFO : POUCH_INFO)[it.style];
     rows.push(['素材', c.material], ['つくり', c.build], ['大きさ', `${c.size}（長さ × 幅 × 高さ）`]);
@@ -598,7 +607,7 @@ function detail(s, id) {
         <dl class="fb-spec">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>
         ${colors}
         ${it.type === 'notebook' ? notebookPages(it) : ''}
-        ${samples ? `<h3 class="fb-detail__sub">${it.type === 'lasso' ? '使ったところ' : '書いた線'}</h3>${samples}` : ''}
+        ${samples ? `<h3 class="fb-detail__sub">${it.type === 'lasso' || it.type === 'ai' ? '使ったところ' : '書いた線'}</h3>${samples}` : ''}
         <div class="fb-detail__buy">${buyButtons(s, it)}</div>
       </div>
     </div>

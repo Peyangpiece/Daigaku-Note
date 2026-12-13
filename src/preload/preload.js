@@ -53,6 +53,8 @@ const INVOKE = [
   'quiz.detectCli',
   'quiz.setEngine',
   'quiz.ask',
+  'ai.pen',
+  'ai.penSettings',
   'quiz.settings',
   'quiz.generate',
   'quiz.fromMasks',
