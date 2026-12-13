@@ -88,6 +88,42 @@ export function register({handle, repo, log, quiz}) {
     return quiz.ask({questionId: qid, text: t, mine: mine == null ? null : String(mine).slice(0, 200), history: h});
   });
 
+  // AI ペン（Palette AI。v0.39.0）：資料の上を囲んだ・線を引いた所について質問する。送る中身はここで長さをそろえる
+  handle('ai.pen', (a) => {
+    if (!quiz) bad('この端末では AI を使えません');
+    needConsent();
+    const t =
+      (str(String(a?.text ?? '').trim(), 500) ?? bad('質問が長すぎます（500 文字まで）')) ||
+      bad('質問を入れてください');
+    const page = Number(a?.page);
+    if (!Number.isInteger(page) || page < 1 || page > 100000) bad('ページが不正です');
+    const pages = (Array.isArray(a?.pages) ? a.pages.slice(0, 5) : []).map((p) => ({
+      page: Number(p?.page) || 0,
+      text: String(p?.text ?? '').slice(0, 8000)
+    }));
+    const h = (Array.isArray(a?.history) ? a.history.slice(-6) : []).map((x) => ({
+      q: String(x?.q ?? '').slice(0, 500),
+      a: String(x?.a ?? '').slice(0, 3000)
+    }));
+    const image = typeof a?.image === 'string' && a.image.length < 2_100_000 ? a.image : null;
+    return quiz.pen({
+      material: String(a?.material ?? '').slice(0, 200),
+      page,
+      mark: a?.mark === 'line' ? 'line' : 'circle',
+      selection: String(a?.selection ?? '').slice(0, 4000),
+      image,
+      pages,
+      history: h,
+      text: t
+    });
+  });
+
+  // ウェブ検索で補ってよいか（AI ペン。既定は使う）
+  handle('ai.penSettings', ({web}) => {
+    if (typeof web === 'boolean') repo.setSetting('pen.web', web);
+    return {web: repo.getSetting('pen.web', true) !== false};
+  });
+
   // 文字隠しマーカーからの穴埋め（§11.3）：AI も API キーも使わない。同じ回のクイズがあれば版を上げる
   handle('quiz.fromMasks', ({roundId}) =>
     clozeQuizFromMasks({repo, roundId: id(roundId) ?? bad('この回は見つかりませんでした'), log: log.info})

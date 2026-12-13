@@ -14,15 +14,16 @@ import {NOTEBOOKS, STARTER_NOTEBOOKS, MY_NOTES_MAX, cleanDesign, cleanMyNotes} f
 export const SLOTS = 6;
 // 種類（kind）：ショップの絞り込み・一覧の見出しの分け方。シャープペンシルは書く道具としてはペン（type: 'pen'）で、
 // 線が黒鉛の灰色になるだけなので、種類だけを分ける（pencil: true の品。kindOf）
-export const TYPES = ['pen', 'pencil', 'marker', 'hider', 'lasso', 'case', 'pouch', 'calc', 'timer', 'notebook'];
-export const TOOL_TYPES = ['pen', 'marker', 'hider', 'lasso'];
-export const TOOL_KINDS = ['pen', 'pencil', 'marker', 'hider', 'lasso'];
+export const TYPES = ['pen', 'pencil', 'marker', 'hider', 'lasso', 'ai', 'case', 'pouch', 'calc', 'timer', 'notebook'];
+export const TOOL_TYPES = ['pen', 'marker', 'hider', 'lasso', 'ai'];
+export const TOOL_KINDS = ['pen', 'pencil', 'marker', 'hider', 'lasso', 'ai'];
 export const TYPE_LABEL = {
   pen: 'ボールペン',
   pencil: 'シャープペンシル',
   marker: 'マーカー',
   hider: '文字隠しペン',
   lasso: '投げ縄ペン',
+  ai: 'AI ペン',
   case: 'ペンケース',
   pouch: 'ポーチ',
   calc: '電卓',
@@ -149,7 +150,7 @@ const cuteTimer = (id, name, base, trim, motif, note) => ({
 /** 品の種類の名前 */
 export const typeLabel = (item) => TYPE_LABEL[kindOf(item)];
 /** 道具の種類 → 編集画面の注釈の種類（shared/annotation.js） */
-export const KIND_OF = {pen: 'ink', marker: 'line', hider: 'mask', lasso: 'lasso'};
+export const KIND_OF = {pen: 'ink', marker: 'line', hider: 'mask', lasso: 'lasso', ai: 'ai'};
 
 // 公式の品の見た目は 3D モデル（scripts/pens3d/build.py が形の種類ごとに作る GLB）。色は品の body・accent・color で
 // 塗り替える（renderer/model3d-three.js の tint）。model は形の種類（ファイル名）。trim: 'gold' は天冠・ノックが金色の金属
@@ -370,6 +371,20 @@ export const CATALOG = [
     accent: '#3d7bc4',
     price: 0,
     series: 'lasso',
+    art: 'model',
+    model: 'pen-ballpoint'
+  },
+  // AI ペン（v0.39.0）：書く道具ではなく、囲む・線を引くと、そこについて Palette AI に聞ける（編集画面の viewer/ai.js）。
+  // はじめから持っている（STARTER。筆箱に入れなくても、編集画面の上の「AI ペン」で持てる）。color は囲みの線の色
+  {
+    id: 'ai-pen',
+    type: 'ai',
+    name: 'AI ペン',
+    color: '#7a4fe0',
+    body: '#f3eefe',
+    accent: '#7a4fe0',
+    price: 0,
+    series: 'ai',
     art: 'model',
     model: 'pen-ballpoint'
   },
@@ -846,6 +861,8 @@ export const STARTER_SLOTS = [
   'hider-cyan'
 ];
 export const STARTER_CASE = 'case-canvas-navy';
+/** AI ペン（はじめから持っている。筆箱の 6 本には入れない） */
+export const AI_PEN = 'ai-pen';
 /** はじめから持っているポーチと、ポーチの電卓・タイマー（GEAR の種類ごと） */
 export const STARTER_GEAR = {
   case: STARTER_CASE,
@@ -853,7 +870,7 @@ export const STARTER_GEAR = {
   calc: 'calc-standard',
   timer: 'timer-stopwatch'
 };
-export const STARTER = [...STARTER_SLOTS, ...Object.values(STARTER_GEAR), ...STARTER_NOTEBOOKS];
+export const STARTER = [...STARTER_SLOTS, AI_PEN, ...Object.values(STARTER_GEAR), ...STARTER_NOTEBOOKS];
 export const DEFAULT_HIDER = 'hider-cyan';
 
 /** 文字隠しペンに使える色か：赤の成分が 0（赤シートで黒くなる）で、下の字が読める明るさ（緑と青の合計が 300 以上） */
@@ -1124,6 +1141,7 @@ const SERIES_INFO = {
   'marker-wide': {name: 'マーカー（太）'},
   hider: {name: '文字隠しペン'},
   lasso: {name: '投げ縄ペン'},
+  ai: {name: 'AI ペン'},
   'pencil-05': {name: 'シャープペンシル'},
   'case-pouch': {name: '帆布の筆箱'},
   'case-tin': {name: '缶ペンケース'},

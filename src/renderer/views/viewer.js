@@ -47,6 +47,7 @@ import {methods as memorizeMethods} from './viewer/memorize.js';
 import {methods as splitMethods} from './viewer/split.js';
 import {methods as clipboardMethods} from './viewer/clipboard.js';
 import {methods as lassoMethods} from './viewer/lasso.js';
+import {methods as aiMethods} from './viewer/ai.js';
 import {
   api,
   FONT,
@@ -348,6 +349,7 @@ class Viewer extends DeskTools {
     // 閉じる前の変更もファイルに残す（書きかけ・保存待ちの注釈も含む。文字入れの行は画面があるうちにここで写す。変更がなければ何もしない）
     this.saveFile();
     this.flushAll();
+    this.closeAiPanel();
     this.penScribble?.('select'); // iPad のアプリ：ほかの画面の文字の欄では、スクリブルを使えるように戻す
     this.destroyed = true;
     this.penBtn?.cancel(); // ペンの横のボタンの待ち（viewer/pointer.js）
@@ -396,6 +398,7 @@ const MIXINS = [
   exportMethods,
   clipboardMethods,
   lassoMethods,
+  aiMethods,
   keysMethods,
   findMethods,
   memorizeMethods,

@@ -226,6 +226,7 @@
 .viewer-pages[data-tool='line'] .pdf-page,
 .viewer-pages[data-tool='eraser'] .pdf-page,
 .viewer-pages[data-tool='lasso'] .pdf-page,
+.viewer-pages[data-tool='ai'] .pdf-page,
 .anno-line,
 .anno-text,
 .anno-note,
@@ -460,7 +461,8 @@
     [data-tool='eraser'],
     [data-tool='mask'],
     [data-tool='note'],
-    [data-tool='lasso']
+    [data-tool='lasso'],
+    [data-tool='ai']
   )
   .anno-text:not(.is-editing) {
   pointer-events: none;
@@ -1736,4 +1738,286 @@ svg[data-flat] > ellipse {
 }
 .viewer-pages[data-tool='lasso'] .pdf-page {
   cursor: crosshair;
+}
+
+/* AI ペン（viewer/ai.js）：なぞった囲み・下線の印と、右下の Palette AI のパネル。
+   光る虹色のグラデーション（橙 → 桃 → 紫 → 青）で、考えている間は光が流れる。パネルはすりガラスに光る縁 */
+@property --ai-angle {
+  syntax: '<angle>';
+  inherits: false;
+  initial-value: 0deg;
+}
+.viewer-pages[data-tool='ai'] .pdf-page {
+  cursor: crosshair;
+}
+.viewer-bar button.viewer-bar__ai[aria-pressed='true'] {
+  color: #fff;
+  background: linear-gradient(120deg, #ff9f43, #ff5ea8 35%, #a66bff 65%, #4fa8ff);
+}
+.ai-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 30;
+  overflow: visible;
+  pointer-events: none;
+}
+.ai-mark path {
+  fill: none;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.ai-mark__glow {
+  stroke-width: 11;
+  opacity: 0.55;
+  filter: blur(6px);
+}
+.ai-mark__line {
+  stroke-width: 3;
+}
+.ai-mark__fill {
+  stroke: none;
+  opacity: 0;
+}
+.ai-mark[data-kind='circle'] .ai-mark__fill {
+  opacity: 0.12;
+  transition: opacity calc(var(--motion) * 2) ease-out;
+}
+/* 考えている間：光が息をする */
+.ai-mark.is-thinking .ai-mark__glow {
+  animation: ai-breathe calc(var(--motion) * 7) ease-in-out infinite;
+}
+.ai-mark.is-thinking .ai-mark__fill {
+  animation: ai-breathe-fill calc(var(--motion) * 7) ease-in-out infinite;
+}
+@keyframes ai-breathe {
+  50% {
+    opacity: 0.95;
+    stroke-width: 16;
+  }
+}
+@keyframes ai-breathe-fill {
+  50% {
+    opacity: 0.22;
+  }
+}
+.ai-panel {
+  position: fixed;
+  right: 44px; /* 右端の筆箱・ポーチのつまみにかからない */
+  bottom: 16px;
+  z-index: 60;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  width: min(400px, calc(100vw - 60px));
+  max-height: min(70vh, 640px);
+  padding: 14px;
+  border-radius: 24px;
+  backdrop-filter: blur(24px) saturate(1.6);
+  -webkit-backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 18%);
+  touch-action: pan-y;
+  animation: ai-in calc(var(--motion) * 2.5) cubic-bezier(0.2, 0.9, 0.3, 1.15);
+}
+/* 重なり（奥から）：ぼんやりした光（::after）→ すりガラスの面と細い虹色の縁（::before）→ 中身。
+   面を光の上に置くので、光は縁から外へだけ見える */
+.ai-panel::before,
+.ai-panel::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+}
+.ai-panel::before {
+  z-index: -1;
+  border: 1.5px solid transparent;
+  background:
+    linear-gradient(
+        color-mix(in srgb, var(--surface, #fff) 90%, transparent),
+        color-mix(in srgb, var(--surface, #fff) 90%, transparent)
+      )
+      padding-box,
+    conic-gradient(from var(--ai-angle), #ff9f43, #ff5ea8, #a66bff, #4fa8ff, #5ee0c8, #ff9f43) border-box;
+}
+.ai-panel::after {
+  z-index: -2;
+  inset: 4px;
+  background: conic-gradient(from var(--ai-angle), #ff9f43, #ff5ea8, #a66bff, #4fa8ff, #5ee0c8, #ff9f43);
+  filter: blur(16px);
+  opacity: 0.5;
+}
+.ai-panel.is-busy::before,
+.ai-panel.is-busy::after {
+  animation: ai-spin calc(var(--motion) * 12) linear infinite;
+}
+.ai-panel.is-busy::after {
+  opacity: 0.85;
+}
+@keyframes ai-spin {
+  to {
+    --ai-angle: 360deg;
+  }
+}
+@keyframes ai-in {
+  from {
+    opacity: 0;
+    transform: translateY(12px) scale(0.96);
+  }
+}
+.ai-panel__head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ai-panel__title {
+  background: linear-gradient(100deg, #ff7a3d, #ff4f9a 40%, #8a5cff 70%, #3d8bff);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+.ai-panel__title::before {
+  content: '✦ ';
+}
+.ai-panel__where {
+  flex: 1;
+  font-size: 0.85em;
+}
+.ai-panel__close {
+  padding: 4px;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+.ai-panel__quote {
+  margin: 0;
+  max-height: 4.5em;
+  overflow: auto;
+  padding: 6px 10px;
+  border-radius: 12px;
+  font-size: 0.85em;
+  color: var(--muted, #666);
+  background: color-mix(in srgb, var(--text, #000) 5%, transparent);
+}
+.ai-panel__thread {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+}
+.ai-turn {
+  animation: ai-in calc(var(--motion) * 2) ease-out;
+}
+.ai-turn + .ai-turn {
+  margin-top: 10px;
+  padding-top: 10px;
+  border-top: 1px solid color-mix(in srgb, var(--text, #000) 10%, transparent);
+}
+.ai-turn__q {
+  margin: 0 0 6px;
+  font-weight: 600;
+}
+.ai-turn__a p,
+.ai-turn__a ul {
+  margin: 0 0 6px;
+}
+.ai-turn__a ul {
+  padding-left: 1.2em;
+}
+.ai-turn__error {
+  color: var(--danger, #c5221f);
+}
+.ai-badge {
+  display: inline-block;
+  margin-right: 4px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 0.75em;
+  color: #6b5900;
+  background: #fff1b8;
+  vertical-align: 1px;
+}
+.ai-page {
+  margin: 0 2px;
+  padding: 0 7px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 0.8em;
+  color: #fff;
+  background: linear-gradient(120deg, #ff7a3d, #ff4f9a 45%, #8a5cff);
+  cursor: pointer;
+}
+.ai-turn__web {
+  margin-top: 6px;
+  font-size: 0.85em;
+}
+.ai-turn__web ul {
+  margin: 2px 0 0;
+  padding-left: 1.2em;
+}
+.ai-panel__quicks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.ai-panel__quick {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text, #000) 6%, transparent);
+  cursor: pointer;
+  transition:
+    background-color var(--motion),
+    transform var(--motion);
+}
+.ai-panel__quick:hover:not(:disabled) {
+  background: color-mix(in srgb, #a66bff 16%, transparent);
+}
+.ai-panel__quick:active:not(:disabled) {
+  transform: scale(0.96);
+}
+.ai-panel__ask {
+  display: flex;
+  gap: 6px;
+}
+.ai-panel__ask .input {
+  flex: 1;
+  min-width: 0;
+  border-radius: 999px;
+}
+.ai-panel__ask .btn {
+  border-radius: 999px;
+}
+.ai-panel__note {
+  margin: 0;
+  font-size: 0.75em;
+}
+/* 考えています…：文字の上を光が流れる */
+.ai-panel__wait {
+  background: linear-gradient(90deg, var(--muted, #888) 30%, #a66bff 45%, #ff5ea8 55%, var(--muted, #888) 70%);
+  background-size: 300% 100%;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  animation: ai-shine calc(var(--motion) * 8) linear infinite;
+}
+@keyframes ai-shine {
+  from {
+    background-position: 100% 0;
+  }
+  to {
+    background-position: 0 0;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ai-panel,
+  .ai-turn,
+  .ai-panel::before,
+  .ai-panel::after,
+  .ai-mark path,
+  .ai-panel__wait {
+    animation: none !important;
+  }
 }

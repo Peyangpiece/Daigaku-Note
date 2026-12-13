@@ -19,6 +19,7 @@
 		A1B2C3D4E5F60718293A4B5D /* PrintPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* PrintPlugin.swift */; };
 		A1B2C3D4E5F60718293A4B6D /* InkText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B6C /* InkText.swift */; };
 		B2C3D4E5F60718293A4B5C7E /* LiveInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C7D /* LiveInk.swift */; };
+		C3D4E5F60718293A4B5C6D7E /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7D /* SecretStore.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -35,6 +36,7 @@
 		A1B2C3D4E5F60718293A4B5C /* PrintPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintPlugin.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B6C /* InkText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkText.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C7D /* LiveInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveInk.swift; sourceTree = "<group>"; };
+		C3D4E5F60718293A4B5C6D7D /* SecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretStore.swift; sourceTree = "<group>"; };
 		958DCC722DB07C7200EA8C5F /* debug.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; name = debug.xcconfig; path = ../debug.xcconfig; sourceTree = SOURCE_ROOT; };
 /* End PBXFileReference section */
 
@@ -74,6 +76,7 @@
 				A1B2C3D4E5F60718293A4B5C /* PrintPlugin.swift */,
 				A1B2C3D4E5F60718293A4B6C /* InkText.swift */,
 				B2C3D4E5F60718293A4B5C7D /* LiveInk.swift */,
+				C3D4E5F60718293A4B5C6D7D /* SecretStore.swift */,
 				50379B222058CBB4000EE86E /* capacitor.config.json */,
 				504EC3071FED79650016851F /* AppDelegate.swift */,
 				504EC30B1FED79650016851F /* Main.storyboard */,
@@ -172,6 +175,7 @@
 				A1B2C3D4E5F60718293A4B5D /* PrintPlugin.swift in Sources */,
 				A1B2C3D4E5F60718293A4B6D /* InkText.swift in Sources */,
 				B2C3D4E5F60718293A4B5C7E /* LiveInk.swift in Sources */,
+				C3D4E5F60718293A4B5C6D7E /* SecretStore.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
