@@ -1,4 +1,4 @@
-// 課題の締め切りを iPad の通知で知らせる（SPEC §8.6）。前の日の夜と当日の朝（shared/tasks.js の notifyPlan）。
+// 課題の締め切りを iPad の通知で知らせる（SPEC §8.7）。前の日の夜と当日の朝（shared/tasks.js の notifyPlan）。
 // iPad のアプリは閉じていることが多いので、知らせる時刻を前もって iOS に預ける（@capacitor/local-notifications）。
 // 預け直すのは：開いたとき・課題を変えたとき・ほかのアプリから戻ったとき・開いているあいだ 5 分ごと（ほかの端末で変えた課題が届く）
 import {notifyId, notifyPlan} from '../shared/tasks.js';

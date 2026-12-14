@@ -10,6 +10,7 @@ import {applyOrder, hasOrder} from '../../shared/arrange.js';
 import {addDays} from '../../shared/holidays.js';
 import {canRename, state} from '../store.js';
 import {tasksCard} from './tasks.js';
+import {attendancePanel} from './attendance.js';
 import {extOf, fileArt, kindOf, noteArt} from './file-art.js';
 import {bookmarkLook, fixedSticker, skinOf, stickerLayer} from '../skin.js';
 import {roundColorIndex} from '../../shared/skin.js';
@@ -327,6 +328,7 @@ export function renderCourse({data, progress}, courseId) {
     ${status ? `<p class="muted course-status" id="sync-status" role="status">${esc(status)}</p>` : '<p class="sr-only" id="sync-status" role="status"></p>'}
     ${testPanel(course, quizzes, makeable, quizInfo.byRound, quizInfo.hasKey)}
     ${tasksCard(data, {courseId})}
+    ${attendancePanel(data, course)}
     ${own.length ? '' : ownNote(course, own)}
     <div class="round-notes" data-sort-scope="course:${esc(course.id)}">
       ${own.length ? ownNote(course, own) : ''}

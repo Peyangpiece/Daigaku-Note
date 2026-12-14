@@ -1,4 +1,4 @@
-// IPC の窓口：課題と締め切り（task.*。v0.40.0。docs/SPEC.md §8.6）。index.js が register を呼ぶ（iPad の中〔src/local〕も同じ）。
+// IPC の窓口：課題と締め切り（task.*。v0.40.0。docs/SPEC.md §8.7）。index.js が register を呼ぶ（iPad の中〔src/local〕も同じ）。
 // 課題は自分で入れるか、資料の本文から見つけた候補（task.suggest）を足す。LMS の課題は読まない（§6.12）
 import {cleanTask} from '../../shared/tasks.js';
 import {suggestTasks} from '../task-suggest.js';

@@ -1,4 +1,4 @@
-// 課題と締め切り（shared/tasks.js・db/repo.js・ipc/tasks.js。SPEC §8.6）
+// 課題と締め切り（shared/tasks.js・db/repo.js・ipc/tasks.js。SPEC §8.7）
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {mkdtempSync} from 'node:fs';

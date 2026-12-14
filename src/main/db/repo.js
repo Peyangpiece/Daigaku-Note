@@ -69,6 +69,8 @@ export const COLUMNS = {
     'skin_template_id',
     'skin_auto',
     'sticker_mode',
+    'room',
+    'absence_limit',
     'created_at',
     'updated_at'
   ],
@@ -176,7 +178,8 @@ export const COLUMNS = {
     'page',
     'created_at',
     'updated_at'
-  ]
+  ],
+  attendance: ['id', 'course_id', 'date', 'status', 'created_at', 'updated_at']
 };
 
 const now = () => new Date().toISOString();
@@ -852,6 +855,26 @@ export class Repo {
   }
   removeTask(id) {
     this.remove('task', id);
+  }
+
+  // ---- 出席（migrations/0019_attendance.sql。SPEC §8.8） ----
+  listAttendance() {
+    return this.db.prepare('SELECT * FROM attendance ORDER BY course_id, date').all();
+  }
+  /** 授業 1 回ぶんの出席を付ける。status が null なら消す（付けていない状態に戻す） */
+  setAttendance(courseId, date, status) {
+    const id = `${courseId}:${date}`;
+    const have = this.get('attendance', id);
+    const t = now();
+    if (!status) {
+      if (have) this.remove('attendance', id);
+      return null;
+    }
+    if (have) {
+      this.update('attendance', id, {status, updated_at: t});
+      return this.get('attendance', id);
+    }
+    return this.insert('attendance', {id, course_id: courseId, date, status, created_at: t, updated_at: t});
   }
   /** 本文を読んである資料の、ページの本文（締め切りを見つけるため） */
   materialTextFor(sha256List) {

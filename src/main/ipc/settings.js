@@ -1,5 +1,6 @@
 // IPC の窓口：設定・ブラウザ・外部（settings.*・browser.install・shell.*）。index.js が register を呼ぶ（SPEC §12・DESIGN-M0 §4）
 import {dialog, shell, app} from 'electron';
+import {MINUTES_CHOICES} from '../../shared/attendance.js';
 import {CLASSIC_ID, isHex, lookByTemplate, templateIdOf} from '../../shared/skin.js';
 import {checkDownloadDir} from '../../shared/paths.js';
 import {cleanUses, isRole} from '../../shared/profile.js';
@@ -55,6 +56,10 @@ export function register({handle, ctx, repo}) {
     if (['normal', 'light', 'none'].includes(patch.rules)) repo.setSetting('ui.rules', patch.rules);
     if (typeof patch.experiments === 'boolean') repo.setSetting('experiments.makerPens', patch.experiments);
     if (typeof patch.notifications === 'boolean') repo.setSetting('ui.notifications', patch.notifications);
+    if (MINUTES_CHOICES.includes(patch.classMinutes)) {
+      repo.setSetting('timetable.minutes', patch.classMinutes);
+      ctx.onAttendanceChanged?.();
+    }
     // PDF の編集画面で次に貼る付箋の色（v0.16.20。着せ替えの「PDF の付箋」の代わり）
     if (typeof patch.fusenColor === 'string' && isHex(patch.fusenColor))
       repo.setSetting('pdf.fusenColor', patch.fusenColor.toLowerCase());
