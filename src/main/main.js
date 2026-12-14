@@ -39,6 +39,7 @@ import {pcRelayDeps} from './cloud/relay-pc.js';
 import {contentHash} from './cloud/content.js';
 import {createNotifier} from './notify.js';
 import {createTaskNotifier} from './task-notify.js';
+import {retitleTasks} from './task-suggest.js';
 import {createAttendNotifier} from './attend-notify.js';
 import {createImporter} from './import-watch.js';
 import {asciiUserAgent} from './user-agent.js';
@@ -458,6 +459,13 @@ app.whenReady().then(async () => {
     ctx.inkRecognize = createInkOcr({bin: inkOcrPath({root: app.getAppPath()})}) ?? undefined;
     registerIpc(ctx, {getWindow: () => win});
     // 課題の締め切りの知らせ（前の日の夜と当日の朝。task-notify.js）。課題を変えたら、すぐ見直す
+    // 前の版で資料から足した課題の名前を「授業名 第N回 課題の名前」に直す（足したときの名前のままのものだけ。v0.41.1）
+    try {
+      const n = retitleTasks(repo);
+      if (n) log.info(`課題の名前を直しました：${n} 件`);
+    } catch (e) {
+      log.warn(`課題の名前を直せませんでした: ${e.message}`);
+    }
     const taskNotifier = createTaskNotifier({repo, notifier, log: (m) => log.warn(m)});
     taskNotifier.start();
     ctx.onTasksChanged = () => taskNotifier.tick();

@@ -106,6 +106,12 @@ export function folderCard(course, {today = false, data = null, skin = null, edi
 }
 
 /** 今日の復習の入口：問題があるときだけ、授業の上に出す（上のボタンの数だけでは気づきにくいため） */
+/** 今日の出席と締め切りを、付箋にして横に並べる（それぞれ幅の半分。狭い画面では縦に） */
+function homeNotes(...notes) {
+  const list = notes.filter(Boolean);
+  return list.length ? `<div class="home-notes">${list.join('')}</div>` : '';
+}
+
 function reviewEntry(data) {
   const due = data.quiz?.reviewDue ?? 0;
   if (!due) return '';
@@ -306,8 +312,10 @@ export function renderHome({data, progress}) {
       ${top}
       ${importsPanel(data)}
       ${reviewEntry(data)}
-      ${todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))])}
-      ${(data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''}
+      ${homeNotes(
+        todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))]),
+        (data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''
+      )}
       ${tip}
       ${foldersFirst ? myFolders : ''}
       ${classes}

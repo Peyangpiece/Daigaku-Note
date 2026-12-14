@@ -1010,3 +1010,57 @@ button.search__hit:hover {
 .tt-setup .home-sec {
   margin-top: 0;
 }
+
+/* ---- ホームの付箋：今日の出席・締め切り（home.js の homeNotes） ---- */
+.home-notes {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: var(--space-4);
+  margin: var(--space-4) 0 var(--space-3);
+}
+.home-notes > .card {
+  position: relative;
+  margin: 0;
+  border-radius: 4px;
+  background: color-mix(in srgb, var(--note-color) 30%, var(--card));
+  transform: rotate(var(--note-angle));
+}
+.home-notes > .card::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: calc(50% - 30px);
+  width: 60px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.home-notes > .att-today {
+  --note-color: var(--c3, #7fd1ae);
+  --note-angle: -0.6deg;
+}
+.home-notes > .tasks {
+  --note-color: var(--c1, #f6c445);
+  --note-angle: 0.5deg;
+}
+.home-notes .att-today__item,
+.home-notes .task,
+.home-notes .task-suggest {
+  border-color: color-mix(in srgb, var(--paper-ink) 18%, transparent);
+}
+.home-notes .att-btn[aria-pressed='false'] {
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+}
+.home-notes .task-suggest {
+  flex-wrap: wrap;
+}
+@media (max-width: 760px) {
+  .home-notes {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+.home-notes .att-today__item {
+  flex-direction: column;
+  align-items: flex-start;
+}
