@@ -1,6 +1,6 @@
-// 資料の本文から、締め切りらしい所の候補を集める（SPEC §8.7。窓口は ipc/tasks.js の task.suggest）。
+// 資料の本文から、締め切りらしい所の候補を集める（SPEC §8.7。窓口は ipc/tasks.js の task.suggest）。名前は「授業名 第N回 レポート」。
 // 今の学期の授業（とフォルダの授業）の資料で、本文を読んであるもの（material_text）を見る。足したもの・無視したものは出さない
-import {findDeadlines} from '../shared/tasks.js';
+import {decodeEntities, findDeadlines, taskTitle} from '../shared/tasks.js';
 import {currentTerm} from '../shared/term.js';
 
 export const SUGGEST_MAX = 30;
@@ -32,6 +32,12 @@ export function suggestTasks(repo, {today, courseId} = {}) {
       .filter(Boolean)
   );
   const dismissed = new Set(repo.getSetting('tasks.dismissed', []) ?? []);
+  // 資料の回（本文に「第 N 回」がないときの名前に使う）
+  const roundNo = new Map(
+    Object.values(repo.listRoundsAll())
+      .flat()
+      .map((r) => [r.id, r.number])
+  );
   const out = [];
   const seen = new Set();
   for (const m of mats) {
@@ -40,13 +46,17 @@ export function suggestTasks(repo, {today, courseId} = {}) {
     for (const s of findDeadlines(pages, {base: today, sha: m.sha256})) {
       if (taken.has(s.key) || dismissed.has(s.key) || seen.has(s.key)) continue;
       seen.add(s.key);
+      // 名前は「授業名 第N回 レポート」（本文の行そのものは quote に出す）
+      const round = s.round ?? roundNo.get(m.round_id) ?? null;
       out.push({
         ...s,
+        title: taskTitle({course: m.course.name, round, label: s.label}),
+        round,
         course_id: m.course.id,
-        course: m.course.name,
+        course: decodeEntities(m.course.name),
         round_id: m.round_id ?? null,
         material_id: m.id,
-        material: m.name
+        material: decodeEntities(m.name)
       });
     }
   }

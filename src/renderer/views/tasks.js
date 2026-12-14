@@ -2,7 +2,15 @@
 // 課題は state.get の data.tasks。候補（task.suggest）は描いたあとに聞いて、カードの中に差し込む（本文を読むのに時間がかかるため）
 import {esc, confirmDialog, toast} from '../ui-kit.js';
 import {reload, state} from '../store.js';
-import {KIND_LABEL, NOTE_MAX, TASK_KINDS, TITLE_MAX, arrangeTasks, dueLabel} from '../../shared/tasks.js';
+import {
+  KIND_LABEL,
+  NOTE_MAX,
+  TASK_KINDS,
+  TITLE_MAX,
+  arrangeTasks,
+  decodeEntities,
+  dueLabel
+} from '../../shared/tasks.js';
 import {todayJst} from '../../shared/schedule.js';
 
 const api = window.daigaku;
@@ -14,7 +22,9 @@ const BUCKET_CLASS = {over: 'task--over', today: 'task--today', tomorrow: 'task-
 
 function taskRow(data, t, {showCourse}) {
   const done = !!t.done_at;
-  const course = showCourse ? courseName(data, t.course_id) : '';
+  // 名前が授業名で始まる（資料から足した「授業名 第N回 レポート」）なら、授業名を 2 度出さない
+  const name = showCourse ? courseName(data, t.course_id) : '';
+  const course = name && !t.title.startsWith(decodeEntities(name)) ? name : '';
   const from =
     t.material_id && t.page
       ? ` <button type="button" class="link task__from" data-action="nav" data-route="/viewer/${esc(t.material_id)}?page=${t.page}" title="見つけた資料のページを開く">資料 p.${t.page}</button>`
@@ -63,7 +73,7 @@ function suggestHtml(scope) {
     return c?.pending ? '<p class="muted tasks__reading">資料を読んで締め切りを探しています…</p>' : '';
   const row = (s, i) => `<li class="task-suggest" data-suggest-index="${i}">
       <span class="task-suggest__body"><strong>${esc(s.title)}</strong> <span class="task__due">${esc(dueLabel(s))}</span>
-        <span class="muted">${scope ? '' : `${esc(s.course)}・`}${esc(s.material)} p.${s.page}</span>
+        <span class="muted">${esc(s.material)} p.${s.page}</span>
         <span class="task-suggest__quote">${esc(s.quote)}</span></span>
       <span class="task-suggest__acts"><button type="button" class="btn btn--small btn--primary" data-task-act="adopt">足す</button><button type="button" class="btn btn--small btn--quiet" data-task-act="dismiss">無視</button></span>
     </li>`;

@@ -168,7 +168,7 @@ export function datesIn(line, base) {
   const s = half(line);
   const out = [];
   const re =
-    /(?:(20\d{2})\s*[年/.-]\s*)?(1[0-2]|0?[1-9])\s*(?:月|\/)\s*(3[01]|[12]\d|0?[1-9])\s*日?(?:\s*[(（]?[日月火水木金土](?:曜日?)?[)）]?)?(?:\s*(?:の)?\s*(午前|午後)?\s*([01]?\d|2[0-3])\s*(?:[:：時])\s*([0-5]\d)?\s*分?|\s*(正午))?/g;
+    /(?:(20\d{2})\s*[年/.-]\s*)?(1[0-2]|0?[1-9])\s*(?:月|\/)\s*(3[01]|[12]\d|0?[1-9])\s*日?(?:\s*[(（]?[日月火水木金土](?:曜日?)?[)）]?)?(?:\s*[)）])?(?:\s*(?:の)?\s*(午前|午後)?\s*([01]?\d|2[0-4])\s*(?:[:：時])\s*([0-5]\d)?\s*分?|\s*(正午))?/g;
   for (const m of s.matchAll(re)) {
     // 「1/2」のような分数・ページの「p.3/10」・「図1/2」を避ける：年のない形は、前が数字・英字・図表の言葉でないこと
     const before = s[m.index - 1] ?? '';
@@ -190,6 +190,7 @@ export function datesIn(line, base) {
       if (m[4] === '午後' && h < 12) h += 12;
       if (m[4] === '午前' && h === 12) h = 0;
       time = `${String(h).padStart(2, '0')}:${m[6] ?? '00'}`;
+      if (time === '24:00') time = '23:59'; // 「24:00 まで」はその日の終わり
       if (!validTime(time)) time = null;
     }
     out.push({due, due_time: time, index: m.index, length: m[0].length});
@@ -218,6 +219,58 @@ function titleOf(line) {
   return cut.length >= 2 ? cut : null;
 }
 
+/** 候補の名前に使う、短い課題の名前（上にあるものほど先に見る）。どれもなければ種類の名前 */
+const LABELS = [
+  ['期末試験', /期末試験|期末テスト/],
+  ['中間試験', /中間試験|中間テスト/],
+  ['小テスト', /小テスト|確認テスト|クイズ/],
+  ['期末レポート', /期末レポート/],
+  ['中間レポート', /中間レポート/],
+  ['レポート', /レポート/],
+  ['リアクションペーパー', /リアクションペーパー|リアペ/],
+  ['ワークシート', /ワークシート/],
+  ['発表', /発表|プレゼン/],
+  ['試験', /試験|テスト/],
+  ['課題', /課題|宿題|提出物|演習/]
+];
+
+/** 文から短い課題の名前（「レポート」「小テスト」など） */
+export function taskLabel(text, kind = 'report') {
+  const t = half(text);
+  return LABELS.find(([, re]) => re.test(t))?.[0] ?? KIND_LABEL[kind] ?? 'レポート';
+}
+
+/** 文の中の「第 N 回」の N（なければ null） */
+export function roundIn(text) {
+  const m = half(text).match(/第\s*(\d{1,2})\s*回/);
+  return m ? Number(m[1]) : null;
+}
+
+/** LMS の名前に残った HTML の文字の参照（&amp; など）を戻す */
+export const decodeEntities = (s) =>
+  String(s ?? '')
+    .replace(/&lt;/g, '<')
+    .replace(/&gt;/g, '>')
+    .replace(/&quot;/g, '"')
+    .replace(/&#0*39;|&apos;/g, "'")
+    .replace(/&amp;/g, '&');
+
+/** 候補の名前：「授業名 第N回 課題の名前」（回が分からなければ「授業名 課題の名前」） */
+export function taskTitle({course, round, label}) {
+  const c = decodeEntities(course).replace(/\s+/g, ' ').trim();
+  const name = c.length > 24 ? `${c.slice(0, 24)}…` : c;
+  return [name, Number.isInteger(round) && round > 0 ? `第${round}回` : '', label]
+    .filter(Boolean)
+    .join(' ')
+    .slice(0, TITLE_MAX);
+}
+
+/** 拾わない行：URL のある行・日付が 3 つ以上並ぶ行（表）・もう済んだことを書いた行 */
+const NOT_TASK = /https?:\/\/|www\.|提出済|済み|完了/i;
+
+/** 始まりの日（「12/15 から」「以降」）。締め切りではない */
+const isStart = (s, d) => /^[^。]{0,6}?(から|より|以降)/.test(s.slice(d.index + d.length));
+
 /**
  * ページの本文（[{page, text}]）から、締め切りらしい所を見つける。締め切りの言葉と日付が同じ行（か、すぐ次の行）にある所。
  * base：年のない日付を読む基準の日（ふつうは今日）。過ぎた日（base より前）は出さない。
@@ -234,6 +287,7 @@ export function findDeadlines(pages, {base = todayJst(), sha = ''} = {}) {
     const used = new Set(); // 上の行（「提出期限」）が日付を使った行
     lines.forEach((line, i) => {
       if (used.has(i)) return;
+      if (NOT_TASK.test(line) || datesIn(line, base).length >= 3) return;
       const exam = EXAM_WORDS.test(line);
       const dueWord = DUE_WORDS.test(line);
       // 締め切りの言葉だけの行（「提出期限」）のすぐ次の行に日付がある形も拾う
@@ -250,9 +304,12 @@ export function findDeadlines(pages, {base = todayJst(), sha = ''} = {}) {
         quote = `${line} ${next}`;
         if (pairs.length) used.add(i + 1);
       }
-      if (!pairs.length) return;
+      // 始まりの日（「12/15 から提出できる」）は締め切りではない
+      const hs = half(quote === line ? line : next);
+      const ends = pairs.filter((p) => !isStart(hs, p));
+      if (!ends.length) return;
       // 日付がいくつもあるときは最後のもの（「12/1 出題、12/15 締切」）
-      const d = pairs.at(-1);
+      const d = ends.at(-1);
       if (daysBetween(base, d.due) < 0 || daysBetween(base, d.due) > 366) return;
       const ctx = `${lines[i - 1] ?? ''} ${line}`;
       const kind = exam && !dueWord ? 'exam' : (KIND_WORDS.find(([, re]) => re.test(ctx))?.[0] ?? 'report');
@@ -263,7 +320,10 @@ export function findDeadlines(pages, {base = todayJst(), sha = ''} = {}) {
       const key = `${sha}:${page}:${d.due}:${title}`;
       if (seen.has(key)) return;
       seen.add(key);
-      out.push({title, due: d.due, due_time: d.due_time, kind, page, quote: quote.slice(0, 120), key});
+      // 短い名前と回（候補の名前「授業名 第N回 レポート」に使う。task-suggest.js）。key は前と同じ作り方のまま（無視した候補を出し直さない）
+      const label = taskLabel(prevOk ? `${line} ${prev}` : quote, kind);
+      const round = roundIn(quote) ?? (prevOk ? roundIn(prev) : null);
+      out.push({title, label, round, due: d.due, due_time: d.due_time, kind, page, quote: quote.slice(0, 120), key});
     });
   }
   return out;
