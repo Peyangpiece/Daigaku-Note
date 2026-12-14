@@ -17,6 +17,7 @@ export const SYNC_TABLES = {
   material: 'id',
   annotation: 'id',
   ink_text: 'id',
+  task: 'id',
   bookmark: 'id',
   quiz: 'id',
   question: 'id',

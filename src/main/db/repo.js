@@ -159,7 +159,24 @@ export const COLUMNS = {
   ],
   bookmark: ['id', 'sha256', 'page', 'y', 'name', 'created_at', 'updated_at'],
   skin_template: ['id', 'json', 'created_at', 'updated_at'],
-  sticker: ['id', 'w', 'h', 'shape', 'folder', 'favorite', 'created_at']
+  sticker: ['id', 'w', 'h', 'shape', 'folder', 'favorite', 'created_at'],
+  task: [
+    'id',
+    'course_id',
+    'round_id',
+    'title',
+    'due',
+    'due_time',
+    'kind',
+    'note',
+    'done_at',
+    'source',
+    'from_key',
+    'material_id',
+    'page',
+    'created_at',
+    'updated_at'
+  ]
 };
 
 const now = () => new Date().toISOString();
@@ -814,6 +831,38 @@ export class Repo {
     return this.db.prepare("UPDATE job SET status = 'pending', updated_at = ? WHERE status = 'running'").run(now())
       .changes;
   }
+  // ---- task（課題と締め切り。migrations/0018_task.sql）----
+  listTasks() {
+    return this.db.prepare('SELECT * FROM task ORDER BY due, due_time, created_at').all();
+  }
+  /** 足す（id なし）・書き換える。row は shared/tasks.js の cleanTask で直したもの */
+  saveTask(id, row) {
+    const t = now();
+    if (!id) return this.insert('task', {id: ulid(), source: 'manual', created_at: t, updated_at: t, ...row});
+    if (!this.get('task', id)) throw new Error('この課題は見つかりませんでした');
+    this.update('task', id, {...row, updated_at: t});
+    return this.get('task', id);
+  }
+  /** 済ませた・まだに戻す */
+  setTaskDone(id, done) {
+    if (!this.get('task', id)) throw new Error('この課題は見つかりませんでした');
+    const t = now();
+    this.update('task', id, {done_at: done ? t : null, updated_at: t});
+    return this.get('task', id);
+  }
+  removeTask(id) {
+    this.remove('task', id);
+  }
+  /** 本文を読んである資料の、ページの本文（締め切りを見つけるため） */
+  materialTextFor(sha256List) {
+    if (!sha256List.length) return [];
+    return this.db
+      .prepare(
+        `SELECT sha256, page, text FROM material_text WHERE sha256 IN (${sha256List.map(() => '?').join(',')}) ORDER BY sha256, page`
+      )
+      .all(...sha256List);
+  }
+
   pendingJobs() {
     return this.db
       .prepare("SELECT * FROM job WHERE status IN ('pending','waiting','running') ORDER BY created_at")

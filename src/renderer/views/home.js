@@ -11,6 +11,7 @@ import {folderLookFor} from '../../shared/skin.js';
 import {classWeekday, termCalendar} from '../../shared/calendar.js';
 import {addDays, weekdayOf} from '../../shared/holidays.js';
 import {applyOrder} from '../../shared/arrange.js';
+import {tasksCard} from './tasks.js';
 
 const DAYS = '日月火水木金土';
 const slotOf = (c) => `${c.weekday}曜${c.period ? ` ${c.period}限` : ''}`;
@@ -304,6 +305,7 @@ export function renderHome({data, progress}) {
       ${top}
       ${importsPanel(data)}
       ${reviewEntry(data)}
+      ${(data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''}
       ${tip}
       ${foldersFirst ? myFolders : ''}
       ${classes}

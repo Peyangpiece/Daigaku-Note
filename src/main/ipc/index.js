@@ -20,6 +20,7 @@ import * as mobileIpc from './mobile.js';
 import * as importsIpc from './imports.js';
 import * as cloudIpc from './cloud.js';
 import * as searchIpc from './search.js';
+import * as tasksIpc from './tasks.js';
 
 export function registerIpc(ctx, {getWindow = () => null} = {}) {
   const {repo, registry, jobs, files, secrets, log, folders} = ctx;
@@ -73,7 +74,8 @@ export function registerIpc(ctx, {getWindow = () => null} = {}) {
     mobileIpc,
     importsIpc,
     cloudIpc,
-    searchIpc
+    searchIpc,
+    tasksIpc
   ])
     m.register(c);
 }

@@ -38,6 +38,7 @@ import {createCloud} from './cloud/index.js';
 import {pcRelayDeps} from './cloud/relay-pc.js';
 import {contentHash} from './cloud/content.js';
 import {createNotifier} from './notify.js';
+import {createTaskNotifier} from './task-notify.js';
 import {createImporter} from './import-watch.js';
 import {asciiUserAgent} from './user-agent.js';
 
@@ -455,6 +456,10 @@ app.whenReady().then(async () => {
     // 手書きの文字の読み取り（Mac だけ。Apple の文字認識。main/ink-ocr.js・shared/ink-text.js）
     ctx.inkRecognize = createInkOcr({bin: inkOcrPath({root: app.getAppPath()})}) ?? undefined;
     registerIpc(ctx, {getWindow: () => win});
+    // 課題の締め切りの知らせ（前の日の夜と当日の朝。task-notify.js）。課題を変えたら、すぐ見直す
+    const taskNotifier = createTaskNotifier({repo, notifier, log: (m) => log.warn(m)});
+    taskNotifier.start();
+    ctx.onTasksChanged = () => taskNotifier.tick();
     // 同期のサーバーでそろえる（docs/SYNC.md §18）。ログインしているあいだは 30 分ごとに変わったものを送る
     const {DatabaseSync} = await import('node:sqlite');
     /**

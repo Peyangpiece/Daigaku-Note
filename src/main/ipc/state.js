@@ -133,6 +133,7 @@ export function register({handle, ctx, repo}) {
       ),
       rounds,
       materials,
+      tasks: repo.listTasks(), // 課題と締め切り（shared/tasks.js。ホーム・授業の画面に出す）
       imports: ctx.importer?.list() ?? [], // 授業資料の自動取り込みの振り分け待ち（import-watch.js）
       plan: ctx.plan?.status() ?? null, // 無料版・有料版（パソコンのアプリだけ。iPad のアプリは null＝制限なし。main/plan.js）
       settings: {
