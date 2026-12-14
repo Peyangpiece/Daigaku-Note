@@ -459,9 +459,16 @@ test(
       await win.waitForSelector('.tasks__done', {timeout: 30000});
       assert.ok((await win.evaluate(() => window.daigaku['task.list']())).find((t) => t.id === mine.id).done_at);
       // 授業の画面にも、その授業の課題を出す
-      await win.evaluate((cid) => (location.hash = `#/course/${cid}`), tasks[0].course_id);
+      await win.evaluate(
+        (cid) => (location.hash = `#/course/${cid}`),
+        tasks.find((t) => t.source === 'material').course_id
+      );
       await win.waitForSelector('.tasks [data-task-act="add"][data-course-id]', {timeout: 30000});
-      assert.equal(await win.locator('.tasks .task').count(), 2, 'この授業（フォルダ）の課題');
+      assert.equal(
+        await win.locator('.tasks .task').count(),
+        1,
+        'この授業（フォルダ）の課題だけ（授業を選ばずに足した課題は出さない）'
+      );
       assert.deepEqual(errors, [], '画面の例外なし');
     } finally {
       await app.close();
