@@ -6,6 +6,7 @@ import {skinOf, stickerLayer} from '../skin.js';
 import {roundColorIndex} from '../../shared/skin.js';
 import {features} from '../../shared/profile.js';
 import {applyOrder} from '../../shared/arrange.js';
+import {tasksCard} from './tasks.js';
 
 const SCOPE_LABEL = {term: '今学期のフォルダ', always: 'マイフォルダ'};
 export const scopeLabel = (c) => SCOPE_LABEL[c.scope] ?? SCOPE_LABEL.always;
@@ -151,5 +152,6 @@ export function renderFolder({data}, course) {
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（フォルダを開く・読み直す・置き場所・消す）" title="ほかの操作">⋯</button>
     </nav>
     ${quizArea ? `<section class="test-panel test-panel--folder" aria-label="このフォルダのクイズ">${quizArea}</section>` : ''}
+    ${(data.tasks ?? []).some((t) => t.course_id === course.id) ? tasksCard(data, {courseId: course.id}) : ''}
     <div class="round-notes round-notes--folder" data-sort-scope="course:${esc(course.id)}">${notes}<button type="button" class="round-note-add" data-action="sub-add" data-course-id="${esc(course.id)}" title="パソコンのフォルダの中にフォルダを作ります"><span aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span>付箋を足す</button></div>`;
 }

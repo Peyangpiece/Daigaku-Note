@@ -11,6 +11,7 @@ import {relParts, removedNoteFiles, renameNoteFiles} from '../shared/changes.js'
 import {LAN_NAME, signRing} from '../shared/doorbell.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
+import {createPadTaskNotify} from './task-notify.js';
 import {openBlob, openJson, sealBlob, sealJson} from '../shared/vault.js';
 import {canPush, createPusher} from '../main/cloud/sync.js';
 import {promises as fsp} from 'node:fs';
@@ -164,6 +165,23 @@ async function boot() {
   });
   local_.ctx.cloud = cloudApi;
   local_.ctx.onInkText = () => save(); // 読み取った手書きの文字を残す（shared/ink-text.js）
+  // 課題の締め切りの知らせ（前の日の夜と当日の朝）を iOS に預ける（task-notify.js）
+  const notifyPlugin = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null;
+  const taskNotify = createPadTaskNotify({
+    repo: local_.repo,
+    plugin: notifyPlugin ?? null,
+    log: (m) => console.warn(m)
+  });
+  local_.ctx.onTasksChanged = () => taskNotify.refresh();
+  setTimeout(() => taskNotify.refresh(), 2000);
+  setInterval(() => document.visibilityState !== 'hidden' && taskNotify.refresh(), 5 * 60_000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') taskNotify.refresh();
+  });
+  // 知らせを押して開いた：ホーム（締め切りのカード）へ
+  notifyPlugin?.addListener?.('localNotificationActionPerformed', (a) => {
+    if (a?.notification?.extra?.kind === 'task') location.hash = '#/';
+  });
   const {repo} = local_;
   for (const [id, f] of Object.entries(manifest?.materials ?? {})) {
     const m = repo.get('material', id);

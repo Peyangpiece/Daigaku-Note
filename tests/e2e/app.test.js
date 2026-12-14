@@ -394,3 +394,78 @@ test(
     }
   }
 );
+
+test(
+  '締め切り：資料の本文から見つけた締め切りを足す・自分で足す・済みにする',
+  {skip: !canRun && '画面か Electron がない', timeout: 240000},
+  async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'dn-e2e-tasks-'));
+    // 締め切りの書いてある資料（10 日後の 17 時）
+    const due = new Date(Date.now() + 9 * 3600_000 + 10 * 86400_000); // 日本の時刻で 10 日後
+    const md = `${due.getUTCMonth() + 1}/${due.getUTCDate()}`;
+    const iso = due.toISOString().slice(0, 10);
+    const {PDFDocument, StandardFonts} = require('pdf-lib');
+    const doc = await PDFDocument.create();
+    const font = await doc.embedFont(StandardFonts.Helvetica);
+    const page = doc.addPage([595, 842]);
+    page.drawText('Report assignment: cost planning case study', {x: 56, y: 780, size: 16, font});
+    page.drawText(`Deadline ${md} 17:00`, {x: 56, y: 750, size: 16, font});
+    const pdf = Buffer.from(await doc.save()).toString('base64');
+    const {app, win, errors} = await launch(home);
+    try {
+      await win.evaluate(async (pdf) => {
+        const d = window.daigaku;
+        await d['settings.update']({patch: {skipSetup: true}});
+        const r = await d['folder.create']({name: '管理会計', scope: 'always', mode: 'new'});
+        const bin = Uint8Array.from(atob(pdf), (c) => c.charCodeAt(0));
+        await d['material.uploadData']({courseId: r.courseId, files: [{name: '第5回.pdf', data: bin}]});
+        location.hash = '#/';
+        location.reload();
+      }, pdf);
+      // ホームの「締め切り」：資料を読んで、見つけた締め切りを出す
+      await win.waitForSelector('.tasks__found', {timeout: 60000});
+      const found = await win.evaluate(() => document.querySelector('.task-suggest').textContent);
+      assert.match(found, /第5回\.pdf p\.1/);
+      assert.match(found, /Deadline/);
+      await win.click('[data-task-act="adopt"]');
+      await win.waitForSelector('.tasks .task[data-task-id]', {timeout: 30000});
+      let tasks = await win.evaluate(() => window.daigaku['task.list']());
+      assert.equal(tasks.length, 1);
+      assert.deepEqual(
+        [tasks[0].due, tasks[0].due_time, tasks[0].source, tasks[0].page],
+        [iso, '17:00', 'material', 1]
+      );
+      assert.equal(await win.locator('.task-suggest').count(), 0, '足した候補は出さない');
+      // 自分で足す（窓）
+      await win.click('.tasks [data-task-act="add"]');
+      await win.waitForSelector('.task-dialog');
+      await win.fill('.task-dialog [name="title"]', '期末レポート');
+      await win.fill('.task-dialog [name="due"]', iso);
+      await win.selectOption('.task-dialog [name="kind"]', 'exam');
+      await win.click('.task-dialog .btn--primary');
+      await win.waitForFunction(() => document.querySelectorAll('.tasks .task').length === 2, null, {timeout: 30000});
+      tasks = await win.evaluate(() => window.daigaku['task.list']());
+      const mine = tasks.find((t) => t.title === '期末レポート');
+      assert.deepEqual([mine.kind, mine.due, mine.source], ['exam', iso, 'manual']);
+      // 名前がないと窓の中に言葉を出す
+      await win.click('.tasks [data-task-act="add"]');
+      await win.waitForSelector('.task-dialog');
+      await win.fill('.task-dialog [name="title"]', ' ');
+      await win.click('.task-dialog .btn--primary');
+      await win.waitForSelector('.task-dialog__error:not([hidden])');
+      await win.click('.task-dialog [data-cancel]');
+      // 済みにする：「済み」に移る
+      await win.click(`.task[data-task-id="${mine.id}"] .task__check`);
+      await win.waitForSelector('.tasks__done', {timeout: 30000});
+      assert.ok((await win.evaluate(() => window.daigaku['task.list']())).find((t) => t.id === mine.id).done_at);
+      // 授業の画面にも、その授業の課題を出す
+      await win.evaluate((cid) => (location.hash = `#/course/${cid}`), tasks[0].course_id);
+      await win.waitForSelector('.tasks [data-task-act="add"][data-course-id]', {timeout: 30000});
+      assert.equal(await win.locator('.tasks .task').count(), 2, 'この授業（フォルダ）の課題');
+      assert.deepEqual(errors, [], '画面の例外なし');
+    } finally {
+      await app.close();
+      rmSync(home, {recursive: true, force: true});
+    }
+  }
+);

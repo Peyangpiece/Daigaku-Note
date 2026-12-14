@@ -80,6 +80,8 @@ export const PAD_POLL_MS = 25_000;
 export const PAD_QUIET = new Set([
   'state.get',
   'search.query',
+  'task.list',
+  'task.suggest',
   'sync.history',
   'annotation.memorize',
   'setup.detect',

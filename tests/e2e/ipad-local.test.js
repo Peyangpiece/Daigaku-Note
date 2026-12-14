@@ -1529,6 +1529,24 @@ function aiCapacitorStub() {
       },
       App: {addListener: none},
       Browser: {addListener: none, close: async () => {}, open: async () => {}},
+      // iOS の通知（@capacitor/local-notifications の代わり）：預けた知らせを覚える。はじめは「聞く」
+      LocalNotifications: (() => {
+        let perm = 'prompt';
+        const pending = new Map();
+        window.__notif = () => [...pending.values()];
+        return {
+          checkPermissions: async () => ({display: perm}),
+          requestPermissions: async () => (
+            (window.__asked = (window.__asked ?? 0) + 1),
+            (perm = 'granted'),
+            {display: perm}
+          ),
+          getPending: async () => ({notifications: [...pending.values()]}),
+          cancel: async ({notifications}) => notifications.forEach((n) => pending.delete(n.id)),
+          schedule: async ({notifications}) => notifications.forEach((n) => pending.set(n.id, n)),
+          addListener: none
+        };
+      })(),
       SecretStore: {
         get: async ({key}) => ({value: key in keys ? keys[key] : null}),
         set: async ({key, value}) => {
@@ -1784,6 +1802,72 @@ test(
       // 閉じると囲みの印も消える
       await pg.click('[data-ai="close"]');
       assert.equal(await pg.locator('.ai-panel, .ai-mark').count(), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser.close();
+      srv.close();
+    }
+  }
+);
+
+test(
+  '締め切り：iPad で課題を足すと、前の日の夜と当日の朝の知らせを iOS に預ける。済みにすると取り消す（iPad のアプリ）',
+  {skip: !chromium && 'Playwright がない', timeout: 240000},
+  async () => {
+    const built = spawnSync(process.execPath, ['ipad/build-www.mjs'], {cwd: ROOT, encoding: 'utf8'});
+    assert.equal(built.status, 0, built.stderr);
+    const www = path.join(ROOT, 'ipad', 'www');
+    const TYPES = {'.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.html': 'text/html'};
+    const srv = http
+      .createServer((q, r) => {
+        let u = decodeURIComponent(q.url.split('?')[0]);
+        if (u === '/') u = '/index.html';
+        const p = path.join(www, u);
+        if (!p.startsWith(www)) return r.writeHead(404).end();
+        fs.readFile(p, (e, b) => {
+          if (e) return r.writeHead(404).end();
+          r.setHeader('content-type', TYPES[path.extname(p)] ?? 'application/octet-stream');
+          r.end(b);
+        });
+      })
+      .listen(0);
+    const browser = await chromium.launch(process.env.PW_CHROMIUM ? {executablePath: process.env.PW_CHROMIUM} : {});
+    try {
+      const ctx = await browser.newContext({viewport: {width: 1180, height: 820}});
+      await ctx.addInitScript(aiCapacitorStub);
+      const pg = await ctx.newPage();
+      const errors = [];
+      pg.on('pageerror', (e) => errors.push(e.message));
+      await pg.goto(`http://127.0.0.1:${srv.address().port}/`);
+      await pg.waitForFunction(() => !!window.daigaku, null, {timeout: 60000});
+      await pg.evaluate(async () => {
+        const d = window.daigaku;
+        await d['folder.create']({name: '統計学', scope: 'always', mode: 'new'});
+        location.hash = '#/';
+      });
+      // 5 日後の締め切りを、画面の窓から足す
+      const due = new Date(Date.now() + 9 * 3600_000 + 5 * 86400_000).toISOString().slice(0, 10);
+      await pg.waitForSelector('.tasks [data-task-act="add"]', {timeout: 30000});
+      await pg.click('.tasks [data-task-act="add"]');
+      await pg.waitForSelector('.task-dialog');
+      await pg.fill('.task-dialog [name="title"]', '統計の課題');
+      await pg.selectOption('.task-dialog [name="course_id"]', {label: '統計学'});
+      await pg.fill('.task-dialog [name="due"]', due);
+      await pg.fill('.task-dialog [name="due_time"]', '12:30');
+      await pg.click('.task-dialog .btn--primary');
+      await pg.waitForSelector('.tasks .task[data-task-id]', {timeout: 30000});
+      assert.match(await pg.textContent('.tasks .task'), /統計の課題.*統計学/s);
+      // 知らせ：はじめて預けるときに許可を聞き、夜と朝の 2 つを預ける
+      await pg.waitForFunction(() => window.__notif().length === 2, null, {timeout: 10000});
+      const notif = await pg.evaluate(() => window.__notif().map((n) => [n.title, n.body, n.extra.kind]));
+      assert.deepEqual(notif, [
+        ['締め切りは明日 12:30', '統計の課題（統計学）', 'task'],
+        ['締め切りは今日 12:30', '統計の課題（統計学）', 'task']
+      ]);
+      assert.equal(await pg.evaluate(() => window.__asked), 1);
+      // 済みにすると取り消す
+      await pg.click('.tasks .task__check');
+      await pg.waitForFunction(() => window.__notif().length === 0, null, {timeout: 10000});
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();
