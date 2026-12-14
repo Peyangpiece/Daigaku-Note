@@ -476,3 +476,111 @@ test(
     }
   }
 );
+
+test(
+  '時間割と出席：フォルダを曜日・時限に置く・教室・欠席の上限・出席を付ける',
+  {skip: !canRun && '画面か Electron がない', timeout: 240000},
+  async () => {
+    const {classDates} = await import('../../src/shared/attendance.js');
+    const home = mkdtempSync(path.join(tmpdir(), 'dn-e2e-att-'));
+    const jst = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+    const today = jst(Date.now());
+    const wd = '日月火水木金土'[new Date(`${today}T00:00:00Z`).getUTCDay()];
+    const weekday = wd === '日' ? '月' : wd; // 日曜は時間割に置けないので月曜に（今日の出席は出ない）
+    const term = {
+      label: '後期',
+      year: Number(today.slice(0, 4)),
+      start: jst(Date.now() - 50 * 86400_000),
+      end: jst(Date.now() + 60 * 86400_000),
+      rounds: 15,
+      periods: {1: '00:00', 2: '00:10'}
+    };
+    const dates = classDates(
+      {weekday, period: 1},
+      {...term, start_date: term.start, end_date: term.end, periods_json: JSON.stringify(term.periods)}
+    );
+    const classToday = dates.includes(today);
+    const {app, win, errors} = await launch(home);
+    try {
+      const courseId = await win.evaluate(async (term) => {
+        const d = window.daigaku;
+        await d['settings.update']({patch: {skipSetup: true}});
+        const t = await d['term.save']({term});
+        if (!t.ok) return `term: ${t.error}`;
+        const r = await d['folder.create']({name: '管理会計', scope: 'term', mode: 'new'});
+        location.hash = '#/timetable';
+        return r.courseId ?? r.error;
+      }, term);
+      assert.match(courseId, /^[\w-]+$/, courseId);
+      await win.evaluate(() => location.reload()); // IPC で入れた学期・フォルダを画面に読み直す
+      // 時間割：まだ置いていない。下の一覧で曜日・時限・教室・欠席できる回数を決める
+      await win.waitForSelector('.tt-list', {timeout: 30000});
+      assert.equal(await win.locator('.tt-class').count(), 0);
+      await win.selectOption(`.tt-slot[data-course-id="${courseId}"]`, `${weekday}:1`);
+      await win.waitForSelector(`.tt-class[data-id="${courseId}"]`, {timeout: 30000});
+      await win.fill(`.att-room[data-course-id="${courseId}"]`, '3号館 201');
+      await win.press(`.att-room[data-course-id="${courseId}"]`, 'Tab');
+      await win.waitForFunction(() => document.querySelector('.tt-class__room')?.textContent === '3号館 201', null, {
+        timeout: 30000
+      });
+      assert.equal(
+        await win.getAttribute(`.att-limit[data-course-id="${courseId}"]`, 'placeholder'),
+        '4',
+        '空なら 15 回の 3 分の 1 未満'
+      );
+      await win.fill(`.att-limit[data-course-id="${courseId}"]`, '2');
+      await win.press(`.att-limit[data-course-id="${courseId}"]`, 'Tab');
+      await win.waitForFunction(
+        () => /欠席 0\/2/.test(document.querySelector('.tt-class__att')?.textContent ?? ''),
+        null,
+        {
+          timeout: 30000
+        }
+      );
+      let c = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.id === courseId);
+      assert.deepEqual([c.weekday, c.period, c.room, c.absence_limit], [weekday, 1, '3号館 201', 2]);
+      // ホームの「今日の出席」（今日が授業日のときだけ）
+      await win.evaluate(() => (location.hash = '#/'));
+      await win.waitForSelector('#view .home-sec', {timeout: 30000});
+      assert.equal(await win.locator('.att-today').count(), classToday ? 1 : 0);
+      if (classToday) {
+        await win.click(`.att-today [data-att-status="absent"]`);
+        await win.waitForSelector(`.att-today [data-att-status="absent"][aria-pressed="true"]`, {timeout: 30000});
+        const rows = await win.evaluate(() => window.daigaku['state.get']().then((s) => s.attendance));
+        assert.deepEqual(
+          rows.map((r) => [r.course_id, r.date, r.status]),
+          [[courseId, today, 'absent']]
+        );
+      }
+      // フォルダの画面：これまでの授業日に付ける。もう一度押すと取り消す
+      await win.evaluate((id) => (location.hash = `#/course/${id}`), courseId);
+      await win.waitForSelector('.att-panel .att-list summary', {timeout: 30000});
+      await win.click('.att-panel .att-list summary'); // これまでの授業（はじめは閉じている）
+      const past = dates.filter((x) => x < today);
+      const first = past[0];
+      await win.click(`.att-panel [data-att-date="${first}"][data-att-status="absent"]`);
+      await win.waitForSelector(
+        `.att-panel [data-att-date="${first}"][data-att-status="absent"][aria-pressed="true"]`,
+        {
+          timeout: 30000
+        }
+      );
+      const absent = classToday ? 2 : 1;
+      assert.match(await win.textContent('.att-sum'), new RegExp(`欠席 ${absent}／上限 2`));
+      assert.equal(await win.locator('.att-panel .att-warn').count(), 1, '上限に近いと知らせる');
+      await win.click(`.att-panel [data-att-date="${first}"][data-att-status="absent"]`);
+      await win.waitForSelector(
+        `.att-panel [data-att-date="${first}"][data-att-status="absent"][aria-pressed="false"]`,
+        {
+          timeout: 30000
+        }
+      );
+      c = await win.evaluate(() => window.daigaku['state.get']().then((s) => s.attendance.length));
+      assert.equal(c, classToday ? 1 : 0);
+      assert.deepEqual(errors, [], '画面の例外なし');
+    } finally {
+      await app.close();
+      rmSync(home, {recursive: true, force: true});
+    }
+  }
+);

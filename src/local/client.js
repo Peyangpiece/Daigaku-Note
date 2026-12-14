@@ -165,7 +165,7 @@ async function boot() {
   });
   local_.ctx.cloud = cloudApi;
   local_.ctx.onInkText = () => save(); // 読み取った手書きの文字を残す（shared/ink-text.js）
-  // 課題の締め切りの知らせ（前の日の夜と当日の朝）を iOS に預ける（task-notify.js）
+  // 課題の締め切りの知らせ（前の日の夜と当日の朝）と、授業が終わるころの出席の知らせを iOS に預ける（task-notify.js）
   const notifyPlugin = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null;
   const taskNotify = createPadTaskNotify({
     repo: local_.repo,
@@ -173,14 +173,15 @@ async function boot() {
     log: (m) => console.warn(m)
   });
   local_.ctx.onTasksChanged = () => taskNotify.refresh();
+  local_.ctx.onAttendanceChanged = () => taskNotify.refresh();
   setTimeout(() => taskNotify.refresh(), 2000);
   setInterval(() => document.visibilityState !== 'hidden' && taskNotify.refresh(), 5 * 60_000);
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') taskNotify.refresh();
   });
-  // 知らせを押して開いた：ホーム（締め切りのカード）へ
+  // 知らせを押して開いた：ホーム（締め切りのカード・今日の出席）へ
   notifyPlugin?.addListener?.('localNotificationActionPerformed', (a) => {
-    if (a?.notification?.extra?.kind === 'task') location.hash = '#/';
+    if (['task', 'attendance'].includes(a?.notification?.extra?.kind)) location.hash = '#/';
   });
   const {repo} = local_;
   for (const [id, f] of Object.entries(manifest?.materials ?? {})) {

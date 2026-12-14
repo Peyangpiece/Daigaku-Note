@@ -86,7 +86,7 @@ export function attendancePanel(data, course) {
         <span class="att-sum">出席 ${s.present}・遅刻 ${s.late}・欠席 <strong>${s.absent}</strong>／上限 ${s.limit}${s.cancelled ? `・休講 ${s.cancelled}` : ''}</span></div>
       ${warn ? `<p class="att-warn att-warn--${s.level}" role="note">${esc(warn)}</p>` : ''}
       ${s.unmarked.length ? `<p class="muted">付けていない授業が ${s.unmarked.length} 回あります</p>` : ''}
-      ${past.length ? `<details class="att-list"${s.unmarked.length ? ' open' : ''}><summary>これまでの授業 ${past.length} 回${upcoming ? `（このあと ${upcoming} 回）` : ''}</summary><ul>${past.map(row).join('')}</ul></details>` : `<p class="muted">まだ授業日がありません${upcoming ? `（このあと ${upcoming} 回）` : ''}</p>`}
+      ${past.length ? `<details class="att-list" id="att-list-${esc(course.id)}"><summary>これまでの授業 ${past.length} 回${upcoming ? `（このあと ${upcoming} 回）` : ''}</summary><ul>${past.map(row).join('')}</ul></details>` : `<p class="muted">まだ授業日がありません${upcoming ? `（このあと ${upcoming} 回）` : ''}</p>`}
     </section>`;
 }
 

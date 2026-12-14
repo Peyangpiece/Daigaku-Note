@@ -1007,3 +1007,6 @@ button.search__hit:hover {
 .tt-minutes .input {
   width: auto;
 }
+.tt-setup .home-sec {
+  margin-top: 0;
+}

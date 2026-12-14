@@ -1811,7 +1811,7 @@ test(
 );
 
 test(
-  '締め切り：iPad で課題を足すと、前の日の夜と当日の朝の知らせを iOS に預ける。済みにすると取り消す（iPad のアプリ）',
+  '締め切り・出席：iPad で課題を足すと、前の日の夜と当日の朝の知らせを iOS に預ける。済みにすると取り消す。時間割に置いた授業は、終わるころに出席を聞く（iPad のアプリ）',
   {skip: !chromium && 'Playwright がない', timeout: 240000},
   async () => {
     const built = spawnSync(process.execPath, ['ipad/build-www.mjs'], {cwd: ROOT, encoding: 'utf8'});
@@ -1868,6 +1868,41 @@ test(
       // 済みにすると取り消す
       await pg.click('.tasks .task__check');
       await pg.waitForFunction(() => window.__notif().length === 0, null, {timeout: 10000});
+      // 時間割と出席（SPEC §8.8）：時間割で曜日・時限を決めると、授業が終わるころの「出席を付けますか」を預ける
+      const {classDates} = await import('../../src/shared/attendance.js');
+      const jst = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
+      let day = jst(Date.now() + 2 * 86400_000);
+      if (new Date(`${day}T00:00:00Z`).getUTCDay() === 0) day = jst(Date.now() + 3 * 86400_000); // 日曜は置けない
+      const weekday = '日月火水木金土'[new Date(`${day}T00:00:00Z`).getUTCDay()];
+      const term = {
+        label: '後期',
+        year: Number(day.slice(0, 4)),
+        start: jst(Date.now() - 30 * 86400_000),
+        end: jst(Date.now() + 60 * 86400_000),
+        rounds: 15,
+        periods: {1: '09:00'}
+      };
+      const held = classDates(
+        {weekday, period: 1},
+        {start_date: term.start, end_date: term.end, rounds: 15, periods_json: JSON.stringify(term.periods)}
+      ).includes(day);
+      await pg.evaluate(async (term) => {
+        const r = await window.daigaku['term.save']({term});
+        if (!r.ok) throw new Error(r.error);
+        location.hash = '#/timetable';
+      }, term);
+      await pg.waitForSelector('.tt-slot', {timeout: 30000});
+      await pg.selectOption('.tt-slot', `${weekday}:1`);
+      await pg.waitForSelector('.tt-class', {timeout: 30000});
+      if (held) {
+        await pg.waitForFunction(() => window.__notif().length === 1, null, {timeout: 10000});
+        const att = await pg.evaluate(() => window.__notif().map((n) => [n.title, n.extra.kind, n.schedule.at]));
+        assert.deepEqual(
+          att.map((n) => n.slice(0, 2)),
+          [['統計学 の出席を付けますか', 'attendance']]
+        );
+        assert.equal(new Date(att[0][2]).getTime(), Date.parse(`${day}T10:30:00+09:00`));
+      }
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

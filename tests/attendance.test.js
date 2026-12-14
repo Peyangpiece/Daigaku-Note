@@ -48,6 +48,10 @@ test('授業日：休講日・祝日を飛ばす。時限の時刻と授業の�
   assert.deepEqual(classTime(TERM, C), {start: '10:45', end: '12:15'});
   assert.deepEqual(classTime(TERM, C, 105), {start: '10:45', end: '12:30'});
   assert.equal(classTime(TERM, {...C, period: 6}), null);
+  assert.deepEqual(classTime({...TERM, periods_json: '{"7":"23:00"}'}, {...C, period: 7}), {
+    start: '23:00',
+    end: '23:59'
+  });
   assert.equal(classTime({...TERM, periods_json: null}, C), null);
 });
 
@@ -124,4 +128,78 @@ test('出席の行：授業と日付で 1 行。付け直す・消す。同期�
     .all()
     .map((r) => r.op);
   assert.equal(ops.join(''), 'uud');
+});
+
+async function setupDb() {
+  const dir = mkdtempSync(path.join(tmpdir(), 'dn-att-'));
+  const {db} = await openDatabase(path.join(dir, 'a.sqlite'));
+  const repo = new Repo(db);
+  db.exec('PRAGMA foreign_keys = OFF');
+  db.prepare(
+    `INSERT INTO term (id, label, year, folder, start_date, end_date, rounds, periods_json, holidays_json)
+     VALUES ('T', '後期', 2026, '2026後期', ?, ?, 15, ?, ?)`
+  ).run(TERM.start_date, TERM.end_date, TERM.periods_json, TERM.holidays_json);
+  db.prepare(
+    `INSERT INTO course (id, term_id, name, folder_name, kind, hidden, weekday, period, created_at, updated_at)
+     VALUES ('C1', 'T', '管理会計', '管理会計', 'lms', 0, '月', 2, '2026-10-01', '2026-10-01')`
+  ).run();
+  return {db, repo};
+}
+
+test('パソコンの出席の知らせ：授業が終わったら 1 度だけ。付けた回・日をまたいだ回は出さない', async () => {
+  const {repo} = await setupDb();
+  const {createAttendNotifier} = await import('../src/main/attend-notify.js');
+  const shown = [];
+  let clock = new Date(at('2026-12-14T12:00:00'));
+  const n = createAttendNotifier({repo, notifier: {show: (x) => shown.push(x)}, now: () => clock});
+  assert.equal(n.tick(), 0, '終わる前');
+  clock = new Date(at('2026-12-14T12:16:00'));
+  assert.equal(n.tick(), 1);
+  assert.equal(shown[0].title, '管理会計 の出席を付けますか');
+  assert.equal(shown[0].route, '/');
+  assert.equal(n.tick(), 0, '2 度は出さない');
+  // 次の週：付けてあれば聞かない
+  repo.setAttendance('C1', '2026-12-21', 'present');
+  clock = new Date(at('2026-12-21T13:00:00'));
+  assert.equal(n.tick(), 0);
+  // 授業の長さを変えると、終わる時刻が変わる
+  repo.setSetting('timetable.minutes', 120);
+  clock = new Date(at('2027-01-18T12:30:00'));
+  assert.equal(n.tick(), 0, '120 分なら 12:45 に終わる（1/11 は成人の日で休み）');
+  clock = new Date(at('2027-01-18T12:46:00'));
+  assert.equal(n.tick(), 1);
+  // 遅い時限：日をまたいだら、前の日のものは出さない（6 時間の内でも）
+  repo.db.prepare(`UPDATE term SET periods_json = ? WHERE id = 'T'`).run(JSON.stringify({2: '20:00'}));
+  clock = new Date(at('2027-01-26T00:30:00'));
+  assert.equal(n.tick(), 0);
+  clock = new Date(at('2027-01-25T22:00:00'));
+  assert.equal(n.tick(), 1);
+});
+
+test('iPad の知らせ：課題と出席をいっしょに預け、前に預けたものは取り消す', async () => {
+  const {repo} = await setupDb();
+  const {createPadTaskNotify} = await import('../src/local/task-notify.js');
+  const calls = {schedule: [], cancel: []};
+  let pending = [
+    {id: 1, extra: {kind: 'attendance'}},
+    {id: 2, extra: {kind: 'other'}}
+  ];
+  const plugin = {
+    checkPermissions: async () => ({display: 'granted'}),
+    getPending: async () => ({notifications: pending}),
+    cancel: async (x) => calls.cancel.push(x),
+    schedule: async (x) => calls.schedule.push(x)
+  };
+  const clock = new Date(at('2026-12-14T08:00:00'));
+  const pad = createPadTaskNotify({repo, plugin, now: () => clock});
+  const r = await pad.refresh();
+  assert.equal(r.scheduled, 1, '7 日先まで：12/14 の 1 回（12/21 は 7 日より先）');
+  assert.deepEqual(calls.cancel[0].notifications, [{id: 1}], 'ほかの種類の知らせは残す');
+  const s = calls.schedule[0].notifications[0];
+  assert.equal(s.extra.kind, 'attendance');
+  assert.equal(s.schedule.at.getTime(), at('2026-12-14T12:15:00'));
+  // 付けたら、その回は預け直したときに外れる
+  repo.setAttendance('C1', '2026-12-14', 'absent');
+  pending = [];
+  assert.equal((await pad.refresh()).scheduled, 0);
 });

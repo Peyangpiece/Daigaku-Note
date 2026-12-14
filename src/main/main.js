@@ -39,6 +39,7 @@ import {pcRelayDeps} from './cloud/relay-pc.js';
 import {contentHash} from './cloud/content.js';
 import {createNotifier} from './notify.js';
 import {createTaskNotifier} from './task-notify.js';
+import {createAttendNotifier} from './attend-notify.js';
 import {createImporter} from './import-watch.js';
 import {asciiUserAgent} from './user-agent.js';
 
@@ -460,6 +461,10 @@ app.whenReady().then(async () => {
     const taskNotifier = createTaskNotifier({repo, notifier, log: (m) => log.warn(m)});
     taskNotifier.start();
     ctx.onTasksChanged = () => taskNotifier.tick();
+    // 出席を付けるかの知らせ（授業が終わるころ。attend-notify.js）。時間割・出席を変えたら、すぐ見直す
+    const attendNotifier = createAttendNotifier({repo, notifier, log: (m) => log.warn(m)});
+    attendNotifier.start();
+    ctx.onAttendanceChanged = () => attendNotifier.tick();
     // 同期のサーバーでそろえる（docs/SYNC.md §18）。ログインしているあいだは 30 分ごとに変わったものを送る
     const {DatabaseSync} = await import('node:sqlite');
     /**

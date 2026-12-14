@@ -41,8 +41,9 @@ export function classTime(term, course, minutes = DEFAULT_MINUTES) {
   } catch {}
   const start = course?.period ? periods?.[course.period] : null;
   if (!start || !/^\d{2}:\d{2}$/.test(start)) return null;
-  const m = Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + minutes;
-  const end = `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  // 日をまたぐ授業は、その日の 23:59 に終わるとみなす（出席を聞く時刻が前の朝にならないように）
+  const m = Math.min(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + minutes, 23 * 60 + 59);
+  const end = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
   return {start, end};
 }
 
