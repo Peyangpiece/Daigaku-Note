@@ -281,3 +281,34 @@ test('資料から見つけた候補の名前は「授業名 第N回 レポー�
     [['管理会計 第5回 レポート', '2026-12-20', '17:00']]
   );
 });
+
+test('前の版で足した課題の名前を直す：足したときの名前のままのものだけ。updated_at は変えない', async () => {
+  const {db, repo} = await setup();
+  const {retitleTasks} = await import('../src/main/task-suggest.js');
+  const line =
+    '提出先：ディレクトリ第11回のレポート機能に作成したPPTファイルを添付して提出してください。 提出期限：次回授業の前日（12/21）24:00までです。';
+  db.prepare("INSERT INTO material_text (sha256, page, text, method) VALUES ('h1', 10, ?, 'text')").run(line);
+  // 前の版の名前（key の最後と同じ）で足した課題
+  const found = findDeadlines([{page: 10, text: line}], {base: '2026-12-14', sha: 'h1'})[0];
+  const add = (title, key) =>
+    repo.saveTask(null, {
+      title,
+      course_id: 'C1',
+      due: '2026-12-21',
+      kind: 'report',
+      source: 'material',
+      from_key: key,
+      material_id: '01J0000000000000000000000M',
+      page: 10
+    });
+  const a = add(found.title, found.key);
+  const b = add('自分で直した名前', found.key.replace('h1:10', 'h1:11'));
+  const c = add('＊提出可能日は からとする', 'h9:3:2026-12-15:＊提出可能日は からとする'); // 本文がない・もう拾わない行
+  const before = repo.get('task', a.id).updated_at;
+  assert.equal(retitleTasks(repo), 2);
+  assert.equal(repo.get('task', a.id).title, '管理会計 第11回 レポート');
+  assert.equal(repo.get('task', a.id).updated_at, before);
+  assert.equal(repo.get('task', b.id).title, '自分で直した名前', '自分で書き換えた名前は変えない');
+  assert.equal(repo.get('task', c.id).title, '管理会計 レポート');
+  assert.equal(retitleTasks(repo), 0, '2 度目は何もしない');
+});

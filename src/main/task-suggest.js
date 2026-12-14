@@ -1,6 +1,6 @@
 // 資料の本文から、締め切りらしい所の候補を集める（SPEC §8.7。窓口は ipc/tasks.js の task.suggest）。名前は「授業名 第N回 レポート」。
 // 今の学期の授業（とフォルダの授業）の資料で、本文を読んであるもの（material_text）を見る。足したもの・無視したものは出さない
-import {decodeEntities, findDeadlines, taskTitle} from '../shared/tasks.js';
+import {decodeEntities, findDeadlines, roundIn, taskLabel, taskTitle} from '../shared/tasks.js';
 import {currentTerm} from '../shared/term.js';
 
 export const SUGGEST_MAX = 30;
@@ -62,4 +62,42 @@ export function suggestTasks(repo, {today, courseId} = {}) {
   }
   out.sort((a, b) => a.due.localeCompare(b.due));
   return {suggestions: out.slice(0, SUGGEST_MAX), unread: mats.some((m) => !bySha.has(m.sha256))};
+}
+
+/**
+ * 前の版（v0.41.0 まで）で資料から足した課題の名前を、「授業名 第N回 課題の名前」に直す（v0.41.1）。
+ * 足したときの名前のまま（key の最後の部分と同じ）のものだけ。自分で書き換えた名前は変えない。
+ * 名前のほかは変えない（updated_at も。その日の締め切りの知らせが出なくならないように）。何度呼んでも同じ
+ * @returns {number} 直した数
+ */
+export function retitleTasks(repo) {
+  const courses = new Map(repo.listCourses().map((c) => [c.id, c]));
+  const roundNo = new Map(
+    Object.values(repo.listRoundsAll())
+      .flat()
+      .map((r) => [r.id, r.number])
+  );
+  let n = 0;
+  for (const t of repo.listTasks()) {
+    if (t.source !== 'material' || !t.from_key) continue;
+    const parts = t.from_key.split(':');
+    if (parts.length < 4) continue;
+    const [sha, page, due] = parts;
+    const old = parts.slice(3).join(':');
+    const course = courses.get(t.course_id);
+    if (t.title !== old || !course) continue;
+    // 本文があれば、同じ候補を見つけ直して短い名前と回を取る。なければ前の名前から
+    const pages = repo
+      .materialTextFor([sha])
+      .filter((r) => r.page === Number(page))
+      .map((r) => ({page: r.page, text: r.text}));
+    const hit = findDeadlines(pages, {base: due, sha}).find((x) => x.key === t.from_key);
+    const material = t.material_id ? repo.get('material', t.material_id) : null;
+    const round = hit?.round ?? roundIn(old) ?? roundNo.get(material?.round_id) ?? null;
+    const title = taskTitle({course: course.name, round, label: hit?.label ?? taskLabel(old, t.kind)});
+    if (title === t.title) continue;
+    repo.update('task', t.id, {title});
+    n++;
+  }
+  return n;
 }
