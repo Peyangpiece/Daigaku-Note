@@ -1,4 +1,4 @@
-// 課題の締め切りを OS の通知で知らせる（パソコン。SPEC §8.6・§12.1）。前の日の夜と当日の朝（shared/tasks.js の notifyPlan）。
+// 課題の締め切りを OS の通知で知らせる（パソコン。SPEC §8.7・§12.1）。前の日の夜と当日の朝（shared/tasks.js の notifyPlan）。
 // 1 分ごとに、知らせる時刻を過ぎたものを出す。アプリを閉じていて遅れたものは 6 時間までなら出す（それより古いものは出さない）。
 // 出した印は、この端末だけの設定（scheduler.taskNotified）に残す（開き直しても同じ知らせを 2 度出さない。ほかの端末は自分で知らせる）
 import {notifyPlan} from '../shared/tasks.js';

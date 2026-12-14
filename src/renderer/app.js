@@ -16,6 +16,7 @@ import {canRename, navigate, reload, setHooks, state} from './store.js';
 export {esc, jaWrap, isTyping, confirmDialog, promptDialog, textDialog, toast, progressText} from './ui-kit.js';
 export {state, navigate, reload, refresh, canRename} from './store.js';
 import {importRoundOptions, renderHome} from './views/home.js';
+import {renderTimetable} from './views/timetable.js';
 import {closeSkinPicker, openSkinPicker, renderKisekae} from './views/kisekae.js';
 import {renderFudebako} from './views/fudebako.js';
 import {pt} from '../shared/points.js';
@@ -347,6 +348,7 @@ function render() {
   else if (/^\/kisekae(\/edit)?(\?|$)/.test(route)) view.innerHTML = renderKisekae(state, route);
   else if (/^\/fudebako(\/|\?|$)/.test(route)) view.innerHTML = renderFudebako(state, route);
   else if (route === '/search') view.innerHTML = renderSearch();
+  else if (route === '/timetable') view.innerHTML = renderTimetable(state);
   else view.innerHTML = renderHome(state);
   if (!same && lastRoute === '/' && route !== '/') swipeHint();
   lastRoute = route;

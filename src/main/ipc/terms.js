@@ -1,5 +1,6 @@
 // IPC の窓口：学期・授業・回（term.*・course.update・round.add・round.update）。index.js が register を呼ぶ（SPEC §12・DESIGN-M0 §4）
 import {dialog} from 'electron';
+import {LIMIT_MAX, ROOM_MAX} from '../../shared/attendance.js';
 import {promises as fsp} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -89,6 +90,14 @@ export function register({handle, ctx, repo, files, getWindow}) {
       allowed.period = Number.isInteger(patch.period) && patch.period >= 1 && patch.period <= 7 ? patch.period : null;
       allowed.weekday_from = 'user';
     }
+    // 時間割（SPEC §8.8）：教室と、欠席できる回数（null は既定の 3 分の 1 未満）
+    if (patch.room !== undefined) allowed.room = (str(patch.room, 200) ?? '').trim().slice(0, ROOM_MAX) || null;
+    if (patch.absence_limit !== undefined) {
+      const n = patch.absence_limit;
+      if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= LIMIT_MAX))
+        bad(`欠席できる回数は 0〜${LIMIT_MAX} 回です`);
+      allowed.absence_limit = n;
+    }
     if (patch.font && typeof patch.font === 'object') allowed.font_json = JSON.stringify(patch.font);
     if (patch.quiz && typeof patch.quiz === 'object') allowed.quiz_json = JSON.stringify(patch.quiz);
     // 名前を変えられるのは、LMS を使わない授業（手動でつくった授業）だけ。LMS の授業名は同期で LMS に合わせる
@@ -100,6 +109,7 @@ export function register({handle, ctx, repo, files, getWindow}) {
     }
     const course = repo.updateCourse(cid, allowed);
     if (allowed.weekday) syncRoundDates(repo, course.term_id); // 曜日を変えたら回の日付もその曜日の授業回に
+    if ('weekday' in allowed || 'absence_limit' in allowed) ctx.onAttendanceChanged?.(); // 出席を聞く知らせを組み直す
     return {course};
   });
 

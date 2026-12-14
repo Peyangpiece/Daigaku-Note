@@ -131,6 +131,7 @@ const INVOKE = [
   'task.adopt',
   'task.dismiss',
   'task.suggest',
+  'attendance.set',
   'material.refetch',
   'sync.history',
   'annotation.memorize',

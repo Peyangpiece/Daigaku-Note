@@ -18,6 +18,7 @@ export const SYNC_TABLES = {
   annotation: 'id',
   ink_text: 'id',
   task: 'id',
+  attendance: 'id',
   bookmark: 'id',
   quiz: 'id',
   question: 'id',

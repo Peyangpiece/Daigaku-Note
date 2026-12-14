@@ -1,4 +1,4 @@
-// 資料の本文から、締め切りらしい所の候補を集める（SPEC §8.6。窓口は ipc/tasks.js の task.suggest）。
+// 資料の本文から、締め切りらしい所の候補を集める（SPEC §8.7。窓口は ipc/tasks.js の task.suggest）。
 // 今の学期の授業（とフォルダの授業）の資料で、本文を読んであるもの（material_text）を見る。足したもの・無視したものは出さない
 import {findDeadlines} from '../shared/tasks.js';
 import {currentTerm} from '../shared/term.js';

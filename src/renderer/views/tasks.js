@@ -1,4 +1,4 @@
-// 課題と締め切り（SPEC §8.6）：ホームと授業の画面の「締め切り」のカード、足す・直す窓、資料から見つけた候補。
+// 課題と締め切り（SPEC §8.7）：ホームと授業の画面の「締め切り」のカード、足す・直す窓、資料から見つけた候補。
 // 課題は state.get の data.tasks。候補（task.suggest）は描いたあとに聞いて、カードの中に差し込む（本文を読むのに時間がかかるため）
 import {esc, confirmDialog, toast} from '../ui-kit.js';
 import {reload, state} from '../store.js';

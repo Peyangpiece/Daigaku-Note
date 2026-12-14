@@ -7,6 +7,7 @@ import {roundColorIndex} from '../../shared/skin.js';
 import {features} from '../../shared/profile.js';
 import {applyOrder} from '../../shared/arrange.js';
 import {tasksCard} from './tasks.js';
+import {attendancePanel} from './attendance.js';
 
 const SCOPE_LABEL = {term: '今学期のフォルダ', always: 'マイフォルダ'};
 export const scopeLabel = (c) => SCOPE_LABEL[c.scope] ?? SCOPE_LABEL.always;
@@ -153,5 +154,6 @@ export function renderFolder({data}, course) {
     </nav>
     ${quizArea ? `<section class="test-panel test-panel--folder" aria-label="このフォルダのクイズ">${quizArea}</section>` : ''}
     ${(data.tasks ?? []).some((t) => t.course_id === course.id) ? tasksCard(data, {courseId: course.id}) : ''}
+    ${course.weekday ? attendancePanel(data, course) : ''}
     <div class="round-notes round-notes--folder" data-sort-scope="course:${esc(course.id)}">${notes}<button type="button" class="round-note-add" data-action="sub-add" data-course-id="${esc(course.id)}" title="パソコンのフォルダの中にフォルダを作ります"><span aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span>付箋を足す</button></div>`;
 }

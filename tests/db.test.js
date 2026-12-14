@@ -6,7 +6,7 @@ import {normalizeTemplate} from '../src/shared/skin.js';
 
 test('マイグレーションが当たり、2 回当てても変わらない', async () => {
   const {db, applied} = await openDatabase(':memory:');
-  assert.deepEqual(applied, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]);
+  assert.deepEqual(applied, [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]);
   assert.deepEqual(migrate(db), []);
   const tables = db
     .prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name")
@@ -21,6 +21,7 @@ test('マイグレーションが当たり、2 回当てても変わらない', 
     'annotation',
     'ink_text',
     'task',
+    'attendance',
     'quiz',
     'question',
     'srs',
