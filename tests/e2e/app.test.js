@@ -626,6 +626,20 @@ test(
       );
       c = await win.evaluate(() => window.daigaku['state.get']().then((s) => s.attendance.length));
       assert.equal(c, classToday ? 1 : 0);
+      // 「直す」で、その場で授業の情報を開ける（時間割へ移らない）
+      await win.click('.att-panel .att-edit');
+      await win.waitForSelector('dialog.tt-edit[open]', {timeout: 30000});
+      assert.match(await win.evaluate(() => location.hash), /^#\/course\//);
+      await win.keyboard.press('Escape');
+      await win.waitForSelector('dialog.tt-edit', {state: 'detached', timeout: 30000});
+      // 付けていない回を、まとめて出席にする（確かめてから）
+      await win.click('.att-panel [data-att-bulk]');
+      await win.click('dialog.confirm-dialog[open] [value="ok"]');
+      await win.waitForSelector(
+        `.att-panel [data-att-date="${first}"][data-att-status="present"][aria-pressed="true"]`,
+        {timeout: 30000}
+      );
+      assert.equal(await win.locator('.att-panel [data-att-bulk]').count(), 0, '付けていない回がなくなる');
       assert.deepEqual(errors, [], '画面の例外なし');
     } finally {
       await app.close();

@@ -133,6 +133,7 @@ const INVOKE = [
   'task.suggest',
   'catalog.suggest',
   'attendance.set',
+  'attendance.setMany',
   'material.refetch',
   'sync.history',
   'annotation.memorize',

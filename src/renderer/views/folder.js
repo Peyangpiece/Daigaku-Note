@@ -75,8 +75,8 @@ export function renderFolderNew({data}, route) {
           ? `<label for="fn-name">フォルダの名前</label>
         <input class="input" id="fn-name" type="text" maxlength="80" placeholder="例：ゼミ・就活・資格の勉強・授業名" autocomplete="off">
         <div class="fn-class">
-          <label>担当教員（授業のとき）<input class="input" id="fn-teacher" maxlength="${TEACHER_MAX}" autocomplete="off"></label>
-          <label>教室（授業のとき）<input class="input" id="fn-room" maxlength="40" autocomplete="off"></label>
+          <label>担当教員（授業のとき）<input class="input" id="fn-teacher" maxlength="${TEACHER_MAX}" placeholder="例：山田 太郎" autocomplete="off"></label>
+          <label>教室（授業のとき）<input class="input" id="fn-room" maxlength="40" placeholder="例：3号館 201" autocomplete="off"></label>
         </div>
         <p class="muted">授業名を入れると、自分の授業と同じ大学の人が入れた授業を候補に出します。</p>`
           : `<p class="muted">パソコンのフォルダを、コピーせずに開きます。</p>

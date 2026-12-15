@@ -15,4 +15,14 @@ export function register({handle, ctx, repo}) {
     ctx.onAttendanceChanged?.(); // 出席を聞く知らせを組み直す
     return {attendance: r};
   });
+  // まとめて付ける（授業の画面の「付けていない回をまとめて出席にする」と、その取り消し）。status が null なら付けていない状態に戻す
+  handle('attendance.setMany', ({courseId, dates, status}) => {
+    const cid = id(courseId) ?? bad('この授業は見つかりませんでした');
+    if (!repo.get('course', cid)) bad('この授業は見つかりませんでした');
+    if (!Array.isArray(dates) || dates.length > 60 || !dates.every(validDate)) bad('日付が正しくありません');
+    if (status !== null && !STATUSES.includes(status)) bad('出席の種類が正しくありません');
+    for (const date of new Set(dates)) repo.setAttendance(cid, date, status);
+    ctx.onAttendanceChanged?.();
+    return {count: new Set(dates).size};
+  });
 }
