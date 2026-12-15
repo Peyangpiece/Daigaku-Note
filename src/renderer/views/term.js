@@ -2,6 +2,8 @@
 // 学期名は候補から選ぶか、自由に入力する（大学によって「1学期」「Fall」などがあるため）
 import {confirmDialog, esc, toast} from '../ui-kit.js';
 import {navigate, refresh, reload} from '../store.js';
+import {MINUTES_CHOICES} from '../../shared/attendance.js';
+import {minutesOf} from './attendance.js';
 import {TERM_LABELS, classDatesFor, defaultTermDates, overlapping} from '../../shared/term.js';
 import {WD, cleanCalendar, termCalendar} from '../../shared/calendar.js';
 
@@ -130,7 +132,8 @@ export function renderTerm({data}, route = '/settings/term') {
           : ''
       }</div>
     </section>
-    ${calendarSection(term, focusCal)}`;
+    ${calendarSection(term, focusCal)}
+    ${minutesSection(data)}`;
 }
 
 /** 下書きの授業回から、いまの入力の期間に入る並びを曜日ごとに選ぶ（shared/term.js の classDatesFor） */
@@ -270,3 +273,23 @@ function bind(term) {
       reload();
     };
 }
+
+/** 授業の長さ（どの学期にも共通。時限の開始からこの分のあとに出席を聞く。SPEC §8.8） */
+function minutesSection(data) {
+  const minutes = minutesOf(data);
+  return `<section class="card" style="max-width: 760px" aria-labelledby="tm-minutes-title">
+      <h3 id="tm-minutes-title">授業の長さ</h3>
+      <label class="tt-minutes">1 コマの長さ（授業が始まってからこの時間がたつと、出席を聞きます）
+        <select class="input" data-class-minutes>${MINUTES_CHOICES.map((m) => `<option value="${m}" ${m === minutes ? 'selected' : ''}>${m} 分</option>`).join('')}</select></label>
+    </section>`;
+}
+
+// 授業の長さはすぐ保存する
+document.addEventListener('change', async (e) => {
+  const el = e.target.closest?.('[data-class-minutes]');
+  if (!el) return;
+  const r = await api['settings.update']({patch: {classMinutes: Number(el.value)}});
+  if (r?.error) return toast('授業の長さを変えられませんでした', {error: true});
+  await reload();
+  toast(`授業の長さを ${el.value} 分にしました`);
+});

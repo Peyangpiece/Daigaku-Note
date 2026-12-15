@@ -879,8 +879,7 @@ button.search__hit:hover {
 }
 
 /* ---- 時間割（views/timetable.js。SPEC §8.8） ---- */
-.tt-wrap,
-.tt-list-wrap {
+.tt-wrap {
   overflow-x: auto;
   margin-bottom: var(--space-3);
 }
@@ -977,26 +976,52 @@ button.search__hit:hover {
   outline: 2px solid var(--danger-ink);
   outline-offset: -2px;
 }
-.tt-list {
+/* 曜日・時限が未定の授業（押すと入力の窓） */
+.tt-hint {
+  margin-top: 0;
+}
+.tt-unplaced__list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.tt-chip {
+  padding: 6px 12px;
+  border: 0;
+  border-left: 5px solid var(--tt-color, var(--c1));
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--tt-color, var(--c1)) 22%, var(--card));
+  box-shadow: var(--card-shadow);
+  color: var(--paper-ink);
+  font: inherit;
+  cursor: pointer;
+}
+.tt-chip:hover,
+.tt-chip:focus-visible {
+  box-shadow: var(--card-shadow-hover);
+}
+/* 授業の情報を入れる窓（openCourseEditor） */
+.tt-edit {
+  width: min(420px, 92vw);
+}
+.tt-edit__title {
+  margin: 0 0 var(--space-2);
+  padding-left: 10px;
+  border-left: 5px solid var(--tt-color, var(--c1));
+  overflow-wrap: anywhere;
+}
+.tt-edit .att-room,
+.tt-edit .att-limit {
   width: 100%;
-  border-collapse: collapse;
 }
-.tt-list th,
-.tt-list td {
-  padding: 6px 8px 6px 0;
-  text-align: left;
-  vertical-align: middle;
-}
-.tt-list thead th {
+.tt-edit__note {
+  display: block;
+  margin-top: 4px;
   font-size: var(--fs-small);
-  color: var(--paper-ink-weak);
-  font-weight: normal;
+  line-height: 1.5;
 }
-.tt-list tbody tr {
-  border-top: 1px dashed var(--line, rgba(0, 0, 0, 0.15));
-}
-.tt-list__name {
-  font-weight: 600;
+.tt-edit__foot .tt-edit__open {
+  margin-right: auto;
 }
 .tt-minutes {
   display: flex;
@@ -1006,9 +1031,6 @@ button.search__hit:hover {
 }
 .tt-minutes .input {
   width: auto;
-}
-.tt-setup .home-sec {
-  margin-top: 0;
 }
 
 /* ---- ホームの付箋：今日の出席・締め切り（home.js の homeNotes。右の列 .home__side に縦に重ねる） ---- */

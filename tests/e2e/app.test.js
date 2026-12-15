@@ -513,30 +513,38 @@ test(
       }, term);
       assert.match(courseId, /^[\w-]+$/, courseId);
       await win.evaluate(() => location.reload()); // IPC で入れた学期・フォルダを画面に読み直す
-      // 時間割：まだ置いていない。下の一覧で曜日・時限・教室・欠席できる回数を決める
-      await win.waitForSelector('.tt-list', {timeout: 30000});
+      // 時間割：まだ置いていない（未定の札）。札を押すと窓が開き、曜日・時限・教室・欠席できる回数を入れる
+      await win.waitForSelector(`.tt-chip[data-tt-edit="${courseId}"]`, {timeout: 30000});
       assert.equal(await win.locator('.tt-class').count(), 0);
-      await win.selectOption(`.tt-slot[data-course-id="${courseId}"]`, `${weekday}:1`);
-      await win.waitForSelector(`.tt-class[data-id="${courseId}"]`, {timeout: 30000});
-      await win.fill(`.att-room[data-course-id="${courseId}"]`, '3号館 201');
-      await win.press(`.att-room[data-course-id="${courseId}"]`, 'Tab');
-      await win.waitForFunction(() => document.querySelector('.tt-class__room')?.textContent === '3号館 201', null, {
-        timeout: 30000
-      });
-      assert.equal(
-        await win.getAttribute(`.att-limit[data-course-id="${courseId}"]`, 'placeholder'),
-        '4',
-        '空なら 15 回の 3 分の 1 未満'
-      );
-      await win.fill(`.att-limit[data-course-id="${courseId}"]`, '2');
-      await win.press(`.att-limit[data-course-id="${courseId}"]`, 'Tab');
+      assert.equal(await win.locator('[data-class-minutes]').count(), 0, '授業の長さは学期の設定へ');
+      await win.click(`.tt-chip[data-tt-edit="${courseId}"]`);
+      await win.waitForSelector('dialog.tt-edit[open]');
+      assert.equal(await win.getAttribute('.tt-edit .att-limit', 'placeholder'), '4', '空なら 15 回の 3 分の 1 未満');
+      await win.selectOption('.tt-edit .tt-slot', `${weekday}:1`);
+      await win.fill('.tt-edit .att-room', '3号館 201');
+      await win.click('.tt-edit button[value="ok"]');
+      await win.waitForSelector(`.tt-class[data-tt-edit="${courseId}"]`, {timeout: 30000});
+      assert.equal(await win.textContent('.tt-class__room'), '3号館 201');
+      assert.equal(await win.locator('.tt-chip').count(), 0);
+      // 表の授業を押すと、同じ窓で直せる（キャンセルなら変えない）
+      await win.click(`.tt-class[data-tt-edit="${courseId}"]`);
+      await win.waitForSelector('dialog.tt-edit[open]');
+      assert.equal(await win.inputValue('.tt-edit .att-room'), '3号館 201');
+      await win.fill('.tt-edit .att-limit', '2');
+      await win.click('.tt-edit button[value="ok"]');
       await win.waitForFunction(
         () => /欠席 0\/2/.test(document.querySelector('.tt-class__att')?.textContent ?? ''),
         null,
-        {
-          timeout: 30000
-        }
+        {timeout: 30000}
       );
+      assert.equal(await win.locator('dialog.tt-edit').count(), 0);
+      // 授業の長さは 設定 → 学期 で選ぶ（すぐ保存）
+      await win.evaluate(() => (location.hash = '#/settings/term'));
+      await win.waitForSelector('[data-class-minutes]', {timeout: 30000});
+      await win.selectOption('[data-class-minutes]', '100');
+      await win.waitForFunction(async () => (await window.daigaku['state.get']()).settings.classMinutes === 100, null, {
+        timeout: 30000
+      });
       let c = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.id === courseId);
       assert.deepEqual([c.weekday, c.period, c.room, c.absence_limit], [weekday, 1, '3号館 201', 2]);
       // ホームの「今日の出席」（今日が授業日のときだけ）
