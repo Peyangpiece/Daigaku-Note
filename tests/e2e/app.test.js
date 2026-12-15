@@ -513,6 +513,7 @@ test(
       }, term);
       assert.match(courseId, /^[\w-]+$/, courseId);
       await win.evaluate(() => location.reload()); // IPC で入れた学期・フォルダを画面に読み直す
+      let c;
       // 時間割：まだ置いていない（未定の札）。札を押すと窓が開き、曜日・時限・教室・欠席できる回数を入れる
       await win.waitForSelector(`.tt-chip[data-tt-edit="${courseId}"]`, {timeout: 30000});
       assert.equal(await win.locator('.tt-class').count(), 0);
@@ -538,6 +539,33 @@ test(
         {timeout: 30000}
       );
       assert.equal(await win.locator('dialog.tt-edit').count(), 0);
+      // 空いているマスを押すと、そこに授業を置ける：今の授業を移す・新しい授業を作って置く
+      const other = weekday === '月' ? '火' : '月';
+      await win.click(`[data-tt-place="${other}:2"]`);
+      await win.waitForSelector('dialog.tt-place[open]');
+      await win.click(`.tt-place__item[value="${courseId}"]`);
+      await win.waitForFunction((id) => document.querySelector(`[data-tt-place="${id}"]`) === null, `${other}:2`, {
+        timeout: 30000
+      });
+      c = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.id === courseId);
+      assert.deepEqual([c.weekday, c.period], [other, 2], '選んだ授業をそのマスへ移す');
+      await win.click(`[data-tt-place="${weekday}:1"]`); // 移したので元のマスは空き
+      await win.waitForSelector('dialog.tt-place[open]');
+      await win.click('.tt-place button[value="new"]');
+      await win.waitForSelector('dialog.confirm-dialog[open] input');
+      await win.fill('dialog.confirm-dialog[open] input', '統計学');
+      await win.press('dialog.confirm-dialog[open] input', 'Enter');
+      await win.waitForFunction(() => document.querySelectorAll('.tt-class').length === 2, null, {timeout: 30000});
+      const added = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.name === '統計学');
+      assert.deepEqual([added.weekday, added.period, added.kind], [weekday, 1, 'folder']);
+      // 元に戻す（このあとの出席の確かめは、もとの曜日・時限で）
+      await win.evaluate(
+        async ({courseId, addedId, weekday}) => {
+          await window.daigaku['course.update']({courseId: addedId, patch: {weekday: '', period: null}});
+          await window.daigaku['course.update']({courseId, patch: {weekday, period: 1}});
+        },
+        {courseId, addedId: added.id, weekday}
+      );
       // 授業の長さは 設定 → 学期 で選ぶ（すぐ保存）
       await win.evaluate(() => (location.hash = '#/settings/term'));
       await win.waitForSelector('[data-class-minutes]', {timeout: 30000});
@@ -545,7 +573,7 @@ test(
       await win.waitForFunction(async () => (await window.daigaku['state.get']()).settings.classMinutes === 100, null, {
         timeout: 30000
       });
-      let c = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.id === courseId);
+      c = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.id === courseId);
       assert.deepEqual([c.weekday, c.period, c.room, c.absence_limit], [weekday, 1, '3号館 201', 2]);
       // ホームの「今日の出席」（今日が授業日のときだけ）
       await win.evaluate(() => (location.hash = '#/'));
