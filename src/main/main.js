@@ -41,6 +41,7 @@ import {createNotifier} from './notify.js';
 import {createTaskNotifier} from './task-notify.js';
 import {retitleTasks} from './task-suggest.js';
 import {createAttendNotifier} from './attend-notify.js';
+import {createCatalogClient} from './course-catalog.js';
 import {createImporter} from './import-watch.js';
 import {asciiUserAgent} from './user-agent.js';
 
@@ -359,6 +360,8 @@ app.whenReady().then(async () => {
     // サーバーへの問い合わせは net.fetch（OS のプロキシの設定に従う）。支払いが済んだか・期限が近い証明の更新を、
     // 起動の少しあとと 6 時間ごとに聞く（つながらなければ次に回す）
     ctx.plan = createPlan({repo, fetch: (url, init) => net.fetch(url, init)});
+    // 同じ大学の授業の候補（SPEC §8.9）
+    ctx.catalog = createCatalogClient({repo, fetch: (url, init) => net.fetch(url, init), log: (m) => log.info(m)});
     const refreshPlan = () =>
       ctx.plan
         .refresh()

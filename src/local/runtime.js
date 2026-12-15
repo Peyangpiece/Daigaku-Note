@@ -4,6 +4,7 @@
 // （使えば「iPad ではできない」）。戻り：{repo, ctx, handlers}
 import {Repo} from '../main/db/repo.js';
 import {registerIpc} from '../main/ipc/index.js';
+import {createCatalogClient} from '../main/course-catalog.js';
 import {FileManager} from '../main/sync/files.js';
 import {createFolders} from '../main/folders.js';
 import {SqlJsDatabase} from '../shared/sqljs-db.js';
@@ -70,6 +71,8 @@ export function startLocal({SQL, bytes, db = null, log = console, onChange = () 
       })
     : null;
   ctx.local = true;
+  // 同じ大学の授業の候補（SPEC §8.9）：iPad のアプリの中から直接サーバーへ
+  ctx.catalog = createCatalogClient({repo, log: (m) => logger.info(m)});
   // 手書きの文字の読み取り（shared/ink-text.js）：iPad のアプリの中なら Apple の文字認識（ipad/ios/App/App/InkText.swift）
   const ink = globalThis.window?.Capacitor?.isNativePlatform?.() ? globalThis.window.Capacitor.Plugins?.InkText : null;
   if (ink) ctx.inkRecognize = async ({strokes}) => (await ink.recognize({strokes}))?.text ?? '';

@@ -84,6 +84,8 @@ export function register({handle, ctx, repo}) {
         bad('大学のサイトの URL を読めませんでした（例：https://www.example-u.ac.jp/）');
       repo.setSetting('profile.universityDomain', d);
     }
+    // 同じ大学の授業の候補（SPEC §8.9。既定はオン）
+    if (typeof patch.catalogShare === 'boolean') repo.setSetting('catalog.share', patch.catalogShare);
     // 授業資料の自動取り込み（ダウンロードの見張り。import-watch.js）
     let importChanged = isRole(patch.role); // 社会人には取り込みを使わせないので、人を変えたら見張りを始め直す
     if (typeof patch.importEnabled === 'boolean') {

@@ -28,6 +28,15 @@ class_name = "Registry"
 tag = "v2"
 new_sqlite_classes = ["Registry"]
 
+# 同じ大学の授業の候補（docs/SPEC.md §8.9）：大学のドメインごとに 1 つ
+[[durable_objects.bindings]]
+name = "CATALOG"
+class_name = "Catalog"
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["Catalog"]
+
 [[r2_buckets]]
 binding = "FILES"
 bucket_name = "palette-note-sync"

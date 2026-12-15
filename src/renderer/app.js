@@ -871,6 +871,13 @@ document.addEventListener('click', async (e) => {
         return navigate('/');
       }
       if (r.truncated) toast('ファイルが多いため、一部だけを表示しています（2000 件まで）', {error: true});
+      // 授業のとき：担当教員・教室（SPEC §8.9）
+      const teacher = document.getElementById('fn-teacher')?.value.trim() ?? '';
+      const room = document.getElementById('fn-room')?.value.trim() ?? '';
+      if (r.courseId && (teacher || room)) {
+        const u = await api['course.update']({courseId: r.courseId, patch: {teacher, room}});
+        if (u?.error) toast(u.error, {error: true});
+      }
       await reload();
       navigate(`/course/${r.courseId}`);
     } else if (action === 'folder-scan') {

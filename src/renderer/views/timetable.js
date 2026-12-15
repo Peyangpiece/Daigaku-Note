@@ -1,7 +1,9 @@
 // 時間割（SPEC §8.8。#/timetable）：今学期の授業と自分のフォルダを曜日・時限の表に。マスに教室と欠席の数。
 // 授業のマス（曜日・時限が未定の授業は表の下の札）を押すと、その授業の曜日・時限・教室・欠席できる回数を入れる窓が開く。
 // 授業の長さ（出席を聞く時刻）は 設定 → 学期 で選ぶ（views/term.js）
-import {esc, jaWrap, promptDialog, toast} from '../ui-kit.js';
+import {esc, jaWrap, toast} from '../ui-kit.js';
+import {attachCourseSuggest} from '../course-suggest.js';
+import {NAME_MAX, TEACHER_MAX} from '../../shared/course-catalog.js';
 import {navigate, reload, state} from '../store.js';
 import {folderShown} from './folder.js';
 import {limitInput, minutesOf, roomInput, summaryOf, todayOf} from './attendance.js';
@@ -71,6 +73,59 @@ export function renderTimetable({data}) {
     ${unplaced}`;
 }
 
+const teacherInput = (value = '') =>
+  `<input class="input tt-teacher" name="teacher" maxlength="${TEACHER_MAX}" placeholder="担当教員" value="${esc(value ?? '')}">`;
+
+/**
+ * 新しい授業を作って、そのマスに置く窓。授業名を入れると、自分の授業と同じ大学の候補を出し、選ぶと担当教員・教室も入れる。
+ * 作るのは今学期の自分のフォルダ（folder.create）。曜日・時限・教室・担当教員は course.update で
+ */
+export function openNewCourse(day, period) {
+  const d = document.createElement('dialog');
+  d.className = 'confirm-dialog tt-edit tt-new';
+  d.setAttribute('aria-labelledby', 'tt-new-title');
+  d.innerHTML = `<form method="dialog">
+      <h3 id="tt-new-title" class="tt-place__title">${day}曜 ${period}限に新しい授業</h3>
+      <label>授業名<input class="input tt-new__name" name="name" maxlength="${NAME_MAX}" required placeholder="例：管理会計"></label>
+      <label>担当教員${teacherInput()}</label>
+      <label>教室<input class="input att-room" name="room" maxlength="40" placeholder="教室"></label>
+      <p class="muted tt-edit__note">今学期の自分のフォルダを作ります。授業名を入れると、自分の授業と同じ大学の人が入れた授業を候補に出します。</p>
+      <div class="confirm-dialog__foot">
+        <button type="submit" class="btn" value="cancel" formnovalidate>キャンセル</button>
+        <button type="submit" class="btn btn--primary" value="ok">作って置く</button>
+      </div>
+    </form>`;
+  const f = d.querySelector('form');
+  const field = (name) => f.elements.namedItem(name);
+  const detach = attachCourseSuggest(field('name'), {
+    onPick: (e) => {
+      if (e.teacher) field('teacher').value = e.teacher;
+      if (e.room) field('room').value = e.room;
+    }
+  });
+  const leave = new AbortController();
+  window.addEventListener('hashchange', () => d.close('cancel'), {signal: leave.signal});
+  d.addEventListener('close', async () => {
+    leave.abort();
+    detach();
+    d.remove();
+    if (d.returnValue !== 'ok') return;
+    const name = field('name').value.trim();
+    if (!name) return;
+    const r = await window.daigaku['folder.create']({name, scope: 'term', mode: 'new'});
+    if (r?.error || !r?.courseId) return toast(r?.error ?? 'フォルダを作れませんでした', {error: true});
+    const u = await window.daigaku['course.update']({
+      courseId: r.courseId,
+      patch: {weekday: day, period, teacher: field('teacher').value, room: field('room').value}
+    });
+    if (u?.error) toast(u.error, {error: true});
+    await reload();
+  });
+  document.body.append(d);
+  d.showModal();
+  field('name').focus();
+}
+
 /** 曜日・時限の選択肢（「決めない」と、曜日だけ決まっている授業の今の値も） */
 function slotSelect(c) {
   const opts = [`<option value="">曜日を決めない</option>`];
@@ -96,6 +151,7 @@ export function openCourseEditor(courseId) {
       <h3 id="tt-edit-title" class="tt-edit__title" style="--tt-color: var(--c${c.color ?? 1})">${esc(c.name)}</h3>
       <label>曜日・時限${slotSelect(c)}</label>
       <label>教室${roomInput(c)}</label>
+      <label>担当教員${teacherInput(c.teacher)}</label>
       <label>欠席できる回数${limitInput(c, term)}
         <span class="muted tt-edit__note">空なら学期の回数の 3 分の 1 未満。超えそうになるとホーム・授業の画面と知らせで伝えます。</span></label>
       <div class="confirm-dialog__foot tt-edit__foot">
@@ -122,6 +178,7 @@ export function openCourseEditor(courseId) {
       weekday: weekday || '',
       period: period ? Number(period) : null,
       room: field('room').value,
+      teacher: field('teacher').value,
       absence_limit: field('limit').value === '' ? null : Number(field('limit').value)
     };
     const r = await window.daigaku['course.update']({courseId: c.id, patch});
@@ -169,18 +226,8 @@ export function openPlacePicker(day, period) {
     d.remove();
     const v = d.returnValue;
     if (!v || v === 'cancel') return;
-    let courseId = v;
-    if (v === 'new') {
-      const name = await promptDialog('新しい授業の名前（今学期の自分のフォルダを作ります）', {
-        ok: '作って置く',
-        placeholder: '例：管理会計',
-        maxlength: 80
-      });
-      if (!name?.trim()) return;
-      const r = await window.daigaku['folder.create']({name: name.trim(), scope: 'term', mode: 'new'});
-      if (r?.error || !r?.courseId) return toast(r?.error ?? 'フォルダを作れませんでした', {error: true});
-      courseId = r.courseId;
-    }
+    if (v === 'new') return openNewCourse(day, period);
+    const courseId = v;
     const r = await window.daigaku['course.update']({courseId, patch: {weekday: day, period}});
     if (r?.error) return toast(r.error, {error: true});
     await reload();

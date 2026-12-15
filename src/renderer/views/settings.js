@@ -228,6 +228,12 @@ export function renderSettings({data}, route = '/settings') {
             .join('')}</select></label>
           ${s.role === 'student' ? `<label>大学名<input class="input" id="st-univ" maxlength="60" placeholder="例：〇〇大学" value="${esc(s.university ?? '')}"></label><label>大学のサイトの URL<input class="input" id="st-univ-url" type="url" maxlength="300" placeholder="例：https://www.example-u.ac.jp/" value="${esc(s.universityDomain ? `https://${s.universityDomain}/` : '')}"></label>` : ''}
         </div>
+        ${
+          s.role === 'student'
+            ? `<label style="display:block; margin-top: var(--space-2)"><input type="checkbox" id="st-catalog" ${s.catalogShare ? 'checked' : ''}> 同じ大学の授業の候補を使う</label>
+        <p class="muted" style="margin: 2px 0 0">授業名を入れるとき、同じ大学の人が入れた授業名・担当教員・教室を候補に出します。代わりに、あなたが入れた授業名・担当教員・教室も、だれのものか分からない形で開発者のサーバーに送ります（2 人以上が同じものを入れたときだけ、ほかの人の候補に出ます）。${s.universityDomain ? '' : '大学のサイトの URL を入れると使えます。'}</p>`
+            : ''
+        }
         ${s.role ? `<p class="muted" style="margin: var(--space-2) 0 4px">使う機能（ホームに出すもの）</p>${USES[s.role].map(([k, l]) => `<label style="display:block"><input type="checkbox" data-st-use="${k}" ${s.uses.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}` : ''}
       </section>
       <section class="card"><h3>見た目</h3>
@@ -1047,6 +1053,7 @@ function bind() {
     );
   $('st-univ')?.addEventListener('change', (e) => save({university: e.target.value}));
   $('st-univ-url')?.addEventListener('change', (e) => save({universityUrl: e.target.value}));
+  $('st-catalog')?.addEventListener('change', (e) => save({catalogShare: e.target.checked}));
   // 授業資料の自動取り込み（v0.17.0）
   $('st-import-on')?.addEventListener('change', async (e) => {
     const on = e.target.checked;

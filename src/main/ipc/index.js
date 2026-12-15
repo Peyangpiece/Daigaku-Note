@@ -22,6 +22,7 @@ import * as cloudIpc from './cloud.js';
 import * as searchIpc from './search.js';
 import * as tasksIpc from './tasks.js';
 import * as attendanceIpc from './attendance.js';
+import * as catalogIpc from './catalog.js';
 
 export function registerIpc(ctx, {getWindow = () => null} = {}) {
   const {repo, registry, jobs, files, secrets, log, folders} = ctx;
@@ -77,7 +78,8 @@ export function registerIpc(ctx, {getWindow = () => null} = {}) {
     cloudIpc,
     searchIpc,
     tasksIpc,
-    attendanceIpc
+    attendanceIpc,
+    catalogIpc
   ])
     m.register(c);
 }

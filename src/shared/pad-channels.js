@@ -82,6 +82,7 @@ export const PAD_QUIET = new Set([
   'search.query',
   'task.list',
   'task.suggest',
+  'catalog.suggest',
   'sync.history',
   'annotation.memorize',
   'setup.detect',
