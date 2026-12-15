@@ -453,11 +453,26 @@ test(
       await win.fill('.task-dialog [name="title"]', ' ');
       await win.click('.task-dialog .btn--primary');
       await win.waitForSelector('.task-dialog__error:not([hidden])');
+      // 締め切りの日をすぐ選ぶ：「明日」で明日の日付が入る（日本時間）
+      await win.click('.task-dialog [data-due-quick="1"]');
+      const tomorrow = new Date(Date.now() + 9 * 3600e3 + 86400e3).toISOString().slice(0, 10);
+      assert.equal(await win.inputValue('.task-dialog [name="due"]'), tomorrow);
       await win.click('.task-dialog [data-cancel]');
-      // 済みにする：「済み」に移る
+      // 済みにする：「済み」に移る。すぐあとなら「元に戻す」で戻せる
+      const doneOf = async () =>
+        (await win.evaluate(() => window.daigaku['task.list']())).find((t) => t.id === mine.id).done_at;
       await win.click(`.task[data-task-id="${mine.id}"] .task__check`);
       await win.waitForSelector('.tasks__done', {timeout: 30000});
-      assert.ok((await win.evaluate(() => window.daigaku['task.list']())).find((t) => t.id === mine.id).done_at);
+      assert.ok(await doneOf());
+      await win.click('.toast__action');
+      await win.waitForFunction(
+        async (id) => !(await window.daigaku['task.list']()).find((t) => t.id === id).done_at,
+        mine.id,
+        {timeout: 30000}
+      );
+      await win.click(`.task[data-task-id="${mine.id}"] .task__check`);
+      await win.waitForSelector('.tasks__done', {timeout: 30000});
+      assert.ok(await doneOf());
       // 授業の画面にも、その授業の課題を出す
       await win.evaluate(
         (cid) => (location.hash = `#/course/${cid}`),
@@ -469,6 +484,17 @@ test(
         1,
         'この授業（フォルダ）の課題だけ（授業を選ばずに足した課題は出さない）'
       );
+      // さがす：Enter で探した言葉を覚え、欄を空にすると「最近さがした言葉」に出る。押すとその言葉でさがす
+      await win.evaluate(() => (location.hash = '#/search'));
+      await win.waitForSelector('#search-q', {timeout: 30000});
+      await win.fill('#search-q', 'Deadline');
+      await win.press('#search-q', 'Enter');
+      await win.waitForSelector('.search__item', {timeout: 30000});
+      await win.fill('#search-q', '');
+      await win.waitForSelector('[data-search-recent="Deadline"]', {timeout: 30000});
+      await win.click('[data-search-recent="Deadline"]');
+      await win.waitForSelector('.search__item', {timeout: 30000});
+      assert.equal(await win.inputValue('#search-q'), 'Deadline');
       assert.deepEqual(errors, [], '画面の例外なし');
     } finally {
       await app.close();

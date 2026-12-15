@@ -761,6 +761,12 @@ button.search__hit:hover {
 .task-dialog__row label {
   flex: 1;
 }
+.task-dialog__quick {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin: calc(var(--space-1) * -0.5) 0 var(--space-2);
+}
 .task-dialog__error {
   margin: 0 0 var(--space-2);
   color: var(--danger-ink);
@@ -1217,4 +1223,16 @@ button.search__hit:hover {
 }
 .att-where {
   margin: 0 0 var(--space-1);
+}
+
+/* さがす：最近さがした言葉（v0.42.3） */
+.search__recent {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin-bottom: var(--space-2);
+}
+.search__recent-clear {
+  font-size: var(--fs-small);
 }

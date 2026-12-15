@@ -12,6 +12,31 @@ const st = {q: '', result: null, seq: 0, timer: 0, poll: 0};
 export function searchFor(q) {
   st.q = String(q ?? '').slice(0, 200);
   st.result = null;
+  remember(st.q);
+}
+
+// 最近さがした言葉（この端末だけ。Enter で探したときと、結果を開いたときに覚える。打ちかけの言葉は覚えない）
+const RECENT_KEY = 'search.recent';
+const RECENT_MAX = 8;
+function recent() {
+  try {
+    const v = JSON.parse(localStorage.getItem(RECENT_KEY) ?? '[]');
+    return Array.isArray(v) ? v.filter((x) => typeof x === 'string').slice(0, RECENT_MAX) : [];
+  } catch {
+    return [];
+  }
+}
+function remember(q) {
+  const t = String(q ?? '').trim();
+  if (!t) return;
+  try {
+    localStorage.setItem(RECENT_KEY, JSON.stringify([t, ...recent().filter((x) => x !== t)].slice(0, RECENT_MAX)));
+  } catch {}
+}
+function recentHtml() {
+  const list = recent();
+  if (!list.length) return '';
+  return `<div class="search__recent"><span class="muted">最近さがした言葉</span>${list.map((q) => `<button type="button" class="btn btn--small" data-search-recent="${esc(q)}">${esc(q)}</button>`).join('')}<button type="button" class="link search__recent-clear" data-search-recent-clear>履歴を消す</button></div>`;
 }
 
 const mark = (h) => `${esc(h.before)}<mark>${esc(h.match)}</mark>${esc(h.after)}`;
@@ -20,7 +45,7 @@ function resultsHtml(r) {
   if (!r) return '<p class="muted">さがしています…</p>';
   if (r.error) return `<p class="error-text">${esc(r.error)}</p>`;
   if (!r.terms.length)
-    return '<p class="muted">資料の名前・本文・書き込んだ文字・手書きの文字・回のメモを、授業をまたいでさがします。言葉を空白で区切ると、すべてを含むものをさがします。</p>';
+    return `${recentHtml()}<p class="muted">資料の名前・本文・書き込んだ文字・手書きの文字・回のメモを、授業をまたいでさがします。言葉を空白で区切ると、すべてを含むものをさがします。</p>`;
   const reading = r.pending
     ? `<p class="muted search__reading" role="status">資料の本文を読んでいます（あと ${r.pending} 件）。読み終わると結果が増えます。</p>`
     : r.inkPending
@@ -114,7 +139,24 @@ export function mountSearch(view, {fresh}) {
   view.querySelector('[data-search-form]').addEventListener('submit', (e) => {
     e.preventDefault();
     clearTimeout(st.timer);
+    remember(st.q);
     run();
+  });
+  // 結果を開いたら、その言葉を覚える。最近の言葉を押すと、その言葉でさがす
+  view.querySelector('#search-results').addEventListener('click', (e) => {
+    const r = e.target.closest('[data-search-recent]');
+    if (r) {
+      st.q = input.value = r.dataset.searchRecent;
+      clearTimeout(st.timer);
+      return run();
+    }
+    if (e.target.closest('[data-search-recent-clear]')) {
+      try {
+        localStorage.removeItem(RECENT_KEY);
+      } catch {}
+      return run();
+    }
+    if (e.target.closest('.search__item button, .search__item [data-action]')) remember(st.q);
   });
   if (fresh) {
     input.focus();

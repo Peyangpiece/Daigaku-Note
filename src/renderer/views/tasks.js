@@ -7,11 +7,13 @@ import {
   NOTE_MAX,
   TASK_KINDS,
   TITLE_MAX,
+  addDays,
   arrangeTasks,
   decodeEntities,
   dueLabel
 } from '../../shared/tasks.js';
 import {todayJst} from '../../shared/schedule.js';
+import {classDates, termFor} from '../../shared/attendance.js';
 
 const api = window.daigaku;
 const OPEN_MAX = 8; // ホームに並べる数（ほかは「ほか N 件」で開く）
@@ -128,6 +130,9 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
         <label>締め切りの日<input class="input" type="date" name="due" required></label>
         <label>時刻（なくてもよい）<input class="input" type="time" name="due_time"></label>
       </div>
+      <div class="task-dialog__quick" role="group" aria-label="締め切りの日をすぐ選ぶ">
+        <button type="button" class="btn btn--small" data-due-quick="0">今日</button><button type="button" class="btn btn--small" data-due-quick="1">明日</button><button type="button" class="btn btn--small" data-due-quick="7">1 週間後</button><button type="button" class="btn btn--small" data-due-quick="class" hidden>次の授業の日</button>
+      </div>
       <label>種類<select class="input" name="kind">${TASK_KINDS.map((k) => `<option value="${k}">${esc(KIND_LABEL[k])}</option>`).join('')}</select></label>
       <label>メモ<textarea class="input" name="note" rows="3" maxlength="${NOTE_MAX}" placeholder="提出先・字数など"></textarea></label>
       <p class="task-dialog__error" role="alert" hidden></p>
@@ -140,6 +145,27 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
   f.due_time.value = t.due_time ?? '';
   f.kind.value = t.kind ?? 'report';
   f.note.value = t.note ?? '';
+  // 締め切りの日をすぐ選ぶ：今日・明日・1 週間後と、授業を選んでいれば「次の授業の日」（授業で出た課題は次の授業までが多い）
+  const nextClass = () => {
+    const c = data.courses.find((x) => x.id === f.course_id.value);
+    const today = todayJst();
+    return classDates(c, termFor(c, data.terms ?? [], today)).find((x) => x > today) ?? null;
+  };
+  const classBtn = d.querySelector('[data-due-quick="class"]');
+  const showClass = () => {
+    const n = nextClass();
+    classBtn.hidden = !n;
+    if (n) classBtn.textContent = `次の授業の日（${Number(n.slice(5, 7))}月${Number(n.slice(8))}日）`;
+  };
+  showClass();
+  f.course_id.addEventListener('change', showClass);
+  d.querySelector('.task-dialog__quick').addEventListener('click', (e) => {
+    const b = e.target.closest('[data-due-quick]');
+    if (!b) return;
+    const v = b.dataset.dueQuick;
+    const due = v === 'class' ? nextClass() : addDays(todayJst(), Number(v));
+    if (due) f.due.value = due;
+  });
   const err = d.querySelector('.task-dialog__error');
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); // Enter でも「足す」（キャンセルは type=button）
@@ -189,7 +215,18 @@ document.addEventListener('click', async (e) => {
   if (act === 'done' && task) {
     const r = await api['task.done']({id: task.id, done: el.checked});
     if (r?.error) return toast(r.error, {error: true});
-    if (el.checked) toast(`「${task.title}」を済みにしました`);
+    // 済みにしたら、すぐあとなら「元に戻す」で戻せる（押しまちがい）
+    if (el.checked)
+      toast(`「${task.title}」を済みにしました`, {
+        action: {
+          label: '元に戻す',
+          run: async () => {
+            const u = await api['task.done']({id: task.id, done: false});
+            if (u?.error) return toast(u.error, {error: true});
+            await changed();
+          }
+        }
+      });
     return changed();
   }
   const li = el.closest('[data-suggest-index]');
