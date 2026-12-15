@@ -106,7 +106,7 @@ export function folderCard(course, {today = false, data = null, skin = null, edi
 }
 
 /** 今日の復習の入口：問題があるときだけ、授業の上に出す（上のボタンの数だけでは気づきにくいため） */
-/** 今日の出席と締め切りを、付箋にして横に並べる（それぞれ幅の半分。狭い画面では縦に） */
+/** 今日の出席と締め切りの付箋（右の列に縦に重ねる。layout.css の .home__side） */
 function homeNotes(...notes) {
   const list = notes.filter(Boolean);
   return list.length ? `<div class="home-notes">${list.join('')}</div>` : '';
@@ -303,23 +303,28 @@ export function renderHome({data, progress}) {
   const searchBar = anyMaterial
     ? `<form class="home-search" role="search" data-search-form="home"><input class="input home-search__input" type="search" name="q" maxlength="200" autocomplete="off" placeholder="資料をさがす（名前・本文・書き込み）" aria-label="資料をさがす"><button type="submit" class="btn btn--small">さがす</button></form>`
     : '';
+  // 右の列：要確認・今日の出席・締め切りの付箋を縦に重ねる（フォルダの右。狭い画面ではフォルダの上）
+  const notes = homeNotes(
+    todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))]),
+    (data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''
+  );
+  const side =
+    attention.length || notes
+      ? `<div class="home__side">${attention.length ? `<aside class="sticky attention" style="--sticky-color: var(--c2)" aria-labelledby="attention-title"><strong id="attention-title">要確認</strong><ul>${attention.join('')}</ul></aside>` : ''}${notes}</div>`
+      : '';
   return `
     ${stickerLayer(skinOf(data).stickers, 'home', data)}
-    <div class="home${attention.length ? ' home--attention' : ''}">
-      ${attention.length ? `<aside class="sticky attention" style="--sticky-color: var(--c2)" aria-labelledby="attention-title"><strong id="attention-title">要確認</strong><ul>${attention.join('')}</ul></aside>` : ''}
+    <div class="home${side ? ' home--side' : ''}">
       <div class="home__main">
       ${searchBar}
       ${top}
       ${importsPanel(data)}
       ${reviewEntry(data)}
-      ${homeNotes(
-        todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))]),
-        (data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''
-      )}
       ${tip}
       ${foldersFirst ? myFolders : ''}
       ${classes}
       ${foldersFirst ? '' : myFolders}
       </div>
+      ${side}
     </div>`;
 }
