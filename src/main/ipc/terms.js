@@ -1,6 +1,7 @@
 // IPC の窓口：学期・授業・回（term.*・course.update・round.add・round.update）。index.js が register を呼ぶ（SPEC §12・DESIGN-M0 §4）
 import {dialog} from 'electron';
 import {LIMIT_MAX, ROOM_MAX} from '../../shared/attendance.js';
+import {TEACHER_MAX} from '../../shared/course-catalog.js';
 import {promises as fsp} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -92,6 +93,9 @@ export function register({handle, ctx, repo, files, getWindow}) {
     }
     // 時間割（SPEC §8.8）：教室と、欠席できる回数（null は既定の 3 分の 1 未満）
     if (patch.room !== undefined) allowed.room = (str(patch.room, 200) ?? '').trim().slice(0, ROOM_MAX) || null;
+    // 担当教員（SPEC §8.9）
+    if (patch.teacher !== undefined)
+      allowed.teacher = (str(patch.teacher, 200) ?? '').trim().slice(0, TEACHER_MAX) || null;
     if (patch.absence_limit !== undefined) {
       const n = patch.absence_limit;
       if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= LIMIT_MAX))
@@ -110,6 +114,8 @@ export function register({handle, ctx, repo, files, getWindow}) {
     const course = repo.updateCourse(cid, allowed);
     if (allowed.weekday) syncRoundDates(repo, course.term_id); // 曜日を変えたら回の日付もその曜日の授業回に
     if ('weekday' in allowed || 'absence_limit' in allowed) ctx.onAttendanceChanged?.(); // 出席を聞く知らせを組み直す
+    // 同じ大学の授業の候補（SPEC §8.9）：教室・担当教員・名前を変えたら、その組を送る（待たない）
+    if ('room' in allowed || 'teacher' in allowed || patch.name !== undefined) void ctx.catalog?.submit(course);
     return {course};
   });
 

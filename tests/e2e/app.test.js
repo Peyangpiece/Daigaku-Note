@@ -552,12 +552,25 @@ test(
       await win.click(`[data-tt-place="${weekday}:1"]`); // 移したので元のマスは空き
       await win.waitForSelector('dialog.tt-place[open]');
       await win.click('.tt-place button[value="new"]');
-      await win.waitForSelector('dialog.confirm-dialog[open] input');
-      await win.fill('dialog.confirm-dialog[open] input', '統計学');
-      await win.press('dialog.confirm-dialog[open] input', 'Enter');
+      await win.waitForSelector('dialog.tt-new[open]');
+      // 授業名を入れると候補が出る（大学のサイトがないので自分の授業だけ）。選ぶと教室も入る
+      await win.locator('.tt-new__name').pressSequentially('管理');
+      await win.waitForSelector('.tt-new .cs-item', {timeout: 10000});
+      assert.match(await win.textContent('.tt-new .cs-item'), /管理会計.*3号館 201.*自分の授業/);
+      await win.keyboard.press('ArrowDown');
+      await win.keyboard.press('Enter'); // 候補を選ぶ（窓は閉じない）
+      assert.equal(await win.inputValue('.tt-new__name'), '管理会計');
+      assert.equal(await win.inputValue('.tt-new .att-room'), '3号館 201');
+      assert.equal(await win.locator('dialog.tt-new[open]').count(), 1);
+      await win.fill('.tt-new__name', '統計学');
+      await win.fill('.tt-new .tt-teacher', '田中 一郎');
+      await win.click('.tt-new button[value="ok"]');
       await win.waitForFunction(() => document.querySelectorAll('.tt-class').length === 2, null, {timeout: 30000});
       const added = (await win.evaluate(() => window.daigaku['state.get']())).courses.find((x) => x.name === '統計学');
-      assert.deepEqual([added.weekday, added.period, added.kind], [weekday, 1, 'folder']);
+      assert.deepEqual(
+        [added.weekday, added.period, added.kind, added.teacher, added.room],
+        [weekday, 1, 'folder', '田中 一郎', '3号館 201']
+      );
       // 元に戻す（このあとの出席の確かめは、もとの曜日・時限で）
       await win.evaluate(
         async ({courseId, addedId, weekday}) => {

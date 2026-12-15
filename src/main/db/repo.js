@@ -71,6 +71,7 @@ export const COLUMNS = {
     'sticker_mode',
     'room',
     'absence_limit',
+    'teacher',
     'created_at',
     'updated_at'
   ],

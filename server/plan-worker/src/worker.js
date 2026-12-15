@@ -12,12 +12,15 @@ import {
   createSyncAccount,
   errorResponse,
   handleAccount,
+  json as corsJson,
   planVerifier,
   preflight,
   routeOf
 } from './sync.js';
 import {createRegistry, monthOf, prevMonth} from './registry.js';
 import {accessVerifier, createAdmin} from './admin.js';
+import {createCatalog} from './catalog.js';
+import {SUBMIT_MAX, validClient, validDomain} from '../../../src/shared/course-catalog.js';
 import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../../../src/shared/plan.js';
 import ADMIN_HTML from './admin/index.html';
 import ADMIN_JS from './admin/app.js';
@@ -92,6 +95,39 @@ export class Registry extends DurableObject {
     const fn = this.registry[name];
     if (typeof fn !== 'function') throw new Error(`no such method: ${name}`);
     return fn(...args);
+  }
+}
+
+/** 同じ大学の授業の候補（docs/SPEC.md §8.9）。大学のサイトのドメインごとに 1 つ */
+export class Catalog extends DurableObject {
+  call(name, ...args) {
+    this.catalog ??= createCatalog({sql: this.ctx.storage.sql});
+    const fn = this.catalog[name];
+    if (typeof fn !== 'function') throw new Error(`no such method: ${name}`);
+    return fn(...args);
+  }
+}
+
+/** 候補の口：POST /catalog/submit {domain, client, entries}・GET /catalog/suggest?domain=…&q=… */
+async function catalog(request, env) {
+  if (request.method === 'OPTIONS') return preflight();
+  try {
+    const url = new URL(request.url);
+    const isSubmit = request.method === 'POST' && url.pathname === '/catalog/submit';
+    const isSuggest = request.method === 'GET' && url.pathname === '/catalog/suggest';
+    if (!isSubmit && !isSuggest) throw new HttpError(404, 'not found');
+    const body = isSubmit ? await request.json().catch(() => ({})) : {};
+    const domain = String((isSubmit ? body.domain : url.searchParams.get('domain')) ?? '').toLowerCase();
+    if (!validDomain(domain)) throw new HttpError(400, '大学のドメインが違います');
+    // 確かめはここで（Durable Object の中で投げた HttpError は、外では 500 になるため）
+    if (isSubmit && !validClient(body.client)) throw new HttpError(400, '端末の番号が違います');
+    if (isSubmit && (!Array.isArray(body.entries) || body.entries.length > SUBMIT_MAX))
+      throw new HttpError(400, '組の数が多すぎます');
+    const stub = env.CATALOG.get(env.CATALOG.idFromName(domain));
+    if (isSubmit) return corsJson(await stub.call('submit', {client: body.client, entries: body.entries}));
+    return corsJson(await stub.call('suggest', String(url.searchParams.get('q') ?? '')));
+  } catch (e) {
+    return errorResponse(e);
   }
 }
 
@@ -251,6 +287,7 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/sync/')) return sync(request, env);
+    if (url.pathname.startsWith('/catalog/')) return catalog(request, env);
     if (url.pathname === '/admin' || url.pathname.startsWith('/admin/')) return (await adminOf(env)).fetch(request);
     // アプリが招待コードを止められていないか確かめる（1 日に 1 度）
     if (url.pathname === '/code/status' && request.method === 'POST') {

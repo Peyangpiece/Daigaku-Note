@@ -151,6 +151,7 @@ export function register({handle, ctx, repo}) {
         uses: repo.getSetting('profile.uses', []), // 使い方（profile.js の USES の鍵）
         university: repo.getSetting('profile.university', ''),
         universityDomain: repo.getSetting('profile.universityDomain', ''), // 大学のサイトの組織のドメイン（例 aichi-edu.ac.jp）
+        catalogShare: repo.getSetting('catalog.share', true) !== false, // 同じ大学の授業の候補（SPEC §8.9）
         // 授業資料の自動取り込み（import-watch.js）：オンか・聞くか自動か・足したサイト・振り分け待ちの数
         import: {
           enabled: repo.getSetting('import.enabled', false) === true,

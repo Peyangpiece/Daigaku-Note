@@ -8,6 +8,8 @@ import {features} from '../../shared/profile.js';
 import {applyOrder} from '../../shared/arrange.js';
 import {tasksCard} from './tasks.js';
 import {attendancePanel} from './attendance.js';
+import {attachCourseSuggest} from '../course-suggest.js';
+import {TEACHER_MAX} from '../../shared/course-catalog.js';
 
 const SCOPE_LABEL = {term: '今学期のフォルダ', always: 'マイフォルダ'};
 export const scopeLabel = (c) => SCOPE_LABEL[c.scope] ?? SCOPE_LABEL.always;
@@ -46,6 +48,18 @@ function eachChoice(data) {
 
 /** /folder-new?mode=new|link */
 export function renderFolderNew({data}, route) {
+  // 新しいフォルダの名前に、授業の候補を付ける（SPEC §8.9）。選ぶと担当教員・教室も入れる
+  queueMicrotask(() => {
+    const name = document.getElementById('fn-name');
+    if (!name || name.dataset.suggest || !document.getElementById('fn-teacher')) return;
+    name.dataset.suggest = '1';
+    attachCourseSuggest(name, {
+      onPick: (e) => {
+        if (e.teacher) document.getElementById('fn-teacher').value = e.teacher;
+        if (e.room) document.getElementById('fn-room').value = e.room;
+      }
+    });
+  });
   const mode = new URLSearchParams(route.split('?')[1] ?? '').get('mode') === 'link' ? 'link' : 'new';
   // 学期がまだなければ（LMS をつながずに使い始めたとき）、メインが今日の日付から仮の学期を作る
   const noTerm = !data.terms.length;
@@ -59,7 +73,12 @@ export function renderFolderNew({data}, route) {
       ${
         mode === 'new'
           ? `<label for="fn-name">フォルダの名前</label>
-        <input class="input" id="fn-name" type="text" maxlength="80" placeholder="例：ゼミ・就活・資格の勉強" autocomplete="off">`
+        <input class="input" id="fn-name" type="text" maxlength="80" placeholder="例：ゼミ・就活・資格の勉強・授業名" autocomplete="off">
+        <div class="fn-class">
+          <label>担当教員（授業のとき）<input class="input" id="fn-teacher" maxlength="${TEACHER_MAX}" autocomplete="off"></label>
+          <label>教室（授業のとき）<input class="input" id="fn-room" maxlength="40" autocomplete="off"></label>
+        </div>
+        <p class="muted">授業名を入れると、自分の授業と同じ大学の人が入れた授業を候補に出します。</p>`
           : `<p class="muted">パソコンのフォルダを、コピーせずに開きます。</p>
         ${eachChoice(data)}
         <label for="fn-name">パレットノートでの名前</label>

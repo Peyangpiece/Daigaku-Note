@@ -1139,3 +1139,53 @@ button.search__hit:hover {
   flex-direction: column;
   align-items: flex-start;
 }
+
+/* ---- 授業名の候補（course-suggest.js。SPEC §8.9） ---- */
+.cs-list {
+  margin: 4px 0 0;
+  padding: 4px;
+  list-style: none;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius-m);
+  background: var(--card);
+  box-shadow: var(--card-shadow);
+  max-height: 260px;
+  overflow-y: auto;
+}
+.cs-item {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  padding: 6px 8px;
+  border-radius: var(--radius-s);
+  cursor: pointer;
+}
+.cs-item:hover,
+.cs-item[aria-selected='true'] {
+  background: color-mix(in srgb, var(--paper-ink) 7%, transparent);
+}
+.cs-item__name {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.cs-item__sub {
+  grid-column: 1;
+  color: var(--paper-ink-weak);
+  font-size: var(--fs-small);
+}
+.cs-item__from {
+  grid-column: 2;
+  grid-row: 1;
+  color: var(--paper-ink-weak);
+  font-size: var(--fs-small);
+  white-space: nowrap;
+}
+.fn-class {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.att-where {
+  margin: 0 0 var(--space-1);
+}
