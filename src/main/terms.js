@@ -7,6 +7,7 @@ import {promises as fsp} from 'node:fs';
 import {defaultTermDates, termFolder, termId, termRoundDates} from '../shared/term.js';
 import {cleanCalendar, cleanClassDates} from '../shared/calendar.js';
 import {PERIOD_PRESETS, todayJst} from '../shared/schedule.js';
+import {cleanPeriods} from '../shared/attendance.js';
 import {roundFolderName} from '../shared/naming.js';
 
 export const ROUNDS = [15, 14, 8, 7];
@@ -45,11 +46,7 @@ export async function saveTerm({repo, rootDir}, input) {
       ? Number(input.rounds)
       : 15;
   const periods =
-    input.preset && PERIOD_PRESETS[input.preset]
-      ? PERIOD_PRESETS[input.preset]
-      : input.periods && typeof input.periods === 'object'
-        ? input.periods
-        : null;
+    input.preset && PERIOD_PRESETS[input.preset] ? PERIOD_PRESETS[input.preset] : cleanPeriods(input.periods);
   // 学年暦：休講日（日付の配列）と振替授業日（{date, weekday}）。形の悪いものは捨てる
   const {holidays, swaps} = cleanCalendar({holidays: input.holidays, swaps: input.swaps});
   // 学年暦の授業回（曜日ごとの第 1 回〜最終回の日）。あれば回の日付はこれをそのまま使う

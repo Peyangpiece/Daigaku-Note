@@ -306,3 +306,22 @@
 .home-sync__log {
   white-space: nowrap;
 }
+
+/* 学期の設定：各時限の開始時刻（1〜7 限。v0.42.2） */
+.tm-periods {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-2) 0 0;
+  border: 0;
+}
+.tm-periods legend {
+  padding: 0;
+  margin-bottom: var(--space-1);
+}
+.tm-period {
+  display: grid;
+  gap: 2px;
+  font-size: var(--fs-small);
+}

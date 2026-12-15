@@ -168,6 +168,12 @@ export async function scanDownloads({quietNoTerm = false} = {}) {
   );
 }
 
+/** 'YYYY-MM-DD' を「2026年10月1日」に（読みやすく） */
+const jaDate = (d) => {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(d ?? '');
+  return m ? `${m[1]}年${Number(m[2])}月${Number(m[3])}日` : esc(d ?? '');
+};
+
 /** ブラウザの準備の状態。技術的な文言は「くわしく」の中へ */
 export function browserState(b) {
   if (b?.state === 'ready') return '用意できています';
@@ -261,7 +267,7 @@ export function renderSettings({data}, route = '/settings') {
       ${
         f.terms
           ? `<section class="card"><h3>学期</h3>
-        ${data.terms.length ? `<ul style="padding-left: 1.2em">${data.terms.map((t) => `<li>${t.year} ${esc(t.label)} <span class="muted">${esc(t.start_date)}〜${esc(t.end_date)}・${t.rounds} 回${t.periods_json ? '' : '・時限の時刻なし'}</span></li>`).join('')}</ul>` : '<p class="muted">学期がありません。</p>'}
+        ${data.terms.length ? `<ul style="padding-left: 1.2em">${data.terms.map((t) => `<li>${t.year} ${esc(t.label)} <span class="muted">${jaDate(t.start_date)}〜${jaDate(t.end_date)}・${t.rounds} 回${t.periods_json ? '' : '・<b>時限の時刻が未設定</b>（決めると、時間割に時刻が出て、授業のあとに出席を聞けます）'}</span></li>`).join('')}</ul>` : '<p class="muted">学期がありません。</p>'}
         <button class="btn" data-action="nav" data-route="/settings/term">${data.terms.length ? '学期を編集' : '学期を設定'}</button>
       </section>`
           : ''

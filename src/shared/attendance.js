@@ -11,6 +11,19 @@ export const DEFAULT_MINUTES = 90;
 export const MINUTES_CHOICES = [60, 75, 90, 95, 100, 105, 110, 120];
 export const LIMIT_MAX = 30;
 export const ROOM_MAX = 40;
+// 時限は 1〜7 限（course.update の period と同じ範囲）
+export const PERIOD_COUNT = 7;
+
+/** 時限の開始時刻 {1: 'HH:MM', …} を整える（1〜7 限・正しい時刻だけ残す）。1 つもなければ null */
+export function cleanPeriods(p) {
+  if (!p || typeof p !== 'object') return null;
+  const out = {};
+  for (let i = 1; i <= PERIOD_COUNT; i++) {
+    const v = p[i];
+    if (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v)) out[i] = v;
+  }
+  return Object.keys(out).length ? out : null;
+}
 
 /** 欠席できる回数の既定：回数の 3 分の 1 未満（15 回なら 4 回まで。5 回で 3 分の 1 になる） */
 export const defaultLimit = (rounds = 15) => Math.max(0, Math.ceil((Number(rounds) || 15) / 3) - 1);

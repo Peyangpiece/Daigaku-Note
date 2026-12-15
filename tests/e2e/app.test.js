@@ -582,6 +582,19 @@ test(
       // 授業の長さは 設定 → 学期 で選ぶ（すぐ保存）
       await win.evaluate(() => (location.hash = '#/settings/term'));
       await win.waitForSelector('[data-class-minutes]', {timeout: 30000});
+      // 時限の時刻：型を選ぶと欄に入り、1 つずつ直して保存できる
+      await win.selectOption('#tm-preset', '90分・9:00開始・休み15分');
+      assert.equal(await win.inputValue('#tm-p2'), '10:45');
+      await win.fill('#tm-p1', '08:50');
+      await win.click('[data-tm-save]');
+      await win.waitForFunction(
+        async () =>
+          (await window.daigaku['state.get']()).terms.some((t) => JSON.parse(t.periods_json ?? '{}')[1] === '08:50'),
+        null,
+        {timeout: 30000}
+      );
+      await win.evaluate(() => (location.hash = '#/settings/term'));
+      await win.waitForSelector('[data-class-minutes]', {timeout: 30000});
       await win.selectOption('[data-class-minutes]', '100');
       await win.waitForFunction(async () => (await window.daigaku['state.get']()).settings.classMinutes === 100, null, {
         timeout: 30000

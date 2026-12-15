@@ -8,6 +8,7 @@ import {openDatabase} from '../src/main/db/db.js';
 import {Repo} from '../src/main/db/repo.js';
 import {
   attendPlan,
+  cleanPeriods,
   classDates,
   classTime,
   defaultLimit,
@@ -202,4 +203,14 @@ test('iPad の知らせ：課題と出席をいっしょに預け、前に預け
   repo.setAttendance('C1', '2026-12-14', 'absent');
   pending = [];
   assert.equal((await pad.refresh()).scheduled, 0);
+});
+
+test('時限の時刻：1〜7 限の正しい時刻だけ残す。1 つもなければ null（学期の設定で自分で入れる）', () => {
+  assert.deepEqual(cleanPeriods({1: '09:00', 2: '25:00', 3: '13:5', 4: '14:45', 8: '18:00', x: '10:00'}), {
+    1: '09:00',
+    4: '14:45'
+  });
+  assert.equal(cleanPeriods({1: '', 2: ''}), null);
+  assert.equal(cleanPeriods(null), null);
+  assert.equal(cleanPeriods('09:00'), null);
 });
