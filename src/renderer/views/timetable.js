@@ -1,7 +1,7 @@
 // 時間割（SPEC §8.8。#/timetable）：今学期の授業と自分のフォルダを曜日・時限の表に。マスに教室と欠席の数。
 // 授業のマス（曜日・時限が未定の授業は表の下の札）を押すと、その授業の曜日・時限・教室・欠席できる回数を入れる窓が開く。
 // 授業の長さ（出席を聞く時刻）は 設定 → 学期 で選ぶ（views/term.js）
-import {esc, jaWrap, toast} from '../ui-kit.js';
+import {esc, jaWrap, promptDialog, toast} from '../ui-kit.js';
 import {navigate, reload, state} from '../store.js';
 import {folderShown} from './folder.js';
 import {limitInput, minutesOf, roomInput, summaryOf, todayOf} from './attendance.js';
@@ -26,7 +26,8 @@ export function renderTimetable({data}) {
   const todayWd = '日月火水木金土'[new Date(`${today}T00:00:00Z`).getUTCDay()];
   const cell = (day, p) => {
     const here = courses.filter((c) => c.weekday === day && c.period === p);
-    if (!here.length) return `<td class="tt-cell tt-cell--empty"></td>`;
+    if (!here.length)
+      return `<td class="tt-cell tt-cell--empty"><button type="button" class="tt-empty" data-tt-place="${day}:${p}" aria-haspopup="dialog" aria-label="${day}曜 ${p}限に授業を置く"><span aria-hidden="true">＋</span></button></td>`;
     return `<td class="tt-cell">${here
       .map((c) => {
         const s = summaryOf(data, c);
@@ -66,7 +67,7 @@ export function renderTimetable({data}) {
       <h2>時間割 <span class="muted">${term ? `${esc(String(term.year))} ${esc(term.label)}` : ''}</span></h2></nav>
     ${courses.length ? grid : '<div class="card"><p>今学期の授業・フォルダがありません。ホームでフォルダを作るか、LMS とつなぐと時間割に置けます。</p></div>'}
     ${!term ? '<p class="muted">学期がないので、授業日と出席を数えられません（設定 → 授業と資料 → 学期）。</p>' : !term.periods_json ? '<p class="muted">時限の開始時刻がまだありません。設定 → 授業と資料 → 学期 で選ぶと、表に時刻が出て、授業のあとに出席を聞けます。</p>' : ''}
-    ${courses.length ? '<p class="muted tt-hint">授業を押すと、曜日・時限・教室・欠席できる回数を入れられます。</p>' : ''}
+    ${courses.length ? '<p class="muted tt-hint">授業を押すと、曜日・時限・教室・欠席できる回数を入れられます。空いているマスを押すと、そこに授業を置けます。</p>' : ''}
     ${unplaced}`;
 }
 
@@ -132,7 +133,68 @@ export function openCourseEditor(courseId) {
   field('tt-slot').focus();
 }
 
+/** 空いているマスに授業を置く窓。今学期の授業（未定のものが先）から選ぶか、新しいフォルダを作って置く */
+export function openPlacePicker(day, period) {
+  const data = state.data;
+  if (!data) return;
+  const courses = timetableCourses(data)
+    .slice()
+    .sort((a, b) => Number(!!(a.weekday && a.period)) - Number(!!(b.weekday && b.period)));
+  const where = (c) =>
+    c.weekday && c.period ? `${c.weekday}曜 ${c.period}限から移す` : c.weekday ? `${c.weekday}曜（時限なし）` : '未定';
+  const d = document.createElement('dialog');
+  d.className = 'confirm-dialog tt-edit tt-place';
+  d.setAttribute('aria-labelledby', 'tt-place-title');
+  d.innerHTML = `<form method="dialog">
+      <h3 id="tt-place-title" class="tt-place__title">${day}曜 ${period}限に置く授業</h3>
+      ${
+        courses.length
+          ? `<ul class="tt-place__list">${courses
+              .map(
+                (c) =>
+                  `<li><button type="submit" class="tt-chip tt-place__item" value="${esc(c.id)}" style="--tt-color: var(--c${c.color ?? 1})"><span>${esc(c.name)}</span><span class="muted">${where(c)}</span></button></li>`
+              )
+              .join('')}</ul>`
+          : '<p class="muted">今学期の授業・フォルダがまだありません。</p>'
+      }
+      <div class="confirm-dialog__foot tt-edit__foot">
+        <button type="submit" class="btn btn--quiet tt-edit__open" value="new">＋ 新しい授業を作って置く</button>
+        <button type="submit" class="btn" value="cancel">キャンセル</button>
+      </div>
+    </form>`;
+  const leave = new AbortController();
+  window.addEventListener('hashchange', () => d.close('cancel'), {signal: leave.signal});
+  d.addEventListener('close', async () => {
+    leave.abort();
+    d.remove();
+    const v = d.returnValue;
+    if (!v || v === 'cancel') return;
+    let courseId = v;
+    if (v === 'new') {
+      const name = await promptDialog('新しい授業の名前（今学期の自分のフォルダを作ります）', {
+        ok: '作って置く',
+        placeholder: '例：管理会計',
+        maxlength: 80
+      });
+      if (!name?.trim()) return;
+      const r = await window.daigaku['folder.create']({name: name.trim(), scope: 'term', mode: 'new'});
+      if (r?.error || !r?.courseId) return toast(r?.error ?? 'フォルダを作れませんでした', {error: true});
+      courseId = r.courseId;
+    }
+    const r = await window.daigaku['course.update']({courseId, patch: {weekday: day, period}});
+    if (r?.error) return toast(r.error, {error: true});
+    await reload();
+  });
+  document.body.append(d);
+  d.showModal();
+}
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest?.('[data-tt-edit]');
-  if (b) openCourseEditor(b.dataset.ttEdit);
+  if (b) return openCourseEditor(b.dataset.ttEdit);
+  const empty = e.target.closest?.('[data-tt-place]');
+  if (empty) {
+    const [day, p] = empty.dataset.ttPlace.split(':');
+    openPlacePicker(day, Number(p));
+  }
 });
