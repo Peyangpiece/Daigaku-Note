@@ -79,8 +79,8 @@ export function renderTimetable({data}) {
   return `
     <nav class="page-nav"><button class="btn-back" data-action="nav" data-route="/">ホーム</button>
       <h2>時間割 <span class="muted">${term ? `${esc(String(term.year))} ${esc(term.label)}` : ''}</span></h2></nav>
-    ${courses.length ? grid : '<div class="card"><p>今学期の授業・フォルダがありません。ホームでフォルダを作るか、LMS とつなぐと時間割に置けます。</p></div>'}
-    ${!term ? '<p class="muted">学期がないので、授業日と出席を数えられません（設定 → 授業と資料 → 学期）。</p>' : !term.periods_json ? '<p class="muted">時限の開始時刻がまだありません。設定 → 授業と資料 → 学期 で選ぶと、表に時刻が出て、授業のあとに出席を聞けます。</p>' : ''}
+    ${courses.length ? grid : '<div class="card"><p>今学期の授業・フォルダがありません。ホームでフォルダを作るか、LMS とつなぐと時間割に置けます。</p><p><button type="button" class="btn btn--primary" data-action="nav" data-route="/">ホームでフォルダを作る</button></p></div>'}
+    ${!term ? '<p class="muted">学期がないので、授業日と出席を数えられません。 <button type="button" class="link" data-action="nav" data-route="/settings/term">学期を設定する</button></p>' : !term.periods_json ? '<p class="muted">時限の開始時刻がまだありません。決めると、表に時刻が出て、授業のあとに出席を聞けます。 <button type="button" class="link" data-action="nav" data-route="/settings/term">時限の時刻を決める</button></p>' : ''}
     ${courses.length ? '<p class="muted tt-hint">授業を押すと、曜日・時限・教室・欠席できる回数を入れられます。空いているマスを押すと、そこに授業を置けます。</p>' : ''}
     ${unplaced}`;
 }

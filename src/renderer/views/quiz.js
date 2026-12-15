@@ -496,9 +496,23 @@ export function renderQuizzes({data}) {
     .filter((c) => !c.hidden)
     .map((c) => ({c, list: (data.quizzes?.[c.id] ?? []).filter((z) => z.count > 0)}))
     .filter((x) => x.list.length);
-  if (!courses.length)
-    return `<nav class="page-nav"><h2>クイズ</h2></nav>${review}
-      <div class="empty"><p>まだテストがありません。授業の画面の「問題を作る」で作れます。</p></div>`;
+  if (!courses.length) {
+    // まだテストがない：作り方と、資料の入った授業への近道（復習の 1 行は出さない。何もないことを 2 度言わないように）
+    const withMats = data.courses
+      .filter(
+        (c) => !c.hidden && (data.materials?.[c.id] ?? []).some((m) => m.status !== 'trashed' && m.source !== 'note')
+      )
+      .slice(0, 8);
+    const go = withMats.length
+      ? `<p class="qz-start__lead">資料の入っている授業：</p><div class="qz-start__courses">${withMats.map((c) => `<button type="button" class="btn btn--small" data-action="nav" data-route="/course/${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`
+      : `<p><button type="button" class="btn btn--primary" data-action="nav" data-route="/">ホームで資料を入れる</button></p>`;
+    return `<nav class="page-nav"><h2>クイズ</h2></nav>
+      <section class="card qz-start">
+        <h3>まだテストがありません</h3>
+        <p>授業の画面で、回の付箋の「問題を作る」を押すと、その回の資料から問題を作ります。解いた結果から、まちがえた問題を日をおいて復習に出します。</p>
+        ${go}
+      </section>`;
+  }
   // 全体：正答率と苦手の数だけを 1 行で（v0.17.5）
   const all = courses.flatMap((x) => x.list);
   const sum = (list, k) => list.reduce((n, z) => n + (z[k] ?? 0), 0);

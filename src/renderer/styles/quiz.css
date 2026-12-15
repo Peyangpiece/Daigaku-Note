@@ -801,3 +801,17 @@ textarea.input {
 .qz-rate--low .qz-rate__bar > span {
   background: var(--pop2);
 }
+
+/* クイズの一覧：まだテストがないとき（v0.42.2） */
+.qz-start {
+  max-width: 760px;
+}
+.qz-start__lead {
+  margin-bottom: var(--space-1);
+  color: var(--paper-ink-weak);
+}
+.qz-start__courses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}

@@ -253,3 +253,13 @@ test('自分で足した付箋だけ消せる：中の資料は「振り分け�
     .run(r2.id);
   await assert.rejects(() => removeRound({repo, files}, r2.id), /クイズ/);
 });
+
+test('時限の時刻：自分で入れた時刻を残す（正しくない欄は捨てる）。型を選べばその時刻、空なら時刻なし', async (t) => {
+  const {root, repo} = await setup(t);
+  const a = await saveTerm({repo, rootDir: root}, {...fall, periods: {1: '08:50', 2: '10:35', 3: 'あ', 7: '20:10'}});
+  assert.deepEqual(JSON.parse(a.periods_json), {1: '08:50', 2: '10:35', 7: '20:10'});
+  const b = await saveTerm({repo, rootDir: root}, {...fall, id: a.id, preset: '90分・9:00開始・休み15分'});
+  assert.equal(JSON.parse(b.periods_json)[1], '09:00');
+  const c = await saveTerm({repo, rootDir: root}, {...fall, id: a.id, periods: {1: ''}});
+  assert.equal(c.periods_json, null);
+});

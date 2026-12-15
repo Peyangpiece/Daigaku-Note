@@ -6,6 +6,8 @@ import {MINUTES_CHOICES} from '../../shared/attendance.js';
 import {minutesOf} from './attendance.js';
 import {TERM_LABELS, classDatesFor, defaultTermDates, overlapping} from '../../shared/term.js';
 import {WD, cleanCalendar, termCalendar} from '../../shared/calendar.js';
+import {PERIOD_PRESETS} from '../../shared/schedule.js';
+import {cleanPeriods, PERIOD_COUNT} from '../../shared/attendance.js';
 
 const api = window.daigaku;
 const ROUNDS = [15, 14, 8, 7];
@@ -65,6 +67,7 @@ export function termForm(data, term, {compact = false} = {}) {
   const d = defaults();
   const year = term?.year ?? d.year;
   const label = term?.label ?? d.label;
+  const periods = periodsOf(term);
   return `<div style="display:grid; grid-template-columns: 1fr 1fr; gap: var(--space-2)">
       <label>年度<input class="input" id="tm-year" type="number" value="${esc(year)}"></label>
       <label>学期名<input class="input" id="tm-label" list="tm-labels" maxlength="20" value="${esc(label)}" placeholder="例：前期・秋学期" autocomplete="off"><datalist id="tm-labels">${TERM_LABELS.map((l) => `<option value="${esc(l)}"></option>`).join('')}</datalist></label>
@@ -72,15 +75,32 @@ export function termForm(data, term, {compact = false} = {}) {
       <label>開始日<input class="input" id="tm-start" type="date" value="${esc(term?.start_date ?? '')}"></label>
       <label>終了日<input class="input" id="tm-end" type="date" value="${esc(term?.end_date ?? '')}"></label>
       <label>回数<select class="input" id="tm-rounds">${[...new Set([...ROUNDS, term?.rounds ?? 15])].map((n) => `<option ${n === (term?.rounds ?? 15) ? 'selected' : ''}>${n}</option>`).join('')}</select></label>
-      <label>時限の開始時刻<select class="input" id="tm-preset"><option value="">${term?.periods_json ? '（いまの設定のまま）' : '（あとで設定）'}</option>${(data.presets ?? []).map((p) => `<option>${esc(p)}</option>`).join('')}</select></label>
+      <label>時限の開始時刻<select class="input" id="tm-preset"><option value="">${periods ? '（下の時刻のまま）' : '（あとで設定）'}</option>${(data.presets ?? []).map((p) => `<option>${esc(p)}</option>`).join('')}</select></label>
+      <fieldset class="tm-periods" style="grid-column: 1 / -1">
+        <legend>各時限の開始時刻 <span class="muted">（上で選ぶと入ります。大学の時刻に合わせて 1 つずつ直せます。使わない時限は空のまま）</span></legend>
+        ${Array.from({length: PERIOD_COUNT}, (_, i) => `<label class="tm-period">${i + 1}限<input class="input" type="time" id="tm-p${i + 1}" value="${esc(periods?.[i + 1] ?? '')}"></label>`).join('')}
+      </fieldset>
     </div>${compact ? '</details>' : ''}
     <p class="muted">開始日・終了日を空にすると、学期名からの既定の期間になります。</p>`;
+}
+
+/** 学期の時限の時刻（保存した学期は periods_json、セットアップの下書きは periods） */
+function periodsOf(term) {
+  if (term?.periods) return cleanPeriods(term.periods);
+  try {
+    return term?.periods_json ? cleanPeriods(JSON.parse(term.periods_json)) : null;
+  } catch {
+    return null;
+  }
 }
 
 /** 入力欄から term.save に渡す値。時限と休みの日は、選び直さなければいまの設定を引き継ぐ */
 export function readTermForm(term) {
   const $ = (id) => document.getElementById(id);
-  const preset = $('tm-preset').value;
+  // 時限の時刻は下の欄から読む（上の「時限の開始時刻」は欄を埋めるだけ）。空なら時刻なし
+  const periods = cleanPeriods(
+    Object.fromEntries(Array.from({length: PERIOD_COUNT}, (_, i) => [i + 1, $(`tm-p${i + 1}`)?.value ?? '']))
+  );
   return {
     id: term?.id ?? null, // 直している学期（学期名・年度を変えても同じ学期のまま）
     year: Number($('tm-year').value),
@@ -88,8 +108,7 @@ export function readTermForm(term) {
     start: $('tm-start').value,
     end: $('tm-end').value,
     rounds: Number($('tm-rounds').value),
-    preset,
-    periods: !preset && term?.periods_json ? JSON.parse(term.periods_json) : undefined,
+    periods,
     holidays: cal ? cal.holidays.map((h) => h.date) : termCalendar(term).holidays,
     swaps: cal ? cal.swaps.map(({date, weekday}) => ({date, weekday})) : termCalendar(term).swaps,
     classDates: cal ? termClassDates().classDates : termCalendar(term).classDates
@@ -283,6 +302,16 @@ function minutesSection(data) {
         <select class="input" data-class-minutes>${MINUTES_CHOICES.map((m) => `<option value="${m}" ${m === minutes ? 'selected' : ''}>${m} 分</option>`).join('')}</select></label>
     </section>`;
 }
+
+// 「時限の開始時刻」の型を選ぶと、各時限の欄に入れる（そのあと 1 つずつ直せる）
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'tm-preset' || !PERIOD_PRESETS[e.target.value]) return;
+  const p = PERIOD_PRESETS[e.target.value];
+  for (let i = 1; i <= PERIOD_COUNT; i++) {
+    const el = document.getElementById(`tm-p${i}`);
+    if (el) el.value = p[i] ?? '';
+  }
+});
 
 // 授業の長さはすぐ保存する
 document.addEventListener('change', async (e) => {
