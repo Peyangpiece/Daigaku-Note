@@ -1891,8 +1891,10 @@ test(
         if (!r.ok) throw new Error(r.error);
         location.hash = '#/timetable';
       }, term);
-      await pg.waitForSelector('.tt-slot', {timeout: 30000});
-      await pg.selectOption('.tt-slot', `${weekday}:1`);
+      await pg.waitForSelector('.tt-chip', {timeout: 30000});
+      await pg.click('.tt-chip'); // 未定の札を押すと入力の窓
+      await pg.selectOption('.tt-edit .tt-slot', `${weekday}:1`);
+      await pg.click('.tt-edit button[value="ok"]');
       await pg.waitForSelector('.tt-class', {timeout: 30000});
       if (held) {
         await pg.waitForFunction(() => window.__notif().length === 1, null, {timeout: 10000});

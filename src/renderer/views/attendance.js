@@ -90,12 +90,12 @@ export function attendancePanel(data, course) {
     </section>`;
 }
 
-/** 時間割の設定の欄（教室・欠席できる回数）の部品 */
+/** 時間割の入力の窓（views/timetable.js）の欄：教室・欠席できる回数 */
 export function roomInput(course) {
-  return `<input class="input att-room" data-course-field="room" data-course-id="${esc(course.id)}" value="${esc(course.room ?? '')}" maxlength="${ROOM_MAX}" placeholder="教室" aria-label="${esc(course.name)} の教室">`;
+  return `<input class="input att-room" name="room" value="${esc(course.room ?? '')}" maxlength="${ROOM_MAX}" placeholder="教室" aria-label="${esc(course.name)} の教室">`;
 }
 export function limitInput(course, term) {
-  return `<input class="input att-limit" type="number" min="0" max="${LIMIT_MAX}" data-course-field="absence_limit" data-course-id="${esc(course.id)}" value="${Number.isInteger(course.absence_limit) ? course.absence_limit : ''}" placeholder="${defaultLimit(term?.rounds ?? 15)}" aria-label="${esc(course.name)} の欠席できる回数">`;
+  return `<input class="input att-limit" name="limit" type="number" min="0" max="${LIMIT_MAX}" value="${Number.isInteger(course.absence_limit) ? course.absence_limit : ''}" placeholder="${defaultLimit(term?.rounds ?? 15)}" aria-label="${esc(course.name)} の欠席できる回数">`;
 }
 
 // ---- 操作 ----
@@ -114,24 +114,4 @@ document.addEventListener('click', async (e) => {
   // 欠席を付けて上限に近づいたら知らせる
   if (status === 'absent' && s && s.level !== 'ok')
     toast(`${course.name}：${limitText(s)}`, {error: s.level !== 'warn'});
-});
-
-document.addEventListener('change', async (e) => {
-  const el = e.target.closest?.('[data-course-field]');
-  if (!el) return;
-  const courseId = el.dataset.courseId;
-  const field = el.dataset.courseField;
-  let patch;
-  if (field === 'room') patch = {room: el.value};
-  else if (field === 'absence_limit') patch = {absence_limit: el.value === '' ? null : Number(el.value)};
-  else if (field === 'slot') {
-    const [weekday, period] = el.value.split(':');
-    patch = {weekday: weekday || '', period: period ? Number(period) : null};
-  } else if (field === 'period') {
-    const course = state.data?.courses.find((c) => c.id === courseId);
-    patch = {weekday: course?.weekday ?? '', period: el.value ? Number(el.value) : null};
-  } else return;
-  const r = await api['course.update']({courseId, patch});
-  if (r?.error) return toast(r.error, {error: true});
-  await reload();
 });
