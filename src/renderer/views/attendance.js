@@ -1,6 +1,6 @@
 // 出席（SPEC §8.8）：ホームの「今日の出席」、授業の画面の出席の欄、出席を付けるボタン。時間割の表は views/timetable.js。
 // 出席は自分で付ける記録（data.attendance）。授業日・欠席の上限は shared/attendance.js で数える
-import {esc, toast} from '../ui-kit.js';
+import {confirmDialog, esc, toast} from '../ui-kit.js';
 import {reload, state} from '../store.js';
 import {
   STATUSES,
@@ -73,7 +73,7 @@ export function todayAttendance(data, courses) {
  */
 export function attendancePanel(data, course) {
   if (!course.weekday)
-    return `<section class="att-panel card" aria-label="出席"><p class="muted">曜日と時限を決めると、出席を付けられます。<button type="button" class="link" data-action="nav" data-route="/timetable">時間割で決める</button></p></section>`;
+    return `<section class="att-panel card" aria-label="出席"><p class="muted">曜日と時限を決めると、出席を付けられます。<button type="button" class="link" data-tt-edit="${esc(course.id)}" aria-haspopup="dialog">曜日・時限・教室を決める</button></p></section>`;
   const s = summaryOf(data, course);
   if (!s) return '';
   const warn = limitText(s);
@@ -84,9 +84,10 @@ export function attendancePanel(data, course) {
   return `<section class="att-panel card" aria-labelledby="att-title-${esc(course.id)}">
       <div class="tasks__head"><h2 class="home-sec" id="att-title-${esc(course.id)}">出席</h2>
         <span class="att-sum">出席 ${s.present}・遅刻 ${s.late}・欠席 <strong>${s.absent}</strong>／上限 ${s.limit}${s.cancelled ? `・休講 ${s.cancelled}` : ''}</span></div>
-      <p class="muted att-where">${[`${esc(course.weekday)}曜${course.period ? ` ${course.period}限` : ''}`, course.room && esc(course.room), course.teacher && esc(course.teacher)].filter(Boolean).join('・')}</p>
+      <p class="muted att-where">${[`${esc(course.weekday)}曜${course.period ? ` ${course.period}限` : ''}`, course.room && esc(course.room), course.teacher && esc(course.teacher)].filter(Boolean).join('・')}
+        <button type="button" class="link att-edit" data-tt-edit="${esc(course.id)}" aria-haspopup="dialog">直す</button></p>
       ${warn ? `<p class="att-warn att-warn--${s.level}" role="note">${esc(warn)}</p>` : ''}
-      ${s.unmarked.length ? `<p class="muted">付けていない授業が ${s.unmarked.length} 回あります</p>` : ''}
+      ${s.unmarked.length ? `<p class="muted att-unmarked">付けていない授業が ${s.unmarked.length} 回あります <button type="button" class="btn btn--quiet btn--small" data-att-bulk="${esc(course.id)}">まとめて出席にする</button></p>` : ''}
       ${past.length ? `<details class="att-list" id="att-list-${esc(course.id)}"><summary>これまでの授業 ${past.length} 回${upcoming ? `（このあと ${upcoming} 回）` : ''}</summary><ul>${past.map(row).join('')}</ul></details>` : `<p class="muted">まだ授業日がありません${upcoming ? `（このあと ${upcoming} 回）` : ''}</p>`}
     </section>`;
 }
@@ -115,4 +116,32 @@ document.addEventListener('click', async (e) => {
   // 欠席を付けて上限に近づいたら知らせる
   if (status === 'absent' && s && s.level !== 'ok')
     toast(`${course.name}：${limitText(s)}`, {error: s.level !== 'warn'});
+});
+
+// 付けていない過ぎた授業を、まとめて出席にする（確かめてから。あとで「元に戻す」で付けていない状態に戻せる）
+document.addEventListener('click', async (e) => {
+  const b = e.target.closest?.('[data-att-bulk]');
+  if (!b || !state.data) return;
+  const course = state.data.courses.find((c) => c.id === b.dataset.attBulk);
+  const s = course && summaryOf(state.data, course);
+  if (!s?.unmarked.length) return;
+  const dates = s.unmarked.slice();
+  const ok = await confirmDialog(
+    `${course.name} の付けていない ${dates.length} 回を、すべて「出席」にしますか？\n欠席・遅刻だった回は、このあと「これまでの授業」で直せます。`,
+    {ok: '出席にする'}
+  );
+  if (!ok) return;
+  const r = await api['attendance.setMany']({courseId: course.id, dates, status: 'present'});
+  if (r?.error) return toast(r.error, {error: true});
+  await reload();
+  toast(`${dates.length} 回を出席にしました`, {
+    action: {
+      label: '元に戻す',
+      run: async () => {
+        const u = await api['attendance.setMany']({courseId: course.id, dates, status: null});
+        if (u?.error) return toast(u.error, {error: true});
+        await reload();
+      }
+    }
+  });
 });

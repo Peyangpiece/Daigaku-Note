@@ -26,16 +26,28 @@ export function renderTimetable({data}) {
   const days = DAYS.filter((d) => d !== '土' || courses.some((c) => c.weekday === '土'));
   const maxPeriod = Math.max(5, ...courses.map((c) => c.period ?? 0));
   const todayWd = '日月火水木金土'[new Date(`${today}T00:00:00Z`).getUTCDay()];
+  // 今日の授業のうち、いまの時限（始まり〜終わり）と次の時限に印（日本時間。学期の時限の時刻があるときだけ）
+  const jst = new Date(Date.now() + 9 * 3_600_000);
+  const nowMin = jst.getUTCHours() * 60 + jst.getUTCMinutes();
+  const toMin = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+  const todayPeriods = [...new Set(courses.filter((c) => c.weekday === todayWd && c.period).map((c) => c.period))]
+    .map((p) => ({p, t: classTime(term, {period: p}, minutes)}))
+    .filter((x) => x.t)
+    .sort((a, b) => toMin(a.t.start) - toMin(b.t.start));
+  const nowP = todayPeriods.find((x) => toMin(x.t.start) <= nowMin && nowMin < toMin(x.t.end))?.p ?? null;
+  const nextP = todayPeriods.find((x) => toMin(x.t.start) > nowMin)?.p ?? null;
+  const mark = (day, p) => (day !== todayWd ? '' : p === nowP ? 'now' : p === nextP ? 'next' : '');
   const cell = (day, p) => {
     const here = courses.filter((c) => c.weekday === day && c.period === p);
+    const m = mark(day, p);
     if (!here.length)
       return `<td class="tt-cell tt-cell--empty"><button type="button" class="tt-empty" data-tt-place="${day}:${p}" aria-haspopup="dialog" aria-label="${day}曜 ${p}限に授業を置く"><span aria-hidden="true">＋</span></button></td>`;
     return `<td class="tt-cell">${here
       .map((c) => {
         const s = summaryOf(data, c);
         const warn = s && s.level !== 'ok' ? ` tt-class--${s.level}` : '';
-        return `<button type="button" class="tt-class${warn}" data-tt-edit="${esc(c.id)}" aria-haspopup="dialog" title="${esc(c.name)} の情報を入れる" style="--tt-color: var(--c${c.color ?? 1})">
-            <span class="tt-class__name">${jaWrap(c.name)}</span>
+        return `<button type="button" class="tt-class${warn}${m ? ` tt-class--${m}` : ''}" data-tt-edit="${esc(c.id)}" aria-haspopup="dialog" title="${esc(c.name)} の情報を入れる" style="--tt-color: var(--c${c.color ?? 1})">
+            ${m ? `<span class="tt-class__mark">${m === 'now' ? 'いま' : '次'}</span>` : ''}<span class="tt-class__name">${jaWrap(c.name)}</span>
             ${c.room ? `<span class="tt-class__room">${esc(c.room)}</span>` : ''}
             ${s ? `<span class="tt-class__att">欠席 ${s.absent}/${s.limit}</span>` : ''}
           </button>`;

@@ -226,7 +226,7 @@ export function renderSettings({data}, route = '/settings') {
           )
             .map(([v, l]) => `<option value="${v}" ${s.role === v ? 'selected' : ''}>${l}</option>`)
             .join('')}</select></label>
-          ${s.role === 'student' ? `<label>大学名<input class="input" id="st-univ" maxlength="60" placeholder="例：〇〇大学" value="${esc(s.university ?? '')}"></label><label>大学のサイトの URL<input class="input" id="st-univ-url" type="url" maxlength="300" placeholder="例：https://www.example-u.ac.jp/" value="${esc(s.universityDomain ? `https://${s.universityDomain}/` : '')}"></label>` : ''}
+          ${s.role === 'student' ? `<label>大学名<input class="input" id="st-univ" maxlength="60" placeholder="例：〇〇大学" value="${esc(s.university ?? '')}"></label><label style="grid-column: 1 / -1">大学のサイトの URL<input class="input" id="st-univ-url" type="url" maxlength="300" placeholder="例：https://www.example-u.ac.jp/" value="${esc(s.universityDomain ? `https://${s.universityDomain}/` : '')}"></label>` : ''}
         </div>
         ${
           s.role === 'student'

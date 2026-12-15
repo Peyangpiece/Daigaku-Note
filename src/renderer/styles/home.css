@@ -945,6 +945,7 @@ button.search__hit:hover {
   text-align: left;
   cursor: pointer;
   transition: box-shadow var(--motion);
+  position: relative;
 }
 .tt-class + .tt-class {
   margin-top: 4px;
@@ -975,6 +976,34 @@ button.search__hit:hover {
 .tt-class--over {
   outline: 2px solid var(--danger-ink);
   outline-offset: -2px;
+}
+/* 今日のいまの授業・次の授業 */
+.tt-class--now {
+  box-shadow:
+    0 0 0 2px var(--tt-color, var(--c1)),
+    var(--card-shadow-hover);
+}
+.tt-class__mark {
+  /* 右上の角に置く（行の高さを変えない） */
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  padding: 0 6px;
+  border-radius: 999px;
+  background: var(--paper-ink);
+  color: var(--card);
+  font-size: var(--fs-small);
+  font-weight: 700;
+  line-height: 1.6;
+}
+.tt-class--now .tt-class__name,
+.tt-class--next .tt-class__name {
+  padding-right: 2.8em; /* 右上の印と重ならないように */
+}
+.tt-class--next .tt-class__mark {
+  background: transparent;
+  color: var(--paper-ink-weak);
+  border: 1px solid var(--rule);
 }
 /* 空いているマス：押すと授業を置く窓（openPlacePicker）。ふだんは目立たせず、指すと「＋」 */
 .tt-empty {

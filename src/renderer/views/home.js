@@ -76,7 +76,12 @@ function withFolderLook(sk, over) {
 }
 
 export function folderCard(course, {today = false, data = null, skin = null, edit = null} = {}) {
-  const sub = course.kind === 'folder' ? scopeLabel(course) : course.weekday ? slotOf(course) : '';
+  // 下の行：曜日・時限と教室（時間割に置いた授業）。置いていない自分のフォルダは「今学期のフォルダ」「マイフォルダ」
+  const sub = course.weekday
+    ? [slotOf(course), course.room].filter(Boolean).join('・')
+    : course.kind === 'folder'
+      ? scopeLabel(course)
+      : '';
   const name = jaWrap(course.name);
   // 着せ替えページの見本（skin・edit を渡す）では、フォルダごとの色は重ねない（テンプレートの見た目を見せる）
   const over = skin || edit ? {} : folderLookOf(data, course);
