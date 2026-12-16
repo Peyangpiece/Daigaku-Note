@@ -899,7 +899,7 @@ document.addEventListener('click', async (e) => {
         ),
           reload());
     } else if (action === 'remove-material') {
-      // パレットノートから消す（パソコンのファイルは残す）。アプリの中では元に戻せないので、先に確かめる
+      // パレットノートから消す（パソコンのファイルは残す）。先に確かめ、消したあとの知らせからも戻せる（v0.42.4。ノートは戻せない）
       if (
         !(await confirmDialog(
           `「${el.dataset.name ?? 'このファイル'}」をパレットノートから消しますか？\nパソコンのファイルはそのまま残ります。LMS の同期でも、もう取り込みません`,
@@ -907,9 +907,26 @@ document.addEventListener('click', async (e) => {
         ))
       )
         return;
-      const r = await api['material.remove']({materialId: el.dataset.id});
-      if (r?.error) toast(r.error, {error: true});
-      else (toast('消しました（パソコンのファイルはそのまま残っています）'), reload());
+      const materialId = el.dataset.id;
+      const r = await api['material.remove']({materialId});
+      if (r?.error) return toast(r.error, {error: true});
+      toast(
+        r?.was ? '消しました' : '消しました（パソコンのファイルはそのまま残っています）',
+        r?.was
+          ? {
+              action: {
+                label: '元に戻す',
+                run: async () => {
+                  const b = await api['material.restore']({materialId, was: r.was});
+                  if (b?.error) return toast(b.error, {error: true});
+                  toast('戻しました');
+                  reload();
+                }
+              }
+            }
+          : {}
+      );
+      reload();
     } else if (action === 'quiz-pick') {
       for (const x of document.querySelectorAll('input[name=quiz-make]'))
         x.checked = el.dataset.pick === 'new' ? !x.dataset.hasQuiz : false;

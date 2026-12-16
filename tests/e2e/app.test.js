@@ -473,6 +473,27 @@ test(
       await win.click(`.task[data-task-id="${mine.id}"] .task__check`);
       await win.waitForSelector('.tasks__done', {timeout: 30000});
       assert.ok(await doneOf());
+      // 消す：消したあとの知らせの「元に戻す」で、中身と済ませた日を引き継いで戻る（済みの課題は畳んだ「済み」の中）
+      await win.click('.tasks__done > summary');
+      await win.click(`.task[data-task-id="${mine.id}"] .task__title`);
+      await win.waitForSelector('.task-dialog');
+      await win.click('.task-dialog [data-remove]');
+      await win.click('dialog.confirm-dialog:not(.task-dialog)[open] [value="ok"]');
+      // 課題の一覧が条件を満たすまで待つ（waitForFunction は async の関数の答えを待たないので、ここで回す）
+      const listUntil = async (ok) => {
+        for (let i = 0; i < 150; i++) {
+          const list = await win.evaluate(() => window.daigaku['task.list']());
+          if (ok(list)) return list;
+          await new Promise((r) => setTimeout(r, 200));
+        }
+        throw new Error('課題の一覧が変わりませんでした');
+      };
+      await listUntil((list) => !list.some((t) => t.id === mine.id));
+      await win.click('.toast:has-text("課題を消しました") .toast__action');
+      const back = (await listUntil((list) => list.some((t) => t.title === '期末レポート'))).find(
+        (t) => t.title === '期末レポート'
+      );
+      assert.deepEqual([back.kind, back.due, !!back.done_at], ['exam', iso, true]);
       // 授業の画面にも、その授業の課題を出す
       await win.evaluate(
         (cid) => (location.hash = `#/course/${cid}`),

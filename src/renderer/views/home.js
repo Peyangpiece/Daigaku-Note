@@ -223,7 +223,10 @@ export function renderHome({data, progress}) {
   // 今日の授業（なければ次の授業）を上の 1 行に。学期の学年暦（休講日・振替授業日）があればそれで数える
   const term = (data.terms ?? []).find((t) => t.id === data.currentTermId) ?? null;
   const cal = term ? termCalendar(term) : null;
-  const {today, next} = classDays(all, new Date(), cal);
+  // 自分のフォルダも、曜日・時限を決めたものは授業として数える（時間割・今日の出席と同じ。v0.42.4）
+  const mine = data.courses.filter((c) => c.kind === 'folder' && !c.hidden);
+  const placed = mine.filter((c) => c.weekday && folderShown(c, data.currentTermId));
+  const {today, next} = classDays([...all, ...placed], new Date(), cal);
   // 月曜の 1 限から週の順。今日の授業には「今日」を付ける。右クリック →「並べ替え」で並べた並びがあればそれに合わせる（新しい授業は後ろ）
   const order = data.settings?.order ?? {};
   const courses = applyOrder(weekOrder(all), (c) => c.id, order['home:classes']);
@@ -236,7 +239,6 @@ export function renderHome({data, progress}) {
   const hidden = data.courses.filter((c) => c.hidden);
   // 自分のフォルダ：マイフォルダと今学期のフォルダ。前の学期のフォルダは畳んで下に。
   // 足すのは並びの最後の「＋ フォルダを追加」のカードから（作る・パソコンのフォルダを登録を選ぶ）
-  const mine = data.courses.filter((c) => c.kind === 'folder' && !c.hidden);
   // まだ何もない（フォルダも授業もない）：最初の一歩を言葉で案内する
   const starter =
     !mine.length && !all.length
@@ -252,7 +254,7 @@ export function renderHome({data, progress}) {
   const myFolders = `<section class="my-folders" aria-labelledby="my-folders-title">
       <h2 class="home-sec" id="my-folders-title">自分のフォルダ</h2>
       ${starter}
-      <div class="folders" data-sort-scope="home:folders">${shown.map((c) => folderCard(c, {data})).join('')}${addCard}</div>
+      <div class="folders" data-sort-scope="home:folders">${shown.map((c) => folderCard(c, {today: todayIds.has(c.id), data})).join('')}${addCard}</div>
       ${past.length ? `<details class="my-folders__past" id="my-folders-past"><summary>前の学期のフォルダ ${past.length}</summary><div class="folders">${past.map((c) => folderCard(c, {data})).join('')}</div></details>` : ''}
     </section>`;
   // LMS の登録は任意。つないでいなければ、同期のボタンとブラウザの準備の知らせは出さない
