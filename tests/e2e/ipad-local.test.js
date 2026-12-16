@@ -1470,6 +1470,36 @@ test(
         {course: note.course, id: note.r.materialId}
       );
       assert.deepEqual(gone, {removed: {ok: true}, left: 4}, `iPad でノートを消せる：${JSON.stringify(gone)}`);
+      // 資料を消したあと「元に戻す」で戻せる（v0.42.4）。フォルダを読み直しても 2 つにならない
+      const undo = await pg.evaluate(async () => {
+        const d = window.daigaku;
+        const okOf = async () =>
+          Object.values((await d['state.get']()).materials ?? {})
+            .flat()
+            .filter((x) => x.source !== 'note' && x.status === 'ok');
+        const before = await okOf();
+        const m = before[0];
+        if (!m) return {none: true};
+        const removed = await d['material.remove']({materialId: m.id});
+        const hidden = !(await okOf()).some((x) => x.id === m.id);
+        const restored = await d['material.restore']({materialId: m.id, was: removed.was});
+        const again = await d['material.restore']({materialId: m.id, was: 'ok'});
+        await d['folder.scan']({courseId: m.course_id});
+        const after = await okOf();
+        return {
+          removed,
+          hidden,
+          restored,
+          again: !!again?.error,
+          same: after.length === before.length,
+          back: after.some((x) => x.id === m.id)
+        };
+      });
+      assert.deepEqual(
+        undo,
+        {removed: {ok: true, was: 'ok'}, hidden: true, restored: {ok: true}, again: true, same: true, back: true},
+        `資料を消して戻せる：${JSON.stringify(undo)}`
+      );
       // ドライブへ送る（バックアップ）：データベース・資料・目録を暗号化して置く
       const pushed = await pg.evaluate(async () => window.daigaku['cloud.push']());
       assert.ok(!pushed?.error, pushed?.error);

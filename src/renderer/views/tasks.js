@@ -194,7 +194,18 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
     const r = await api['task.remove']({id: task.id});
     if (r?.error) return toast(r.error, {error: true});
     d.close('removed');
-    toast('課題を消しました');
+    // 消したあとの知らせから戻せる（v0.42.4）。中身・済ませた日を引き継いで足し直す
+    toast('課題を消しました', {
+      action: {
+        label: '元に戻す',
+        run: async () => {
+          const b = await api['task.restore']({task});
+          if (b?.error) return toast(b.error, {error: true});
+          toast('戻しました');
+          await changed();
+        }
+      }
+    });
     await changed();
   });
   d.addEventListener('close', () => d.remove());

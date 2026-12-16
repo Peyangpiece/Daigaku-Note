@@ -229,6 +229,9 @@ function mine(s) {
   const list = TOOL_KINDS.map((type) => {
     const items = owned.filter((it) => kindOf(it) === type);
     if (!items.length && type === 'pencil') return ''; // シャープペンシルは持っていれば見出しを出す
+    // 持っていない種類は、見出しだけの空の欄にせず、ショップのその種類へ案内する（v0.42.4）
+    if (!items.length)
+      return `<section class="fb-group"><h3>${TYPE_LABEL[type]}</h3><p class="muted fb-none">まだ持っていません。<button type="button" class="link" data-action="nav" data-route="/fudebako?tab=shop&type=${type}">ショップで見る</button></p></section>`;
     return `<section class="fb-group"><h3>${TYPE_LABEL[type]}</h3><div class="fb-grid">
       ${items
         .map((it) => {

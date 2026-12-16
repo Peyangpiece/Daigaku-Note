@@ -171,6 +171,14 @@ export function register({handle, ctx, repo, jobs, files, log, folders, getWindo
     const m = repo.get('material', id(materialId) ?? bad('資料が不正です')) ?? bad('資料がありません');
     if (m.source === 'note') return ctx.removeNote(m.id, e?.senderFrame); // ノートは注釈・元の写しなども片付ける（ipc/notes.js）
     repo.updateMaterial(m.id, {status: 'removed'});
+    return {ok: true, was: m.status}; // was：「元に戻す」で戻す前の状態（material.restore）
+  });
+
+  // 消した資料を戻す（v0.42.4：消したあとの知らせの「元に戻す」）。消した印を、消す前の状態（ok・missing）に戻す
+  handle('material.restore', async ({materialId, was}) => {
+    const m = repo.get('material', id(materialId) ?? bad('資料が不正です')) ?? bad('資料がありません');
+    if (m.status !== 'removed') bad('この資料は消していません');
+    repo.updateMaterial(m.id, {status: was === 'missing' ? 'missing' : 'ok'});
     return {ok: true};
   });
 

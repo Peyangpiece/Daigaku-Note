@@ -39,6 +39,26 @@ export function register({handle, ctx, repo, log}) {
     return {ok: true};
   });
 
+  // 消した課題を戻す（v0.42.4：消したあとの知らせの「元に戻す」）。中身・済ませた日・資料から見つけた印を引き継いで足し直す
+  // （同じ id で足し直すと、ほかの端末へ送った「消した」と順番が入れ替わることがあるので、新しい id にする）
+  handle('task.restore', ({task}) => {
+    let row;
+    try {
+      row = cleanTask(task);
+    } catch (e) {
+      bad(e.message);
+    }
+    const iso = (v) => (typeof v === 'string' && !Number.isNaN(Date.parse(v)) && v.length <= 40 ? v : null);
+    const fromMaterial = task?.source === 'material' && typeof task.from_key === 'string' && task.from_key;
+    const r = repo.saveTask(null, {
+      ...row,
+      done_at: iso(task?.done_at),
+      ...(fromMaterial ? {source: 'material', from_key: task.from_key.slice(0, 300)} : {})
+    });
+    changed();
+    return r;
+  });
+
   // 資料の本文から見つけた候補を足す（候補の印 from_key を残し、同じ候補を 2 度出さない）
   handle('task.adopt', ({suggestion}) => {
     const s = suggestion ?? {};

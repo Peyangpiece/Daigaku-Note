@@ -53,7 +53,7 @@ export function fileCard(m, course) {
       ${unread ? `<span class="file__dot" style="--dot-color: var(--c${course.color})" aria-hidden="true"></span><span class="sr-only">未読</span>` : ''}
       <span class="file__name">${fileName(m.name)}</span>
       ${m.source === 'notice' ? '<span class="file__tag">お知らせ</span>' : ''}
-      ${m.source === 'upload' ? '<span class="file__tag">自分で追加</span>' : ''}
+      ${m.source === 'upload' && course.kind !== 'folder' ? '<span class="file__tag">自分で追加</span>' : ''}
 
       ${m.source === 'export' ? '<span class="file__tag">書き出し</span>' : ''}
       ${m.copyOf ? '<span class="file__tag">同じ中身の写し</span>' : ''}
