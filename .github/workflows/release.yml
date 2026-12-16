@@ -12,6 +12,7 @@
 # チームで決まる署名なので、キーチェーンの「常に許可」が版を上げても引き継がれ、Gatekeeper にも止められない。
 # Developer ID の証明書がないときは公開しない。作るだけなら、自分で作った証明書（MAC_SIGN_P12・MAC_SIGN_PASSWORD。
 # build/after-pack.cjs）か ad-hoc で署名する。Windows は署名なし
+# Microsoft Store の版（MSIX）は store のジョブが作って Artifacts に置く（Releases には入れない。Store が署名する。docs/STORE.md）
 name: Release
 
 on:
@@ -233,6 +234,50 @@ jobs:
             release/*.blockmap
             release/latest*.yml
           if-no-files-found: error
+
+  # Microsoft Store に出す包み（MSIX。docs/STORE.md）。Releases には入れず、この実行の Artifacts（daigaku-note-store）に置く。
+  # パートナーセンターに上げると Microsoft が署名して配る（ここでは署名しない）。公開の邪魔をしないよう publish はこれを待たない。
+  # 名前・発行者はリポジトリの変数（Settings → Secrets and variables → Actions → Variables）の STORE_IDENTITY_NAME・
+  # STORE_PUBLISHER・STORE_PUBLISHER_DISPLAY_NAME。まだ無いとき（パートナーセンターで名前を取る前）は試験用の値で作れるかだけ確かめる
+  store:
+    needs: decide
+    if: github.event_name != 'push' || needs.decide.outputs.publish == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 40
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      STORE_IDENTITY_NAME: ${{ vars.STORE_IDENTITY_NAME }}
+      STORE_PUBLISHER: ${{ vars.STORE_PUBLISHER }}
+      STORE_PUBLISHER_DISPLAY_NAME: ${{ vars.STORE_PUBLISHER_DISPLAY_NAME }}
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # PowerShell は -c.appx.… の引数を分けてしまうので bash で動かす（msix-check.yml と同じ）
+      - name: Store に出す包み（MSIX）を作る
+        id: make
+        shell: bash
+        run: |
+          if [ -n "$STORE_IDENTITY_NAME" ] && [ -n "$STORE_PUBLISHER" ] && [ -n "$STORE_PUBLISHER_DISPLAY_NAME" ]; then
+            name="$STORE_IDENTITY_NAME"; pub="$STORE_PUBLISHER"; shown="$STORE_PUBLISHER_DISPLAY_NAME"; kind=store
+          else
+            echo "::notice::Store の名前・発行者（リポジトリの変数 STORE_*）がまだないので、試験用の値で作れるかだけ確かめます"
+            name=PaletteNote.Test; pub='CN=PaletteNoteTest'; shown='Palette Note Test'; kind=store-test
+          fi
+          npx electron-builder --win appx --x64 --publish never \
+            "-c.appx.identityName=$name" "-c.appx.publisher=$pub" "-c.appx.publisherDisplayName=$shown"
+          ls -la release/*.appx
+          echo "kind=$kind" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: daigaku-note-${{ steps.make.outputs.kind }}
+          path: release/*.appx
+          if-no-files-found: error
+          retention-days: 90
 
   publish:
     if: needs.decide.outputs.publish == 'true'

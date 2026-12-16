@@ -69,3 +69,13 @@ nsis:
   perMachine: false
   allowToChangeInstallationDirectory: true
   runAfterFinish: true
+# Microsoft Store の版（MSIX。docs/STORE.md）。Store に出す包みは release.yml の store のジョブが作り、Releases には入れない
+# （Store が署名して配り、Store が更新する。アプリは process.windowsStore で自分の更新を止める：src/main/updater.js）。
+# 名前（identityName）・発行者（publisher・publisherDisplayName）はパートナーセンターで決まるので、リポジトリの変数から
+# -c.appx.… で渡す。タイルの絵は build/appx（scripts/appx-assets.mjs が作る）
+appx:
+  applicationId: PaletteNote
+  displayName: パレットノート
+  languages: [ja-JP]
+  backgroundColor: transparent
+  artifactName: daigaku-note-${version}-store-${arch}.${ext}

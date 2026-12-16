@@ -1748,6 +1748,7 @@ CREATE TABLE settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 - Mac（Apple の署名なし。自分の証明書「Daigaku Note Signing」で署名）：新しい版を版ごとに 1 回だけ知らせ、「今すぐ更新」で .dmg を `userData/updates` に落とす。`latest-mac.yml` の sha512 と照合してからパレットノートを終了し、小さなシェルスクリプトが入れ替えて開き直す（.dmg を作業用フォルダへ写して再照合 → 同じ CFBundleIdentifier の .app を書き出す → 版と、**署名の証明書の指紋**（`codesign --verify -R='certificate leaf = H"…"'`。指紋は `MAC_SIGNING_LEAF`）を確かめる → 入れ替える。証明書の名前だけでは比べない（誰でも同じ名前の証明書を作れるため）。証明書を作り直すときは、新しい指紋を入れた版を古い証明書で署名して先に出す。失敗したら元のまま開く。`src/main/mac-update.js`）。「アプリケーション」の外など書き込めない場所では .dmg を開いて手順を案内する
 - 入れ替える前に、入れ替え先の版を `update-expected.json` に書く。次の起動で版が変わっていなければ失敗を知らせ、ダウンロードのページと記録（`logs/updater.log`）を案内する
 - 更新のために終了するときは「処理中ですが終了しますか」を出さない
+- Microsoft Store の版（MSIX。`process.windowsStore`）は Store が更新する。自分では更新を確かめず、トレイの「新しい版を確認」では Store のライブラリを案内する。Store に出す包みは `release.yml` の `store` のジョブが作り、Releases には入れない。「パソコンの起動時に開く」は Store の版では出さない（v0.42.5。docs/STORE.md）
 - レシピは起動時と 1 日 1 回（§6.15）
 
 ### 14.6 アクセシビリティ・表示
