@@ -10,11 +10,15 @@ on:
     paths:
       - '.github/workflows/msix-check.yml'
       - 'src/main/self-check.js'
+      - 'electron-builder.yml'
+      - 'build/appx/**'
   push:
     branches: ['claude/**']
     paths:
       - '.github/workflows/msix-check.yml'
       - 'src/main/self-check.js'
+      - 'electron-builder.yml'
+      - 'build/appx/**'
 
 permissions:
   contents: read

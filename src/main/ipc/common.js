@@ -20,8 +20,10 @@ export const httpsUrl = (v) => {
 export const here = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..'); // src/main
 export const PDFJS_DIR = path.dirname(createRequire(import.meta.url).resolve('pdfjs-dist/package.json'));
 export const PDFJS_ASSET = {cMapUrl: 'cmaps', standardFontDataUrl: 'standard_fonts', wasmUrl: 'wasm'};
+// Microsoft Store の版（MSIX）では、ログイン時に開く登録（レジストリの Run）がパッケージの中に閉じて効かないので出さない
 export const loginItem = () => {
-  const available = app.isPackaged && (process.platform === 'darwin' || process.platform === 'win32');
+  const available =
+    app.isPackaged && !process.windowsStore && (process.platform === 'darwin' || process.platform === 'win32');
   return {available, on: available && app.getLoginItemSettings().openAtLogin === true};
 };
 export const FOLDER_LOOK_PARTS = ['tab', 'card', 'tape', 'badge'];

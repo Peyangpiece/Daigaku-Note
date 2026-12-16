@@ -344,7 +344,7 @@ app.whenReady().then(async () => {
     }
     ctx.rootDir = () => repo.getSetting('storage.root') || defaultRoot(app.getPath('desktop'));
     // Windows：名前を変えると実行ファイルの名前も変わる。ログイン時に開く設定が前の実行ファイルを指していたら、今のものに直す
-    if (process.platform === 'win32') {
+    if (process.platform === 'win32' && !process.windowsStore) {
       try {
         const ls = app.getLoginItemSettings();
         const exe = path.basename(process.execPath).toLowerCase();
