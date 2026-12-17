@@ -629,17 +629,42 @@ test(
       // 授業の長さは 設定 → 学期 で選ぶ（すぐ保存）
       await win.evaluate(() => (location.hash = '#/settings/term'));
       await win.waitForSelector('[data-class-minutes]', {timeout: 30000});
-      // 時限の時刻：型を選ぶと欄に入り、1 つずつ直して保存できる
-      await win.selectOption('#tm-preset', '90分・9:00開始・休み15分');
-      assert.equal(await win.inputValue('#tm-p2'), '10:45');
-      await win.fill('#tm-p1', '08:50');
+      // 時間割の型：授業の曜日・何限まで・型を選ぶと各時限の始まりと終わりが入り、1 つずつ直して保存できる
+      await win.check('.tm-layout [data-tl-days][value="6"]', {force: true});
+      await win.selectOption('.tm-layout [data-tl-count]', '6');
+      await win.selectOption('.tm-layout [data-tl-preset]', '90分・9:00開始・休み15分');
+      assert.equal(await win.inputValue('.tm-layout [data-tl-start="2"]'), '10:45');
+      assert.equal(await win.inputValue('.tm-layout [data-tl-end="2"]'), '12:15');
+      await win.fill('.tm-layout [data-tl-start="1"]', '08:50');
+      await win.fill('.tm-layout [data-tl-end="1"]', '10:20');
       await win.click('[data-tm-save]');
-      await win.waitForFunction(
-        async () =>
-          (await window.daigaku['state.get']()).terms.some((t) => JSON.parse(t.periods_json ?? '{}')[1] === '08:50'),
-        null,
-        {timeout: 30000}
+      let saved = null;
+      for (let i = 0; i < 150 && !saved; i++) {
+        const t = (await win.evaluate(() => window.daigaku['state.get']())).terms.find(
+          (x) => JSON.parse(x.periods_json ?? '{}')[1] === '08:50'
+        );
+        if (t) saved = t;
+        else await new Promise((r) => setTimeout(r, 200));
+      }
+      assert.ok(saved, '時間割の型を保存した');
+      assert.deepEqual(
+        [saved.days, saved.period_count, JSON.parse(saved.period_ends_json)[1], JSON.parse(saved.period_ends_json)[6]],
+        [6, 6, '10:20', '19:45']
       );
+      // 時間割は月〜土・6 限まで（土曜の空いたマスに置ける）。時限の終わりの時刻を出す
+      await win.evaluate(() => (location.hash = '#/timetable'));
+      await win.waitForSelector('[data-tt-place="土:6"]', {timeout: 30000});
+      assert.match(await win.textContent('.tt-period:has-text("1限")'), /08:50\s*〜10:20/);
+      // 時間割の画面の「時間割の設定」（決めたあとは表の下に畳んである）からも変えられる
+      await win.click('.tt-setup > summary');
+      await win.check('.tt-setup [data-tl-days][value="5"]', {force: true});
+      await win.click('[data-tt-layout-save]');
+      let days = null;
+      for (let i = 0; i < 150 && days !== 5; i++) {
+        days = (await win.evaluate(() => window.daigaku['state.get']())).terms.find((x) => x.id === saved.id)?.days;
+        if (days !== 5) await new Promise((r) => setTimeout(r, 200));
+      }
+      assert.equal(days, 5, '時間割の画面から授業の曜日を月〜金にした');
       await win.evaluate(() => (location.hash = '#/settings/term'));
       await win.waitForSelector('[data-class-minutes]', {timeout: 30000});
       await win.selectOption('[data-class-minutes]', '100');

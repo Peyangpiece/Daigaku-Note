@@ -7,7 +7,8 @@ import {NAME_MAX, TEACHER_MAX} from '../../shared/course-catalog.js';
 import {navigate, reload, state} from '../store.js';
 import {folderShown} from './folder.js';
 import {limitInput, minutesOf, roomInput, summaryOf, todayOf} from './attendance.js';
-import {classTime, termFor} from '../../shared/attendance.js';
+import {classTime, termFor, termLayout} from '../../shared/attendance.js';
+import {layoutFields, readLayout} from './term-layout.js';
 
 const DAYS = ['月', '火', '水', '木', '金', '土'];
 
@@ -23,8 +24,10 @@ export function renderTimetable({data}) {
   const term = (data.terms ?? []).find((t) => t.id === data.currentTermId) ?? null;
   const today = todayOf(data);
   const minutes = minutesOf(data);
-  const days = DAYS.filter((d) => d !== '土' || courses.some((c) => c.weekday === '土'));
-  const maxPeriod = Math.max(5, ...courses.map((c) => c.period ?? 0));
+  // 時間割の型（月〜金・月〜土、何限まで）。型より外に置いた授業があれば、その曜日・時限も出す
+  const layout = termLayout(term);
+  const days = DAYS.filter((d) => d !== '土' || layout.days === 6 || courses.some((c) => c.weekday === '土'));
+  const maxPeriod = Math.max(layout.count, ...courses.map((c) => c.period ?? 0));
   const todayWd = '日月火水木金土'[new Date(`${today}T00:00:00Z`).getUTCDay()];
   // 今日の授業のうち、いまの時限（始まり〜終わり）と次の時限に印（日本時間。学期の時限の時刻があるときだけ）
   const jst = new Date(Date.now() + 9 * 3_600_000);
@@ -64,6 +67,15 @@ export function renderTimetable({data}) {
         .map((p) => `<tr>${periodHead(p)}${days.map((d) => cell(d, p)).join('')}</tr>`)
         .join('')}</tbody>
     </table></div>`;
+  // 時間割の設定（すごい時間割にならう）：はじめて開いたときは表の上に開いて出し、決めたあとは表の下に畳んで置く
+  const setup = term
+    ? `<details class="card tt-setup"${layout.set ? '' : ' open'}>
+      <summary>${layout.set ? '時間割の設定（曜日・何限まで・時刻）' : 'はじめに：時間割の形を決めましょう'}</summary>
+      ${layout.set ? '' : '<p class="muted">授業のある曜日と、何限まであるか、各時限の時刻を決めます。時刻を入れると、表に出て、授業のあとに出席を聞けます。あとからここで変えられます。</p>'}
+      ${layoutFields(layout)}
+      <div class="actions"><button type="button" class="btn btn--primary" data-tt-layout-save="${esc(term.id)}">保存</button></div>
+    </details>`
+    : '';
   const noSlot = courses.filter((c) => !c.weekday || !c.period);
   const unplaced = noSlot.length
     ? `<section class="tt-unplaced" aria-labelledby="tt-unplaced-title">
@@ -79,9 +91,11 @@ export function renderTimetable({data}) {
   return `
     <nav class="page-nav"><button class="btn-back" data-action="nav" data-route="/">ホーム</button>
       <h2>時間割 <span class="muted">${term ? `${esc(String(term.year))} ${esc(term.label)}` : ''}</span></h2></nav>
-    ${courses.length ? grid : '<div class="card"><p>今学期の授業・フォルダがありません。ホームでフォルダを作るか、LMS とつなぐと時間割に置けます。</p><p><button type="button" class="btn btn--primary" data-action="nav" data-route="/">ホームでフォルダを作る</button></p></div>'}
-    ${!term ? '<p class="muted">学期がないので、授業日と出席を数えられません。 <button type="button" class="link" data-action="nav" data-route="/settings/term">学期を設定する</button></p>' : !term.periods_json ? '<p class="muted">時限の開始時刻がまだありません。決めると、表に時刻が出て、授業のあとに出席を聞けます。 <button type="button" class="link" data-action="nav" data-route="/settings/term">時限の時刻を決める</button></p>' : ''}
-    ${courses.length ? '<p class="muted tt-hint">授業を押すと、曜日・時限・教室・欠席できる回数を入れられます。空いているマスを押すと、そこに授業を置けます。</p>' : ''}
+    ${term && !layout.set ? setup : ''}
+    ${courses.length || term ? grid : '<div class="card"><p>今学期の授業・フォルダがありません。ホームでフォルダを作るか、LMS とつなぐと時間割に置けます。</p><p><button type="button" class="btn btn--primary" data-action="nav" data-route="/">ホームでフォルダを作る</button></p></div>'}
+    ${!term ? '<p class="muted">学期がないので、授業日と出席を数えられません。 <button type="button" class="link" data-action="nav" data-route="/settings/term">学期を設定する</button></p>' : ''}
+    ${courses.length || term ? `<p class="muted tt-hint">${courses.length ? '授業を押すと、曜日・時限・教室・欠席できる回数を入れられます。' : ''}空いているマスを押すと、そこに授業を置けます（新しく作ることもできます）。</p>` : ''}
+    ${term && layout.set ? setup : ''}
     ${unplaced}`;
 }
 
@@ -248,7 +262,18 @@ export function openPlacePicker(day, period) {
   d.showModal();
 }
 
-document.addEventListener('click', (e) => {
+document.addEventListener('click', async (e) => {
+  const save = e.target.closest?.('[data-tt-layout-save]');
+  if (save) {
+    save.disabled = true;
+    const r = await window.daigaku['term.layout']({
+      termId: save.dataset.ttLayoutSave,
+      ...readLayout(save.closest('.tt-setup'))
+    }).finally(() => (save.disabled = false));
+    if (r?.error) return toast(r.error, {error: true});
+    toast('時間割の設定を保存しました');
+    return reload();
+  }
   const b = e.target.closest?.('[data-tt-edit]');
   if (b) return openCourseEditor(b.dataset.ttEdit);
   const empty = e.target.closest?.('[data-tt-place]');

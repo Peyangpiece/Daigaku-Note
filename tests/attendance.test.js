@@ -15,8 +15,10 @@ import {
   limitOf,
   limitText,
   summarize,
-  termFor
+  termFor,
+  termLayout
 } from '../src/shared/attendance.js';
+import {presetTimes} from '../src/shared/schedule.js';
 
 const at = (s) => Date.parse(`${s}+09:00`);
 const TERM = {
@@ -213,4 +215,38 @@ test('時限の時刻：1〜7 限の正しい時刻だけ残す。1 つもなけ
   assert.equal(cleanPeriods({1: '', 2: ''}), null);
   assert.equal(cleanPeriods(null), null);
   assert.equal(cleanPeriods('09:00'), null);
+});
+
+test('時間割の型：曜日・何限まで・終わりの時刻を読み、終わりの時刻があれば出席を聞く時刻に使う', () => {
+  // 決めていない学期：月〜金・5 限（始まりの時刻が 6 限まであれば 6 限）
+  assert.deepEqual(termLayout(null), {set: false, days: 5, count: 5, starts: null, ends: null});
+  assert.equal(termLayout({periods_json: JSON.stringify({1: '09:00', 6: '18:15'})}).count, 6);
+  const term = {
+    days: 6,
+    period_count: 4,
+    periods_json: JSON.stringify({1: '09:00', 2: '10:50'}),
+    // 2 限は始まりより前なので捨てる。3 限は始まりがないので捨てる
+    period_ends_json: JSON.stringify({1: '10:40', 2: '10:00', 3: '14:40'})
+  };
+  assert.deepEqual(termLayout(term), {
+    set: true,
+    days: 6,
+    count: 4,
+    starts: {1: '09:00', 2: '10:50'},
+    ends: {1: '10:40'}
+  });
+  // セットアップの下書きの形も読む
+  assert.deepEqual(termLayout({days: 5, periodCount: 7, periods: {1: '08:50'}, periodEnds: {1: '10:20'}}), {
+    set: true,
+    days: 5,
+    count: 7,
+    starts: {1: '08:50'},
+    ends: {1: '10:20'}
+  });
+  // 終わりの時刻があればそれ、なければ始まり＋授業の長さ
+  assert.deepEqual(classTime(term, {period: 1}, 90), {start: '09:00', end: '10:40'});
+  assert.deepEqual(classTime(term, {period: 2}, 100), {start: '10:50', end: '12:30'});
+  // 型の時刻：名前の「100分」から終わりを出す
+  assert.deepEqual(presetTimes('100分・9:00開始').ends[1], '10:40');
+  assert.equal(presetTimes('知らない型'), null);
 });

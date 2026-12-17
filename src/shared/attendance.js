@@ -25,6 +25,44 @@ export function cleanPeriods(p) {
   return Object.keys(out).length ? out : null;
 }
 
+// 時間割の型（v0.43.0。migrations/0021）：授業の曜日は 月〜金（5）か 月〜土（6）。何限までは 1〜7
+export const DAY_CHOICES = {5: ['月', '火', '水', '木', '金'], 6: ['月', '火', '水', '木', '金', '土']};
+export const COUNT_CHOICES = [4, 5, 6, 7];
+const toMin = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
+
+/** 時限の終わりの時刻：始まりのある時限だけ、始まりより後のものだけ残す。1 つもなければ null */
+export function cleanEnds(ends, starts) {
+  const e = cleanPeriods(ends);
+  if (!e || !starts) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(e)) if (starts[k] && toMin(v) > toMin(starts[k])) out[k] = v;
+  return Object.keys(out).length ? out : null;
+}
+
+const parse = (json) => {
+  try {
+    return json ? JSON.parse(json) : null;
+  } catch {
+    return null;
+  }
+};
+
+/**
+ * 学期の時間割の型：{set: 決めたか, days: 5|6, count, starts: {時限: 'HH:MM'}|null, ends: …|null}。
+ * 保存した学期（days・period_count・periods_json・period_ends_json）と、セットアップの下書き（days・periodCount・periods・periodEnds）の両方を読む。
+ * 決めていなければ 月〜金・5 限（始まりの時刻が 6 限より後まであればそこまで）
+ */
+export function termLayout(term) {
+  const starts = cleanPeriods(term?.periods ?? parse(term?.periods_json));
+  const ends = cleanEnds(term?.periodEnds ?? parse(term?.period_ends_json), starts);
+  const d = Number(term?.days);
+  const c = Number(term?.periodCount ?? term?.period_count);
+  const set = d === 5 || d === 6;
+  const count =
+    Number.isInteger(c) && c >= 1 && c <= PERIOD_COUNT ? c : Math.max(5, ...Object.keys(starts ?? {}).map(Number));
+  return {set, days: d === 6 ? 6 : 5, count, starts, ends};
+}
+
 /** 欠席できる回数の既定：回数の 3 分の 1 未満（15 回なら 4 回まで。5 回で 3 分の 1 になる） */
 export const defaultLimit = (rounds = 15) => Math.max(0, Math.ceil((Number(rounds) || 15) / 3) - 1);
 
@@ -46,14 +84,13 @@ export function classDates(course, term) {
   return termRoundDates(term, course.weekday);
 }
 
-/** 時限の始まりと終わり（'HH:MM'）。時刻の設定がなければ null */
+/** 時限の始まりと終わり（'HH:MM'）。終わりは時間割の型で決めた時刻、なければ始まり＋授業の長さ。時刻の設定がなければ null */
 export function classTime(term, course, minutes = DEFAULT_MINUTES) {
-  let periods = null;
-  try {
-    periods = term?.periods_json ? JSON.parse(term.periods_json) : null;
-  } catch {}
+  const periods = parse(term?.periods_json);
   const start = course?.period ? periods?.[course.period] : null;
   if (!start || !/^\d{2}:\d{2}$/.test(start)) return null;
+  const fixed = cleanEnds(parse(term?.period_ends_json), cleanPeriods(periods))?.[course.period];
+  if (fixed) return {start, end: fixed};
   // 日をまたぐ授業は、その日の 23:59 に終わるとみなす（出席を聞く時刻が前の朝にならないように）
   const m = Math.min(Number(start.slice(0, 2)) * 60 + Number(start.slice(3)) + minutes, 23 * 60 + 59);
   const end = `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
