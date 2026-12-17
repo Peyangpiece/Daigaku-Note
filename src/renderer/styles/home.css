@@ -1175,6 +1175,100 @@ button.search__hit:hover {
   align-items: flex-start;
 }
 
+/* ---- 授業の画面の付箋：クイズ・締め切り・出席（course.js の .course-notes。ホームの付箋と同じ見た目で横に並べる） ---- */
+.course-notes {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  align-items: start;
+  gap: var(--space-4) var(--space-3);
+  margin: var(--space-3) 0 var(--space-4);
+}
+.course-notes:not(:has(> *)) {
+  display: none;
+}
+.course-notes > .card,
+.course-notes > .test-panel {
+  position: relative;
+  margin: 0;
+  max-width: none;
+  padding: 14px 16px 12px;
+  border-radius: 4px;
+  box-shadow: var(--card-shadow);
+  background: color-mix(in srgb, var(--note-color) 30%, var(--card));
+  transform: rotate(var(--note-angle));
+  font-size: var(--fs-small);
+}
+.course-notes > *::before {
+  content: '';
+  position: absolute;
+  top: -9px;
+  left: calc(50% - 30px);
+  width: 60px;
+  height: 16px;
+  background: rgba(255, 255, 255, 0.55);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06);
+}
+.course-notes > .test-panel {
+  --note-color: var(--c5, #8ab4f8);
+  --note-angle: -0.7deg;
+}
+.course-notes > .tasks {
+  --note-color: var(--c1, #f6c445);
+  --note-angle: 0.5deg;
+}
+.course-notes > .att-panel {
+  --note-color: var(--c3, #7fd1ae);
+  --note-angle: -0.4deg;
+}
+.course-notes .home-sec,
+.course-notes .test-panel__row > strong {
+  font-size: var(--fs-body, 1rem);
+}
+/* 見出しと数・ボタンは折り返して収める */
+.course-notes .tasks__head {
+  flex-wrap: wrap;
+  gap: 4px var(--space-2);
+}
+.course-notes .att-sum {
+  flex-basis: 100%;
+  order: 2;
+}
+.course-notes p {
+  margin: 4px 0 0;
+}
+.course-notes .att-row,
+.course-notes .task,
+.course-notes .task-suggest {
+  border-color: color-mix(in srgb, var(--paper-ink) 18%, transparent);
+}
+.course-notes .att-btn[aria-pressed='false'] {
+  background: color-mix(in srgb, var(--card) 70%, transparent);
+}
+/* クイズの「問題を作る」「回を選んで解く」の回は、付箋の中で縦に並べ、多ければ中でスクロール */
+.course-notes .test-panel__rounds {
+  display: grid;
+  gap: 2px;
+  max-height: 11em;
+  overflow-y: auto;
+}
+.course-notes .test-panel__make {
+  border-top-color: color-mix(in srgb, var(--paper-ink) 22%, transparent);
+}
+.course-notes .att-unmarked {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px var(--space-2);
+}
+.course-notes .att-list summary {
+  margin-top: 4px;
+  cursor: pointer;
+}
+.course-notes .att-list ul {
+  max-height: 14em;
+  overflow-y: auto;
+}
+
 /* ---- 授業名の候補（course-suggest.js。SPEC §8.9） ---- */
 .cs-list {
   margin: 4px 0 0;

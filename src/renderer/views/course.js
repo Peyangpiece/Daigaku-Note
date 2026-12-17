@@ -100,7 +100,7 @@ function ownNote(course, list) {
   </section>`;
 }
 
-// 授業のクイズ（SPEC §8.2）：上の 1 段に、解く（全部の回・まちがえた問題・範囲を選ぶ）と、問題を作る（回を選ぶ）
+// 授業のクイズ（SPEC §8.2）：付箋（.course-notes。締め切り・出席と横に並べる）に、解く（全部の回・まちがえた問題・範囲を選ぶ）と、問題を作る（回を選ぶ）
 function makePicker(makeable, byRound, open) {
   if (!makeable.length) return '';
   return `<details class="test-panel__range test-panel__make" id="qm-box"${open ? ' open' : ''}><summary>問題を作る</summary>
@@ -113,8 +113,8 @@ function makePicker(makeable, byRound, open) {
       .join('')}</div>
     <div class="actions">
       <button class="btn btn--small btn--primary" data-action="quiz-make-picked">作る</button>
-      <button class="btn btn--small btn--quiet" data-action="quiz-pick" data-pick="new">未作成をすべて選ぶ</button>
-      <button class="btn btn--small btn--quiet" data-action="quiz-pick" data-pick="none">選択を外す</button>
+      <button class="btn btn--small btn--quiet" data-action="quiz-pick" data-pick="new">未作成を選ぶ</button>
+      <button class="btn btn--small btn--quiet" data-action="quiz-pick" data-pick="none">外す</button>
     </div>
   </details>`;
 }
@@ -133,9 +133,10 @@ function testPanel(course, quizzes, makeable, byRound, hasKey) {
         : `第${z.round_number}回`;
   // 問題も作る手段もなければ出さない（入口は右上の「⋯」の「テストを作る…」）
   if (!ready.length && !(hasKey && makeable.length)) return '';
-  const make = hasKey ? makePicker(makeable, byRound, !ready.length) : '';
+  // 付箋に収まるように、問題を作る回の一覧は畳んでおく（押すと開く）
+  const make = hasKey ? makePicker(makeable, byRound, false) : '';
   if (!ready.length)
-    return `<section class="test-panel" aria-label="この授業のクイズ"><div class="test-panel__row"><strong>クイズ</strong></div>${make}</section>`;
+    return `<section class="test-panel" aria-label="この授業のクイズ"><div class="test-panel__row"><strong>クイズ</strong><span class="muted">まだ問題がありません</span></div>${make}</section>`;
   return `<section class="test-panel" aria-label="この授業のクイズ"><div class="test-panel__row">
       <strong>クイズ</strong><span class="muted">${total} 問${tries ? `・正答率 ${Math.round((correct / tries) * 100)}%` : ''}</span>
       <button class="btn btn--small btn--primary" data-action="nav" data-route="/quiz?course=${esc(course.id)}&quizzes=${esc(all)}&mode=exam">全部の回から解く</button>
@@ -326,9 +327,11 @@ export function renderCourse({data, progress}, courseId) {
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（同期・LMS で開く・消す）" title="ほかの操作">⋯</button>
     </nav>
     ${status ? `<p class="muted course-status" id="sync-status" role="status">${esc(status)}</p>` : '<p class="sr-only" id="sync-status" role="status"></p>'}
-    ${testPanel(course, quizzes, makeable, quizInfo.byRound, quizInfo.hasKey)}
-    ${tasksCard(data, {courseId})}
-    ${attendancePanel(data, course)}
+    <div class="course-notes">
+      ${testPanel(course, quizzes, makeable, quizInfo.byRound, quizInfo.hasKey)}
+      ${tasksCard(data, {courseId})}
+      ${attendancePanel(data, course)}
+    </div>
     ${own.length ? '' : ownNote(course, own)}
     <div class="round-notes" data-sort-scope="course:${esc(course.id)}">
       ${own.length ? ownNote(course, own) : ''}

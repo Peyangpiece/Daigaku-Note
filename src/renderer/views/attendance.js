@@ -87,8 +87,8 @@ export function attendancePanel(data, course) {
       <p class="muted att-where">${[`${esc(course.weekday)}曜${course.period ? ` ${course.period}限` : ''}`, course.room && esc(course.room), course.teacher && esc(course.teacher)].filter(Boolean).join('・')}
         <button type="button" class="link att-edit" data-tt-edit="${esc(course.id)}" aria-haspopup="dialog">直す</button></p>
       ${warn ? `<p class="att-warn att-warn--${s.level}" role="note">${esc(warn)}</p>` : ''}
-      ${s.unmarked.length ? `<p class="muted att-unmarked">付けていない授業が ${s.unmarked.length} 回あります <button type="button" class="btn btn--quiet btn--small" data-att-bulk="${esc(course.id)}">まとめて出席にする</button></p>` : ''}
-      ${past.length ? `<details class="att-list" id="att-list-${esc(course.id)}"><summary>これまでの授業 ${past.length} 回${upcoming ? `（このあと ${upcoming} 回）` : ''}</summary><ul>${past.map(row).join('')}</ul></details>` : `<p class="muted">まだ授業日がありません${upcoming ? `（このあと ${upcoming} 回）` : ''}</p>`}
+      ${s.unmarked.length ? `<p class="muted att-unmarked">付けていない授業 ${s.unmarked.length} 回 <button type="button" class="btn btn--small att-bulk" data-att-bulk="${esc(course.id)}">まとめて出席に</button></p>` : ''}
+      ${past.length ? `<details class="att-list" id="att-list-${esc(course.id)}"><summary>これまで ${past.length} 回${upcoming ? `・このあと ${upcoming} 回` : ''}</summary><ul>${past.map(row).join('')}</ul></details>` : `<p class="muted">まだ授業日がありません${upcoming ? `（このあと ${upcoming} 回）` : ''}</p>`}
     </section>`;
 }
 
