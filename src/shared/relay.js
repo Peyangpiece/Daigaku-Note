@@ -10,6 +10,11 @@ import {openJson, sealBlob, sealJson, openBlob} from './vault.js';
 import {blobName} from './vault-keys.js';
 
 export const CHANGE_PREFIX = 'c-';
+/** 中身の名前と包むこと（その場で。大きな資料ではしばらく止まる） */
+export const defaultCrypto = {
+  name: (nameKey, bytes) => blobName(nameKey, bytes),
+  seal: (encKey, bytes, name) => sealBlob(encKey, bytes, name)
+};
 const KEEP_MS = 30 * 24 * 3600 * 1000;
 const pad = (n, w) => String(n).padStart(w, '0');
 /** かたまりの名前：c-<端末>-<時刻（ミリ秒・15 桁）>-<番号>。同じ端末のものは名前の順が書いた順 */
@@ -45,7 +50,9 @@ export function createRelay({
   placeFile = async () => {},
   localValues = () => ({}),
   now = () => Date.now(),
-  log = () => {}
+  log = () => {},
+  // 中身の名前（ハッシュ）と包むこと。パソコンは別のスレッドで行うもの（main/cloud/crypto-thread.js）を渡す
+  crypto = defaultCrypto
 }) {
   // 写しを読み込んだあとなら、データベースに入っている端末の番号は写しを作った端末のもの（startFrom で使う）
   const origin0 = meta(db, 'device');
@@ -62,9 +69,9 @@ export function createRelay({
       return null;
     });
     if (!plain) return null;
-    const name = blobName(keys.name, plain);
+    const name = await crypto.name(keys.name, plain);
     if (!names.has(name)) {
-      const blob = sealBlob(keys.enc, plain, name);
+      const blob = await crypto.seal(keys.enc, plain, name);
       const r = await drive.put(name, blob);
       names.set(name, {id: r.id, name, size: blob.length});
     }
@@ -100,7 +107,7 @@ export function createRelay({
     const plain = await Promise.resolve()
       .then(() => readFile(row))
       .catch(() => null);
-    return !!plain && blobName(keys.name, plain) === fileName;
+    return !!plain && (await crypto.name(keys.name, plain)) === fileName;
   }
 
   const api = {

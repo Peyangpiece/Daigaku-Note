@@ -40,7 +40,9 @@ export function createPusher({
   log = () => {},
   now = () => new Date(),
   // 送ってよいか：ドライブの今の目録（なければ null）を見て、だめなら理由の文字を返す（ほかの端末のデータを上書きしない。docs/SYNC.md §11）
-  allow = () => null
+  allow = () => null,
+  // 中身の名前（ハッシュ）と包むこと。パソコンは別のスレッドで行うもの（crypto-thread.js）を渡す（v0.43.4）
+  crypto = {name: (k, b) => blobName(k, b), seal: (k, b, n) => sealBlob(k, b, n)}
 }) {
   const keys = deriveKeys(master);
 
@@ -83,14 +85,14 @@ export function createPusher({
       let uploaded = 0;
       let bytes = 0;
       const put = async (name, plain) => {
-        const blob = sealBlob(keys.enc, plain, name);
+        const blob = await crypto.seal(keys.enc, plain, name);
         const r = await drive.put(name, blob, byName.get(name)?.id ?? null);
         byName.set(name, {id: r.id, name, size: blob.length});
         uploaded++;
         bytes += blob.length;
       };
       const putFile = async (plain, src) => {
-        const name = blobName(keys.name, plain);
+        const name = await crypto.name(keys.name, plain);
         if (!byName.has(name)) await put(name, plain); // 同じ中身はもう置いてある
         return {name, size: plain.length, src};
       };

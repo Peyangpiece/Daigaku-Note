@@ -15,6 +15,7 @@ import {createRelay} from '../../shared/relay.js';
 import {LAN_NAME, verifyRing} from '../../shared/doorbell.js';
 import {sealJson} from '../../shared/vault.js';
 import {createPusher} from './sync.js';
+import {offThreadCrypto} from './crypto-thread.js';
 import {ADOPTED, adoptDrive} from './adopt.js';
 import {
   KEYRING,
@@ -147,6 +148,7 @@ export function createCloud({
       contentOf: content, // 中身の印を目録に書く（iPad は、これが変わっていなければパソコンの変更を消さずに送れる）
       log,
       now,
+      crypto: offThreadCrypto, // 資料・データベースの写しの名前と包むことは別のスレッドで（v0.43.4）
       // iPad が送ったデータ（iPad だけで始めたなど）があるときは、取り込むまでパソコンからは送らない（上書きして消さない。docs/SYNC.md §12）。
       // ほかのパソコンが送ったデータも、取り込むか、置き換えると決める（force）まで送らない（docs/SYNC.md §13）
       allow: (prev) => {
@@ -252,7 +254,8 @@ export function createCloud({
         hasFile,
         placeFile,
         localValues,
-        log
+        log,
+        crypto: offThreadCrypto // 書き込んだ PDF の名前と包むことは別のスレッドで（ペンの入力を止めない。v0.43.4）
       });
       relayKey = k;
       ringKey = deriveKeys(master).ring;
