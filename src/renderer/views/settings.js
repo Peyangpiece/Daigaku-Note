@@ -1,6 +1,7 @@
 // 設定（SPEC §12.2）。学期・授業・保存先・クイズ・見た目、下に LMS との連携（任意）と同期。変更はすぐ保存する。
 import {AI_CONSENT_VERSION, AI_NOT_SENDS, AI_SENDS} from '../../shared/policy.js';
 import {confirmDialog, esc, promptDialog, toast} from '../ui-kit.js';
+import {universityField} from '../university-pick.js';
 import {reload, state} from '../store.js';
 import {ROLES, USES, features, importFor, lmsFor} from '../../shared/profile.js';
 import {sharedHost} from '../../shared/import-sites.js';
@@ -232,12 +233,12 @@ export function renderSettings({data}, route = '/settings') {
           )
             .map(([v, l]) => `<option value="${v}" ${s.role === v ? 'selected' : ''}>${l}</option>`)
             .join('')}</select></label>
-          ${s.role === 'student' ? `<label>大学名<input class="input" id="st-univ" maxlength="60" placeholder="例：〇〇大学" value="${esc(s.university ?? '')}"></label><label style="grid-column: 1 / -1">大学のサイトの URL<input class="input" id="st-univ-url" type="url" maxlength="300" placeholder="例：https://www.example-u.ac.jp/" value="${esc(s.universityDomain ? `https://${s.universityDomain}/` : '')}"></label>` : ''}
+          ${s.role === 'student' ? `<div style="grid-column: 1 / -1">${universityField({code: s.universityCode, name: s.university, id: 'st-univ'})}</div><label style="grid-column: 1 / -1">大学のサイトの URL（任意。ダウンロードした授業資料の自動取り込みで、大学のサイトから落としたファイルか見分けます）<input class="input" id="st-univ-url" type="url" maxlength="300" placeholder="例：https://www.example-u.ac.jp/" value="${esc(s.universityDomain ? `https://${s.universityDomain}/` : '')}"></label>` : ''}
         </div>
         ${
           s.role === 'student'
-            ? `<label style="display:block; margin-top: var(--space-2)"><input type="checkbox" id="st-catalog" ${s.catalogShare ? 'checked' : ''}> 同じ大学の授業の候補を使う</label>
-        <p class="muted" style="margin: 2px 0 0">授業名を入れるとき、同じ大学の人が入れた授業名・担当教員・教室を候補に出します。代わりに、あなたが入れた授業名・担当教員・教室も、だれのものか分からない形で開発者のサーバーに送ります（2 人以上が同じものを入れたときだけ、ほかの人の候補に出ます）。${s.universityDomain ? '' : '大学のサイトの URL を入れると使えます。'}</p>`
+            ? `<label style="display:block; margin-top: var(--space-2)"><input type="checkbox" id="st-catalog" ${s.catalogShare ? 'checked' : ''}> 同じ大学の授業の候補・時間割の型を使う</label>
+        <p class="muted" style="margin: 2px 0 0">授業名を入れるとき、同じ大学の人が入れた授業名・担当教員・教室を候補に出します。時間割の型（曜日・何限まで・時刻）を決めていないときは、同じ大学の人が使っている型を入れます。代わりに、あなたが入れた授業名・担当教員・教室と時間割の型も、だれのものか分からない形で開発者のサーバーに送ります（2 人以上が同じものを入れたときだけ、ほかの人に出ます）。${s.universityCode ? '' : '上の大学名を一覧から選ぶと使えます。'}</p>`
             : ''
         }
         ${s.role ? `<p class="muted" style="margin: var(--space-2) 0 4px">使う機能（ホームに出すもの）</p>${USES[s.role].map(([k, l]) => `<label style="display:block"><input type="checkbox" data-st-use="${k}" ${s.uses.includes(k) ? 'checked' : ''}> ${l}</label>`).join('')}` : ''}
@@ -1057,7 +1058,10 @@ function bind() {
         save({uses: [...document.querySelectorAll('[data-st-use]:checked')].map((x) => x.dataset.stUse)})
       )
     );
-  $('st-univ')?.addEventListener('change', (e) => save({university: e.target.value}));
+  // 大学：一覧から選んだら学校コードで、名前だけなら名前で保存する（university-pick.js）
+  $('st-profile')?.addEventListener('univ-change', (e) =>
+    save(e.detail.code ? {universityCode: e.detail.code} : {university: e.detail.name})
+  );
   $('st-univ-url')?.addEventListener('change', (e) => save({universityUrl: e.target.value}));
   $('st-catalog')?.addEventListener('change', (e) => save({catalogShare: e.target.checked}));
   // 授業資料の自動取り込み（v0.17.0）

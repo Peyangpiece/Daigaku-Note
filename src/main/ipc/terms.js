@@ -14,10 +14,30 @@ import {str, id, bad} from './common.js';
 const CALENDAR_MAX = 50 * 1024 * 1024;
 
 export function register({handle, ctx, repo, files, getWindow}) {
+  // 決めた時間割の型を、同じ大学の人の既定として送る（v0.43.0。大学のサイトを決め、共有をオンにしているときだけ。失敗しても何もしない）
+  const shareLayout = (row) => {
+    if (!row?.days) return;
+    const parse = (j) => {
+      try {
+        return j ? JSON.parse(j) : null;
+      } catch {
+        return null;
+      }
+    };
+    void ctx.catalog
+      ?.submitLayout({
+        days: row.days,
+        count: row.period_count ?? 5,
+        starts: parse(row.periods_json),
+        ends: parse(row.period_ends_json)
+      })
+      .catch(() => {});
+  };
   // 学期の保存（main/terms.js）。term.id があればその学期を直す（学期名・年度を変えても同じ学期のまま）
   handle('term.save', async ({term}) => {
     const input = {...(term ?? {}), id: typeof term?.id === 'string' && /^[\w-]{1,40}$/.test(term.id) ? term.id : null};
     const row = await saveTerm({repo, rootDir: ctx.rootDir()}, input);
+    shareLayout(row);
     // LMS をつなぐ前に作った仮の学期が同じ時期にあれば、授業・フォルダとパソコンのフォルダをこの学期へまとめる
     await mergeAutoTerms({repo, rootDir: ctx.rootDir()}, row);
     // この学期の授業の回の日付を、学年暦・期間・回数にそろえる
@@ -42,6 +62,7 @@ export function register({handle, ctx, repo, files, getWindow}) {
       periods_json: starts ? JSON.stringify(starts) : null,
       ...layoutColumns({days, periodCount: n, periodEnds: within(periodEnds)}, starts, term)
     });
+    shareLayout(row);
     return {ok: true, term: row};
   });
 

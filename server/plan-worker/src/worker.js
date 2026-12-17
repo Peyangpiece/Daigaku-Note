@@ -20,7 +20,8 @@ import {
 import {createRegistry, monthOf, prevMonth} from './registry.js';
 import {accessVerifier, createAdmin} from './admin.js';
 import {createCatalog} from './catalog.js';
-import {SUBMIT_MAX, validClient, validDomain} from '../../../src/shared/course-catalog.js';
+import {SUBMIT_MAX, cleanLayout, validClient, validDomain} from '../../../src/shared/course-catalog.js';
+import {validSchoolCode} from '../../../src/shared/university-search.js';
 import {PLAN_PUBLIC_KEY, PLAN_SERVER_PUBLIC_KEY} from '../../../src/shared/plan.js';
 import ADMIN_HTML from './admin/index.html';
 import ADMIN_JS from './admin/app.js';
@@ -108,23 +109,36 @@ export class Catalog extends DurableObject {
   }
 }
 
-/** 候補の口：POST /catalog/submit {domain, client, entries}・GET /catalog/suggest?domain=…&q=… */
+/**
+ * 候補の口：POST /catalog/submit {school, client, entries}・GET /catalog/suggest?school=…&q=…
+ * 時間割の型（v0.43.0）：POST /catalog/layout {school, client, layout}・GET /catalog/layout?school=…
+ * school は学校コード（v0.43.0〜）。前の版は school の代わりに大学のサイトのドメイン（domain）を送る
+ */
 async function catalog(request, env) {
   if (request.method === 'OPTIONS') return preflight();
   try {
     const url = new URL(request.url);
     const isSubmit = request.method === 'POST' && url.pathname === '/catalog/submit';
     const isSuggest = request.method === 'GET' && url.pathname === '/catalog/suggest';
-    if (!isSubmit && !isSuggest) throw new HttpError(404, 'not found');
-    const body = isSubmit ? await request.json().catch(() => ({})) : {};
-    const domain = String((isSubmit ? body.domain : url.searchParams.get('domain')) ?? '').toLowerCase();
-    if (!validDomain(domain)) throw new HttpError(400, '大学のドメインが違います');
+    const isLayoutPost = request.method === 'POST' && url.pathname === '/catalog/layout';
+    const isLayoutGet = request.method === 'GET' && url.pathname === '/catalog/layout';
+    if (!isSubmit && !isSuggest && !isLayoutPost && !isLayoutGet) throw new HttpError(404, 'not found');
+    const post = isSubmit || isLayoutPost;
+    const body = post ? await request.json().catch(() => ({})) : {};
+    // 大学の見分け：学校コード（v0.43.0〜）か、前の版の大学のサイトのドメイン（v0.42.x）。Durable Object の名前を分ける
+    const school = String((post ? body.school : url.searchParams.get('school')) ?? '');
+    const domain = String((post ? body.domain : url.searchParams.get('domain')) ?? '').toLowerCase();
+    if (!validSchoolCode(school) && !validDomain(domain)) throw new HttpError(400, '大学が違います');
+    const place = validSchoolCode(school) ? `school:${school}` : domain;
     // 確かめはここで（Durable Object の中で投げた HttpError は、外では 500 になるため）
-    if (isSubmit && !validClient(body.client)) throw new HttpError(400, '端末の番号が違います');
+    if (post && !validClient(body.client)) throw new HttpError(400, '端末の番号が違います');
     if (isSubmit && (!Array.isArray(body.entries) || body.entries.length > SUBMIT_MAX))
       throw new HttpError(400, '組の数が多すぎます');
-    const stub = env.CATALOG.get(env.CATALOG.idFromName(domain));
+    if (isLayoutPost && !cleanLayout(body.layout)) throw new HttpError(400, '時間割の型が違います');
+    const stub = env.CATALOG.get(env.CATALOG.idFromName(place));
     if (isSubmit) return corsJson(await stub.call('submit', {client: body.client, entries: body.entries}));
+    if (isLayoutPost) return corsJson(await stub.call('submitLayout', {client: body.client, layout: body.layout}));
+    if (isLayoutGet) return corsJson(await stub.call('layout'));
     return corsJson(await stub.call('suggest', String(url.searchParams.get('q') ?? '')));
   } catch (e) {
     return errorResponse(e);

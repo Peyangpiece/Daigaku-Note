@@ -1,6 +1,7 @@
 // IPC の窓口：設定・ブラウザ・外部（settings.*・browser.install・shell.*）。index.js が register を呼ぶ（SPEC §12・DESIGN-M0 §4）
 import {dialog, shell, app} from 'electron';
 import {MINUTES_CHOICES} from '../../shared/attendance.js';
+import {universityByCode, universityByName} from '../../shared/university-search.js';
 import {CLASSIC_ID, isHex, lookByTemplate, templateIdOf} from '../../shared/skin.js';
 import {checkDownloadDir} from '../../shared/paths.js';
 import {cleanUses, isRole} from '../../shared/profile.js';
@@ -75,8 +76,17 @@ export function register({handle, ctx, repo}) {
       repo.setSetting('profile.uses', cleanUses(repo.getSetting('profile.role', null), patch.uses));
     if (patch.acceptLmsTerms === LMS_TERMS_VERSION)
       repo.setSetting('lms.terms', {version: LMS_TERMS_VERSION, at: new Date().toISOString()});
-    if (typeof patch.university === 'string')
-      repo.setSetting('profile.university', patch.university.trim().slice(0, 60));
+    // 大学：一覧から選んだときは学校コード（文部科学省）と名前を覚える（同じ大学の授業の候補・時間割の型を分ける鍵。v0.43.0）。
+    // 名前だけ（一覧にない学校）のときは学校コードを外す
+    if (typeof patch.universityCode === 'string' && patch.universityCode) {
+      const u = universityByCode(patch.universityCode) ?? bad('大学を一覧から選んでください');
+      repo.setSetting('profile.universityCode', u.code);
+      repo.setSetting('profile.university', u.name);
+    } else if (typeof patch.university === 'string') {
+      const name = patch.university.trim().slice(0, 60);
+      repo.setSetting('profile.university', name);
+      repo.setSetting('profile.universityCode', universityByName(name)?.code ?? '');
+    }
     // 大学のサイト（ホームページ・ポータルなどの URL）：組織のドメインだけを覚える（授業資料の自動取り込みで、大学のサイトか見分ける。v0.17.0）
     if (typeof patch.universityUrl === 'string') {
       const d = domainOf(patch.universityUrl);

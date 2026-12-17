@@ -391,3 +391,10 @@
 .tl-row__to {
   color: var(--paper-ink-weak);
 }
+.tl-share {
+  margin: 0;
+  padding: var(--space-1) var(--space-2);
+  border-radius: var(--radius-m);
+  background: color-mix(in srgb, var(--paper-ink) 6%, transparent);
+  font-size: var(--fs-small);
+}

@@ -1252,3 +1252,28 @@ button.search__hit:hover {
 .tt-setup .actions {
   margin-top: var(--space-2);
 }
+
+/* 大学を名前で探して選ぶ欄（university-pick.js。セットアップと 設定 → 基本） */
+.univ-pick {
+  display: grid;
+  gap: 4px;
+}
+.univ-pick__list {
+  max-height: 18em;
+  overflow-y: auto;
+}
+.univ-pick__none {
+  cursor: default;
+  color: var(--paper-ink-weak);
+}
+.univ-pick__state {
+  margin: 0;
+  font-size: var(--fs-small);
+}
+.univ-pick__ok {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--paper-ink);
+  font-weight: 600;
+}

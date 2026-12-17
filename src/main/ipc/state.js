@@ -150,6 +150,7 @@ export function register({handle, ctx, repo}) {
         role: repo.getSetting('profile.role', null), // 使う人（profile.js の ROLES）。まだ選んでいなければ null
         uses: repo.getSetting('profile.uses', []), // 使い方（profile.js の USES の鍵）
         university: repo.getSetting('profile.university', ''),
+        universityCode: repo.getSetting('profile.universityCode', ''), // 一覧から選んだ大学の学校コード（文部科学省。v0.43.0）
         universityDomain: repo.getSetting('profile.universityDomain', ''), // 大学のサイトの組織のドメイン（例 aichi-edu.ac.jp）
         catalogShare: repo.getSetting('catalog.share', true) !== false, // 同じ大学の授業の候補（SPEC §8.9）
         // 授業資料の自動取り込み（import-watch.js）：オンか・聞くか自動か・足したサイト・振り分け待ちの数
