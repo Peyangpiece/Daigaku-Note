@@ -1901,8 +1901,10 @@ test(
       // 時間割と出席（SPEC §8.8）：時間割で曜日・時限を決めると、授業が終わるころの「出席を付けますか」を預ける
       const {classDates} = await import('../../src/shared/attendance.js');
       const jst = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
-      let day = jst(Date.now() + 2 * 86400_000);
-      if (new Date(`${day}T00:00:00Z`).getUTCDay() === 0) day = jst(Date.now() + 3 * 86400_000); // 日曜は置けない
+      // 2 日あと（土日なら次の月曜）。日曜は置けず、土曜の列は土曜の授業があるときだけ出るので、空いたマスがない
+      let ahead = 2;
+      while ([0, 6].includes(new Date(`${jst(Date.now() + ahead * 86400_000)}T00:00:00Z`).getUTCDay())) ahead++;
+      const day = jst(Date.now() + ahead * 86400_000);
       const weekday = '日月火水木金土'[new Date(`${day}T00:00:00Z`).getUTCDay()];
       const term = {
         label: '後期',
