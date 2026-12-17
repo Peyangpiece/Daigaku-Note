@@ -7,7 +7,7 @@ SmartScreen の警告は出ない。GitHub の Releases の .exe（署名なし�
 
 - **形**：MSIX（electron-builder の `appx`）。`electron-builder.yml` の `appx` の節。タイルの絵は `build/appx`（`node scripts/appx-assets.mjs` で作る。元は `brand/source/icon-win.svg`・`icon-small.svg`）
 - **作る所**：`.github/workflows/release.yml` の `store` のジョブ。版を上げて公開するたびに作り、その実行の Artifacts の **daigaku-note-store** に置く（90 日）。Releases には入れない（Releases の 12 個のファイルは変わらない）。ここでは署名しない（パートナーセンターに上げると Microsoft が署名する）
-- **名前と発行者**：パートナーセンターの「製品 ID」の 3 つの値を `electron-builder.yml` の `appx` に書いてある（Package/Identity/Name `HirokiOya.PaletteNote`、Publisher `CN=B3D66C6F-2D78-403F-B35D-7184AC508457`、PublisherDisplayName `Hiroki Oya`。秘密ではない）。製品は「Palette Note」（Store ID `9NWKDLC4MJ0G`、<https://apps.microsoft.com/detail/9NWKDLC4MJ0G>）。パッケージの表示名（`displayName`）の「パレットノート」は、パートナーセンターの「Manage app names」で予約した名前のどれかと同じにする
+- **名前と発行者**：パートナーセンターの「製品 ID」の 3 つの値を `electron-builder.yml` の `appx` に書いてある（Package/Identity/Name `HirokiOya.632193E047519`（v0.43.3 から。パートナーセンターがはじめの提出で求めた名前）、Publisher `CN=B3D66C6F-2D78-403F-B35D-7184AC508457`、PublisherDisplayName `Hiroki Oya`。秘密ではない）。製品は「パレットノート」（Store ID は製品 ID の画面で確かめる）。パッケージの表示名（`displayName`）の「パレットノート」は、パートナーセンターの「Manage app names」で予約した名前のどれかと同じにする
 - **アプリの中**：Store の版（`process.windowsStore`）では、自分で更新しない（`src/main/updater.js`）。「パソコンの起動時に開く」は出さない（MSIX の中ではレジストリの登録が効かないため。`src/main/ipc/common.js` の `loginItem`）
 - **動作の確認**：`.github/workflows/msix-check.yml` が、試験用の証明書で署名した MSIX を Windows に入れて `--self-test` を動かす（データの保存・SQLite・秘密の暗号化・LMS 用のブラウザ）
 
