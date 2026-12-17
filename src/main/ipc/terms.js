@@ -1,12 +1,12 @@
 // IPC の窓口：学期・授業・回（term.*・course.update・round.add・round.update）。index.js が register を呼ぶ（SPEC §12・DESIGN-M0 §4）
 import {dialog} from 'electron';
-import {LIMIT_MAX, ROOM_MAX} from '../../shared/attendance.js';
+import {LIMIT_MAX, PERIOD_COUNT, ROOM_MAX, cleanPeriods} from '../../shared/attendance.js';
 import {TEACHER_MAX} from '../../shared/course-catalog.js';
 import {promises as fsp} from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {renameCourse} from '../folders.js';
-import {addRound, removeRound, mergeAutoTerms, removeTerm, saveTerm, syncRoundDates} from '../terms.js';
+import {addRound, layoutColumns, removeRound, mergeAutoTerms, removeTerm, saveTerm, syncRoundDates} from '../terms.js';
 import {parseCalendar} from '../../shared/calendar.js';
 import {calendarText} from '../calendar-pdf.js';
 import {str, id, bad} from './common.js';
@@ -23,6 +23,26 @@ export function register({handle, ctx, repo, files, getWindow}) {
     // この学期の授業の回の日付を、学年暦・期間・回数にそろえる
     const redated = syncRoundDates(repo, row.id);
     return {ok: true, term: row, redated};
+  });
+
+  // 時間割の型だけを変える（v0.43.0。時間割の画面の「時間割の設定」）：授業の曜日・何限まで・各時限の始まりと終わり。
+  // ほかの学期の値（期間・学年暦など）は変えない
+  handle('term.layout', ({termId, days, periodCount, periods, periodEnds}) => {
+    const tid = typeof termId === 'string' && /^[\w-]{1,40}$/.test(termId) ? termId : bad('学期が不正です');
+    const term = repo.get('term', tid) ?? bad('学期が見つかりません');
+    if (![5, 6].includes(Number(days))) bad('授業の曜日を選んでください');
+    const n = Number(periodCount);
+    if (!Number.isInteger(n) || n < 1 || n > PERIOD_COUNT) bad(`何限までは 1〜${PERIOD_COUNT} から選んでください`);
+    // 何限までより後の時限の時刻は捨てる
+    const within = (p) =>
+      p && typeof p === 'object' ? Object.fromEntries(Object.entries(p).filter(([k]) => Number(k) <= n)) : null;
+    const starts = cleanPeriods(within(periods));
+    const row = repo.upsertTerm({
+      ...term,
+      periods_json: starts ? JSON.stringify(starts) : null,
+      ...layoutColumns({days, periodCount: n, periodEnds: within(periodEnds)}, starts, term)
+    });
+    return {ok: true, term: row};
   });
 
   // 学年暦のファイル（PDF・Word・テキスト）から休講日・振替授業日・授業回を読み取る（shared/calendar.js の決まり。AI には送らない）。

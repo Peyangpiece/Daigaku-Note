@@ -6,8 +6,8 @@ import path from 'node:path';
 import {promises as fsp} from 'node:fs';
 import {defaultTermDates, termFolder, termId, termRoundDates} from '../shared/term.js';
 import {cleanCalendar, cleanClassDates} from '../shared/calendar.js';
-import {PERIOD_PRESETS, todayJst} from '../shared/schedule.js';
-import {cleanPeriods} from '../shared/attendance.js';
+import {PERIOD_PRESETS, presetTimes, todayJst} from '../shared/schedule.js';
+import {PERIOD_COUNT, cleanEnds, cleanPeriods} from '../shared/attendance.js';
 import {roundFolderName} from '../shared/naming.js';
 
 export const ROUNDS = [15, 14, 8, 7];
@@ -76,9 +76,39 @@ export async function saveTerm({repo, rootDir}, input) {
     swaps_json: JSON.stringify(swaps),
     class_dates_json: Object.keys(classDates).length ? JSON.stringify(classDates) : null,
     periods_json: periods ? JSON.stringify(periods) : null,
-    source: 'user'
+    source: 'user',
+    // 型（preset）を選んだときは、終わりの時刻も型から
+    ...layoutColumns(
+      input.preset && PERIOD_PRESETS[input.preset] && input.periodEnds === undefined
+        ? {...input, periodEnds: presetTimes(input.preset).ends}
+        : input,
+      periods,
+      current
+    )
   });
 }
+
+/**
+ * 時間割の型の列（v0.43.0。migrations/0021）：授業の曜日（5・6）・何限まで（1〜7）・各時限の終わりの時刻。
+ * 入力にないものは、いまの学期の値を引き継ぐ（新しい学期は、決めていない＝空）
+ */
+export function layoutColumns(input, periods, current = null) {
+  const days = [5, 6].includes(Number(input.days)) ? Number(input.days) : (current?.days ?? null);
+  const n = Number(input.periodCount);
+  const count = Number.isInteger(n) && n >= 1 && n <= PERIOD_COUNT ? n : (current?.period_count ?? null);
+  const ends =
+    input.periodEnds !== undefined
+      ? cleanEnds(input.periodEnds, periods)
+      : cleanEnds(parseJson(current?.period_ends_json), periods);
+  return {days, period_count: count, period_ends_json: ends ? JSON.stringify(ends) : null};
+}
+const parseJson = (json) => {
+  try {
+    return json ? JSON.parse(json) : null;
+  } catch {
+    return null;
+  }
+};
 
 /**
  * 授業の回の日付を、学期の設定（学年暦の授業回・休講日・振替授業日・期間）にそろえる（shared/term.js の termRoundDates）。

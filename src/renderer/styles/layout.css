@@ -218,7 +218,7 @@
   flex-wrap: wrap;
   gap: 4px;
   padding: 4px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: color-mix(in srgb, var(--paper-ink) 6%, transparent);
   width: fit-content;
   max-width: 100%;
@@ -226,7 +226,7 @@
 .settings__tab {
   padding: 6px 16px;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: transparent;
   color: var(--paper-ink);
   font: inherit;
@@ -308,20 +308,86 @@
 }
 
 /* 学期の設定：各時限の開始時刻（1〜7 限。v0.42.2） */
-.tm-periods {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
-  gap: var(--space-2);
+/* 時間割の型（views/term-layout.js。学期の設定と時間割の画面で同じ欄） */
+.tm-layout {
   margin: 0;
   padding: var(--space-2) 0 0;
   border: 0;
+  min-width: 0;
 }
-.tm-periods legend {
+.tm-layout legend {
   padding: 0;
   margin-bottom: var(--space-1);
 }
-.tm-period {
+.tl {
   display: grid;
-  gap: 2px;
+  gap: var(--space-2);
+}
+.tl-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.tl-label {
+  min-width: 6.5em;
+  font-weight: 600;
+}
+.tl-line .input {
+  width: auto;
+  min-width: 9em;
+}
+.tl-seg {
+  display: inline-flex;
+  padding: 3px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--paper-ink) 8%, transparent);
+}
+.tl-seg__opt {
+  position: relative;
+}
+.tl-seg__opt input {
+  position: absolute;
+  opacity: 0;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+.tl-seg__opt span {
+  display: inline-block;
+  padding: 6px 16px;
+  border-radius: var(--radius-pill);
+  font-weight: 600;
+}
+.tl-seg__opt input:checked + span {
+  background: var(--card);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.15);
+}
+.tl-seg__opt input:focus-visible + span {
+  outline: 2px solid var(--focus);
+  outline-offset: 1px;
+}
+.tl-rows {
+  display: grid;
+  gap: 6px;
+}
+.tl-hint {
+  margin: 0 0 var(--space-1);
   font-size: var(--fs-small);
+}
+.tl-row {
+  display: grid;
+  grid-template-columns: 3em minmax(0, 8.5em) auto minmax(0, 8.5em);
+  justify-content: start; /* auto の列（〜）が余りを取って、終わりの欄が右の端へ離れないように */
+  align-items: center;
+  gap: var(--space-1);
+}
+.tl-row[hidden] {
+  display: none;
+}
+.tl-row__n {
+  font-weight: 600;
+}
+.tl-row__to {
+  color: var(--paper-ink-weak);
 }

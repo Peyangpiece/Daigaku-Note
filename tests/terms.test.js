@@ -263,3 +263,25 @@ test('時限の時刻：自分で入れた時刻を残す（正しくない欄�
   const c = await saveTerm({repo, rootDir: root}, {...fall, id: a.id, periods: {1: ''}});
   assert.equal(c.periods_json, null);
 });
+
+test('時間割の型：授業の曜日・何限まで・終わりの時刻を保存し、入力にないときはいまの値を引き継ぐ', async (t) => {
+  const {root, repo} = await setup(t);
+  // 新しい学期で決めていなければ空
+  const a = await saveTerm({repo, rootDir: root}, fall);
+  assert.deepEqual([a.days, a.period_count, a.period_ends_json], [null, null, null]);
+  const b = await saveTerm(
+    {repo, rootDir: root},
+    {...fall, id: a.id, days: 6, periodCount: 6, periods: {1: '09:00'}, periodEnds: {1: '10:30', 2: '12:00'}}
+  );
+  // 始まりのない時限の終わりは捨てる
+  assert.deepEqual([b.days, b.period_count, JSON.parse(b.period_ends_json)], [6, 6, {1: '10:30'}]);
+  // 型を選んだときは、終わりの時刻も型から
+  const c = await saveTerm({repo, rootDir: root}, {...fall, id: a.id, preset: '105分・9:00開始'});
+  assert.deepEqual([c.days, c.period_count, JSON.parse(c.period_ends_json)[1]], [6, 6, '10:45']);
+  // 正しくない値は使わず、いまの値のまま
+  const d = await saveTerm(
+    {repo, rootDir: root},
+    {...fall, id: a.id, days: 7, periodCount: 9, preset: '105分・9:00開始'}
+  );
+  assert.deepEqual([d.days, d.period_count], [6, 6]);
+});

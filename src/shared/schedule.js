@@ -13,6 +13,18 @@ export const PERIOD_PRESETS = {
 
 const minutes = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 
+/**
+ * 時間割の型の時刻（v0.43.0）：型の名前の「90分」から、各時限の始まりと終わり {starts, ends}。知らない型なら null
+ */
+export function presetTimes(name) {
+  const starts = PERIOD_PRESETS[name];
+  if (!starts) return null;
+  const len = Number(/^(\d+)分/.exec(name)?.[1] ?? 90);
+  const hm = (m) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+  const ends = Object.fromEntries(Object.entries(starts).map(([k, v]) => [k, hm(minutes(v) + len)]));
+  return {starts, ends};
+}
+
 /** 日本時間での今日 'YYYY-MM-DD'（main・レンダラともこれを使う。端末の時間帯が違っても同じ日付になる） */
 export const todayJst = (now = new Date()) => jstNow(now).date;
 

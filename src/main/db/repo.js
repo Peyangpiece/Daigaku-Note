@@ -40,7 +40,10 @@ export const COLUMNS = {
     'swaps_json',
     'class_dates_json',
     'periods_json',
-    'source'
+    'source',
+    'days',
+    'period_count',
+    'period_ends_json'
   ],
   course: [
     'id',

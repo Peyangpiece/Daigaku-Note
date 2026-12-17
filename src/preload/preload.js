@@ -26,6 +26,7 @@ const INVOKE = [
   'connection.savedLogin',
   'connection.remove',
   'term.save',
+  'term.layout',
   'term.remove',
   'courses.list',
   'course.update',

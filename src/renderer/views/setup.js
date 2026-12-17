@@ -286,7 +286,20 @@ function stepTermRoot(data, n) {
   // 大学の LMS とつなぐ人は、同じ番号の続きで LMS の手順へ（「次へ」）。そうでなければここで終わり（「始める」）
   const toLms = flow === FLOWS.first && wantsLms(data);
   const t = draft.term;
-  const kept = t ? {year: t.year, label: t.label, start_date: t.start, end_date: t.end, rounds: t.rounds} : null;
+  const kept = t
+    ? {
+        year: t.year,
+        label: t.label,
+        start_date: t.start,
+        end_date: t.end,
+        rounds: t.rounds,
+        // 時間割の型（入れかけ。shared/attendance.js の termLayout が下書きの形も読む）
+        days: t.days,
+        periodCount: t.periodCount,
+        periods: t.periods,
+        periodEnds: t.periodEnds
+      }
+    : null;
   return `<h2>${n}. ${terms ? '学期と保存先' : '保存先'}</h2>
     ${
       terms
