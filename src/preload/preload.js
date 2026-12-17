@@ -135,6 +135,7 @@ const INVOKE = [
   'task.dismiss',
   'task.suggest',
   'catalog.suggest',
+  'catalog.layout',
   'attendance.set',
   'attendance.setMany',
   'material.refetch',

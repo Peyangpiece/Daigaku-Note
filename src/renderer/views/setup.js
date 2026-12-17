@@ -7,6 +7,7 @@
 import {esc, toast} from '../ui-kit.js';
 import {navigate, reload} from '../store.js';
 import {termForm, readTermForm} from './term.js';
+import {readUniversity, universityField} from '../university-pick.js';
 import {scanDownloads} from './settings.js';
 import {ROLES, USES, features, lmsFor} from '../../shared/profile.js';
 import {LMS_FEATURE, LMS_NOTICE, LMS_TERMS, LMS_TERMS_VERSION} from '../../shared/lms-terms.js';
@@ -45,6 +46,7 @@ const blank = () => ({
   role: null,
   uses: null,
   university: null,
+  universityCode: null, // 一覧から選んだ大学の学校コード（university-pick.js）
   universityUrl: null, // 大学のサイトの URL（自動取り込みで、大学のサイトから落としたファイルか見分ける）
   importOn: null, // 授業資料を自動で取り込む（中京大学以外の学生。授業の資料の手順で選ぶ）
   materials: null, // 授業の資料の集め方：'folder'（PC の授業フォルダ）・'service'（大学の LMS とつなぐ）・'later'
@@ -193,7 +195,7 @@ function stepProfile(data, n) {
       .join('')}</div>
     ${
       role === 'student'
-        ? `<label class="role-pick__univ">大学名（必須）<input class="input" id="su-univ" maxlength="60" placeholder="例：〇〇大学" value="${esc(university)}"></label>
+        ? `<div class="role-pick__univ">${universityField({code: draft.universityCode ?? data.settings.universityCode ?? '', name: university, id: 'su-univ', label: '大学名（必須。名前の一部を入れて、一覧から選んでください）'})}</div>
     <label class="role-pick__univ">大学のサイトの URL（任意）<input class="input" id="su-univ-url" type="url" maxlength="300" placeholder="例：https://www.example-u.ac.jp/" value="${esc(draft.universityUrl ?? (data.settings.universityDomain ? `https://${data.settings.universityDomain}/` : ''))}"></label>
 `
         : ''
@@ -339,7 +341,10 @@ function bind() {
   };
   // 描き直しても入れかけの大学名・URL が消えないように
   const keepUniv = () => {
-    if ($('su-univ')) draft.university = $('su-univ').value;
+    if ($('su-univ')) {
+      draft.university = $('su-univ').value;
+      draft.universityCode = readUniversity().code;
+    }
     if ($('su-univ-url')) draft.universityUrl = $('su-univ-url').value;
   };
   document.querySelectorAll('[data-role]').forEach(
@@ -354,7 +359,7 @@ function bind() {
   if ($('su-profile'))
     $('su-profile').onclick = async () => {
       const role = draft.role ?? document.querySelector('[data-role][aria-checked=true]')?.dataset.role;
-      const university = $('su-univ')?.value.trim() ?? '';
+      const {code: universityCode, name: university} = readUniversity();
       const universityUrl = $('su-univ-url')?.value.trim() ?? '';
       if (role === 'student' && !university) return toast('大学名を入れてください', {error: true});
       const code = $('su-plan-code')?.value.trim() ?? '';
@@ -366,12 +371,18 @@ function bind() {
       }
       const uses = [...document.querySelectorAll('[data-use][aria-pressed=true]')].map((x) => x.dataset.use);
       const r = await api['settings.update']({
-        patch: {role, uses, ...(role === 'student' ? {university, universityUrl} : {})}
+        // 一覧から選んだ大学は学校コードで（同じ大学の授業の候補・時間割の型の鍵）。一覧にない学校は名前だけ
+        patch: {
+          role,
+          uses,
+          ...(role === 'student' ? {...(universityCode ? {universityCode} : {university}), universityUrl} : {})
+        }
       });
       if (r?.error) return toast(r.error, {error: true});
       draft.role = role;
       draft.uses = uses;
       draft.university = role === 'student' ? university : null;
+      draft.universityCode = role === 'student' ? universityCode : null;
       draft.universityUrl = role === 'student' ? universityUrl : null;
       // 大学を変えて LMS とつなげなくなったら、選んでいた「LMS とつなぐ」を外す
       if (draft.materials === 'service' && !lmsFor(university)) draft.materials = null;

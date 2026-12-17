@@ -4,4 +4,6 @@ export function register({handle, ctx}) {
   handle('catalog.suggest', async ({q}) =>
     ctx.catalog ? ctx.catalog.suggest(typeof q === 'string' ? q : '') : {items: []}
   );
+  // 同じ大学の時間割の型（v0.43.0。SPEC §8.8）：型を決めていない学期の欄に入れる。送るのは term.layout・term.save が保存したとき
+  handle('catalog.layout', async () => ({shared: (await ctx.catalog?.sharedLayout()) ?? null}));
 }

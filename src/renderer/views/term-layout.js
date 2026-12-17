@@ -8,6 +8,8 @@ import {PERIOD_PRESETS, presetTimes} from '../../shared/schedule.js';
 /** 入力欄。layout は shared/attendance.js の termLayout の形 */
 export function layoutFields(layout) {
   const {days, count, starts, ends} = layout;
+  // 型を決めていない学期：同じ大学の人が使っている型があれば入れる（描いたあとで聞く）
+  if (!layout.set) queueMicrotask(fillShared);
   const radio = (n, label) =>
     `<label class="tl-seg__opt"><input type="radio" name="tl-days" value="${n}" data-tl-days ${days === n ? 'checked' : ''}><span>${label}</span></label>`;
   const row = (i) =>
@@ -17,7 +19,8 @@ export function layoutFields(layout) {
       <span class="tl-row__to" aria-hidden="true">〜</span>
       <input class="input" type="time" data-tl-end="${i}" value="${esc(ends?.[i] ?? '')}" aria-label="${i}限の終わり">
     </div>`;
-  return `<div class="tl" data-layout>
+  return `<div class="tl" data-layout${layout.set ? '' : ' data-tl-unset'}>
+      <p class="tl-share" role="status" hidden></p>
       <div class="tl-line">
         <span class="tl-label" id="tl-days-label">授業の曜日</span>
         <div class="tl-seg" role="radiogroup" aria-labelledby="tl-days-label">${radio(5, '月〜金')}${radio(6, '月〜土')}</div>
@@ -54,6 +57,38 @@ export function readLayout(root = document) {
   return {days, periodCount, periods, periodEnds};
 }
 
+/**
+ * 同じ大学で 2 人以上が使っている時間割の型を、決めていない欄に入れる（v0.43.0。IPC catalog.layout。
+ * 大学のサイトを決めていない・共有をオフにした・まだだれもいないときは何もしない）。自分で触った欄は変えない
+ */
+export async function fillShared() {
+  const boxes = [...document.querySelectorAll('[data-layout][data-tl-unset]:not([data-tl-asked])')];
+  if (!boxes.length) return;
+  for (const b of boxes) b.dataset.tlAsked = '1';
+  let shared = null;
+  try {
+    shared = (await window.daigaku?.['catalog.layout']?.())?.shared ?? null;
+  } catch {
+    shared = null;
+  }
+  if (!shared?.layout) return;
+  const {days, count, starts, ends} = shared.layout;
+  for (const box of boxes) {
+    if (!box.isConnected || box.dataset.tlTouched) continue;
+    const radio = box.querySelector(`[data-tl-days][value="${days}"]`);
+    if (radio) radio.checked = true;
+    box.querySelector('[data-tl-count]').value = String(count);
+    for (let i = 1; i <= PERIOD_COUNT; i++) {
+      box.querySelector(`[data-tl-start="${i}"]`).value = starts[i] ?? '';
+      box.querySelector(`[data-tl-end="${i}"]`).value = ends?.[i] ?? '';
+      box.querySelector(`[data-tl-row="${i}"]`).hidden = i > count;
+    }
+    const note = box.querySelector('.tl-share');
+    note.textContent = `同じ大学の ${shared.n} 人が使っている時間割を入れました。違っていたら直してから保存してください。`;
+    note.hidden = false;
+  }
+}
+
 const toMin = (hm) => Number(hm.slice(0, 2)) * 60 + Number(hm.slice(3, 5));
 const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
 
@@ -61,6 +96,7 @@ const hm = (m) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(
 document.addEventListener('change', (e) => {
   const box = e.target.closest?.('[data-layout]');
   if (!box) return;
+  if (e.isTrusted) box.dataset.tlTouched = '1'; // 自分で触った欄は、同じ大学の型で上書きしない
   if (e.target.matches('[data-tl-preset]')) {
     const t = presetTimes(e.target.value);
     if (!t) return;

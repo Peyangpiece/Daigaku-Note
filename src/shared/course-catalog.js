@@ -1,7 +1,7 @@
 // 同じ大学の授業の候補（docs/SPEC.md §8.9。v0.42.0）：授業名・担当教員・教室を、大学のサイトのドメインごとにサーバーに集め、
 // 授業名を入れているときに候補として出す。サーバー（server/plan-worker/src/catalog.js）とアプリで同じ決まりを使う。副作用なし。
 // だれが入れたかは持たない。2 人以上（端末ごとの番号で数える）が同じ組を入れたものだけを、ほかの人の候補に出す
-import {ROOM_MAX} from './attendance.js';
+import {PERIOD_COUNT, ROOM_MAX, cleanEnds, cleanPeriods} from './attendance.js';
 
 export const NAME_MAX = 80;
 export const TEACHER_MAX = 40;
@@ -64,3 +64,26 @@ export function rankSuggestions(q, entries, max = SUGGEST_MAX) {
     })
     .slice(0, max);
 }
+
+// ---- 同じ大学の時間割の型（v0.43.0。SPEC §8.8）：授業の曜日・何限まで・各時限の始まりと終わり ----
+
+/**
+ * 送る・置く時間割の型 {days: 5|6, count: 1〜7, starts, ends}。始まりの時刻が 1 つもなければ null。
+ * 何限までより後の時限の時刻は捨てる
+ */
+export function cleanLayout(raw) {
+  const days = Number(raw?.days);
+  const count = Number(raw?.count);
+  if (![5, 6].includes(days) || !Number.isInteger(count) || count < 1 || count > PERIOD_COUNT) return null;
+  const within = (p) =>
+    p && typeof p === 'object' ? Object.fromEntries(Object.entries(p).filter(([k]) => Number(k) <= count)) : null;
+  const starts = cleanPeriods(within(raw?.starts));
+  if (!starts) return null;
+  return {days, count, starts, ends: cleanEnds(within(raw?.ends), starts) ?? {}};
+}
+
+/** 型の見分け（曜日・何限まで・時刻がすべて同じなら同じ型） */
+export const layoutKey = (l) => {
+  const times = (p) => Array.from({length: PERIOD_COUNT}, (_, i) => p?.[i + 1] ?? '').join(',');
+  return [l.days, l.count, times(l.starts), times(l.ends)].join('|');
+};
