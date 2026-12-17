@@ -54,7 +54,7 @@ export function tasksCard(data, {courseId = null} = {}) {
   const sum = [over ? `過ぎた ${over}` : '', soon ? `今日・明日 ${soon}` : ''].filter(Boolean).join('・');
   const list = shown.length
     ? `<ul class="tasks__list">${shown.map((t) => taskRow(data, t, {showCourse})).join('')}</ul>`
-    : `<p class="muted tasks__empty">${all.length ? 'いまの課題はぜんぶ済みです' : 'まだ課題はありません。「＋ 課題」で締め切りを入れると、前の日の夜と当日の朝に知らせます'}</p>`;
+    : `<p class="muted tasks__empty">${all.length ? 'いまの課題はぜんぶ済みです' : courseId ? 'まだ課題はありません（前の日の夜と当日の朝に知らせます）' : 'まだ課題はありません。「＋ 課題」で締め切りを入れると、前の日の夜と当日の朝に知らせます'}</p>`;
   return `<section class="tasks card" aria-labelledby="tasks-title-${esc(courseId ?? 'home')}" data-tasks="${esc(courseId ?? '')}">
       <div class="tasks__head"><h2 class="home-sec" id="tasks-title-${esc(courseId ?? 'home')}">締め切り${sum ? ` <span class="tasks__sum">${esc(sum)}</span>` : ''}</h2>
         <button type="button" class="btn btn--small" data-task-act="add"${courseId ? ` data-course-id="${esc(courseId)}"` : ''}>＋ 課題</button></div>
