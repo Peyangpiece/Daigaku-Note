@@ -63,7 +63,7 @@
 - データベース：sql.js（`src/shared/sqljs-db.js`。node:sqlite と同じ形）。データベースのテストを sql.js でも走らせて、同じ結果になるかを確かめる（tests/sqljs.test.js）
 - Node と Electron の代わり（`src/local/shims/`）：node:fs は `vfs.js` の上（パソコンの資料の場所 → ドライブから読み込んだもの。読むときに開く）。電子の窓・LMS の同期・ブラウザ・スマホ・Google との連携など、パソコンにしかないものは「iPad ではできません」
 - 入口（`index-html.js`）：パソコンと同じ画面の index.html に、import の対応（`imports.js`）・sql.js・大域の名前（`env.js`）を足し、CSP に 'wasm-unsafe-eval' を足す
-- iPad で変えたデータベースは、暗号化して local-db に置く（元にしたドライブのデータベースのハッシュも覚える）。ドライブのデータベースが新しくなったら、iPad で変えたものの代わりにそちらを開く（戻すのは段階 3）
+- iPad で変えたデータベースは、暗号化して local-db に置く（変わってから 1.5 秒待つ。ペンや指が画面に触れているあいだと離して 2 秒は待ち、最初の変更から 20 秒で残す。包むのは別のスレッド：src/local/save-pace.js・seal-worker.js。v0.43.4）（元にしたドライブのデータベースのハッシュも覚える）。ドライブのデータベースが新しくなったら、iPad で変えたものの代わりにそちらを開く（戻すのは段階 3）
 
 ## 9. 合言葉（v0.25.0。`src/shared/keyring.js`）
 

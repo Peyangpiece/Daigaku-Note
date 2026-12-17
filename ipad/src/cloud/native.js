@@ -116,7 +116,11 @@ export const store = {
   },
   /** 置く：書きかけの名前に書き終えてから、元の名前に移す（途中で落ちても、元の中身か新しい中身のどちらかが残る） */
   async put(name, bytes) {
-    await fs().writeFile({...at(name + TMP), data: toB64(bytes), recursive: true});
+    await store.putB64(name, toB64(bytes));
+  },
+  /** base64 にしたものを置く（大きなデータベースを別のスレッドで base64 にしたとき。src/local/seal-worker.js） */
+  async putB64(name, b64) {
+    await fs().writeFile({...at(name + TMP), data: b64, recursive: true});
     await fs().rename({from: `${BASE}/${name}${TMP}`, to: `${BASE}/${name}`, directory: DIR, toDirectory: DIR});
   },
   async remove(name) {

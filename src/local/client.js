@@ -12,6 +12,7 @@ import {LAN_NAME, signRing} from '../shared/doorbell.js';
 import {originalPath, readBase} from '../main/pdf-save.js';
 import {PAD_QUIET} from '../shared/pad-channels.js';
 import {createPadTaskNotify} from './task-notify.js';
+import {createSavePacer} from './save-pace.js';
 import {openBlob, openJson, sealBlob, sealJson} from '../shared/vault.js';
 import {canPush, createPusher} from '../main/cloud/sync.js';
 import {promises as fsp} from 'node:fs';
@@ -40,7 +41,50 @@ const CLOUD = 'palette.cloud'; // 同期：ログインの印（token）・メ�
 const LOCAL_KEY = 'palette.local.key'; // この iPad の中に置くもの（local-db・書いたファイル）を包む鍵
 const LOCAL_META = 'palette.localdb'; // iPad で変えたデータベースの元（ドライブのデータベースのハッシュ）
 export const LOCAL_DB = 'local-db';
-const SAVE_DELAY = 1500;
+
+// データベースを包んで base64 にするのは、画面とは別のスレッドで（seal-worker.js。v0.43.4）。作れない・止まったときは画面で
+let sealer = null;
+let sealSeq = 0;
+const sealWaiting = new Map();
+function sealerWorker() {
+  if (sealer !== null) return sealer || null;
+  try {
+    const w = new Worker(new URL('./seal-worker.js', import.meta.url), {type: 'module'});
+    w.onmessage = ({data: {id, b64, error}}) => {
+      const p = sealWaiting.get(id);
+      sealWaiting.delete(id);
+      if (error) p?.reject(new Error(error));
+      else p?.resolve(b64);
+    };
+    w.onerror = (e) => {
+      // 読み込めなかったなど：待っているものは画面で包み直し、このあとも画面で包む
+      e.preventDefault?.();
+      sealer = false;
+      for (const p of sealWaiting.values()) p.reject(new Error('worker'));
+      sealWaiting.clear();
+    };
+    sealer = w;
+  } catch {
+    sealer = false;
+  }
+  return sealer || null;
+}
+/** 包んで base64 にする。別のスレッドで（だめなら画面で） */
+async function sealB64(key, bytes, name) {
+  const w = sealerWorker();
+  if (w) {
+    try {
+      const id = ++sealSeq;
+      return await new Promise((resolve, reject) => {
+        sealWaiting.set(id, {resolve, reject});
+        w.postMessage({id, key, bytes, name}); // bytes は写す（失敗したとき画面で包み直せるように）
+      });
+    } catch (e) {
+      console.warn('別のスレッドで包めませんでした。画面で包みます', e);
+    }
+  }
+  return toB64(sealBlob(key, bytes, name));
+}
 
 const json = (k) => {
   try {
@@ -109,20 +153,20 @@ async function boot() {
     const r = await fetch(`/m/p/node_modules/${rel}`);
     return r.ok ? new Uint8Array(await r.arrayBuffer()) : null;
   });
-  let timer = null;
   const db = new SqlJsDatabase(SQL, bytes);
   await migrateLocal(db); // 新しく始める・アプリがデータより新しいときに、データベースの作りをそろえる
   const local_ = startLocal({db, log: console});
-  // 保存（v0.29.1）：書き続けていても SAVE_DELAY ごとに残す（前は最後に触ってから待ったので、書き続けて閉じると、
-  // 作ったノートごと残らなかった）。書いた中身は呼んだ時点のもの。保存は 1 つずつ順に（古いものが後から上書きしない）
+  // 保存（v0.29.1・v0.43.4）：変わってから少し待って残す。ペンや指が画面に触れているあいだは待つ（残すのは重く、
+  // 書いている線が引っかかるので）。ただし最初の変更から 20 秒たてば残す（save-pace.js）。書いた中身は残す時点のもの。
+  // 待って残すときは、包むのを別のスレッドで。すぐ残すとき（作った・閉じる間際）は画面で包み、すぐ書き始める
+  // （別のスレッドの返事を待つと、閉じるまでに書き終わらない）。保存は 1 つずつ順に（古いものが後から上書きしない）
   let chain = Promise.resolve();
-  const write = () => {
-    clearTimeout(timer);
-    timer = null;
+  const write = ({urgent = true} = {}) => {
     const bytes = local_.db.export();
     chain = chain.then(async () => {
       try {
-        await store.put(LOCAL_DB, sealBlob(keys.enc, bytes, LOCAL_DB));
+        const b64 = urgent ? toB64(sealBlob(keys.enc, bytes, LOCAL_DB)) : await sealB64(keys.enc, bytes, LOCAL_DB);
+        await store.putB64(LOCAL_DB, b64);
         localStorage.setItem(LOCAL_META, JSON.stringify({base, at: new Date().toISOString()}));
         cloudApi.later(); // しばらくしたらドライブへ送る（行ごとの変更はすぐ、写しは 1 分ほどして）
       } catch (e) {
@@ -131,15 +175,24 @@ async function boot() {
     });
     return chain;
   };
+  const pacer = createSavePacer({write});
+  for (const [type, kind] of [
+    ['pointerdown', 'down'],
+    ['pointermove', 'move'],
+    ['pointerup', 'up'],
+    ['pointercancel', 'up']
+  ])
+    document.addEventListener(
+      type,
+      (e) => {
+        if (kind !== 'move' || e.buttons) pacer.input(kind); // 浮かせたペン（ホバー）は数えない
+      },
+      {capture: true, passive: true}
+    );
   /** now：すぐ残す（ノート・フォルダ・資料を作ったなど）。ふだんは少しまとめて（書き込みのたび） */
-  const save = ({now = false} = {}) => {
-    if (now) return write();
-    timer ??= setTimeout(write, SAVE_DELAY);
-  };
+  const save = ({now = false} = {}) => pacer.save({now});
   // アプリを閉じる・ほかのアプリへ移るとき：待っている保存をすぐ書く
-  const flush = () => {
-    if (timer) write();
-  };
+  const flush = () => pacer.flush();
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'hidden') flush();
   });
