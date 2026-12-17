@@ -2,6 +2,10 @@
 
 版ごとの変更。新しい版が上。公開のときに Release の本文へその版の節が入る（`.github/workflows/release.yml`）。
 
+## 0.42.6
+
+- Microsoft Store の製品「Palette Note」の名前と発行者を入れ、Store に提出できる包みを公開のたびに作るようにした
+
 ## 0.42.5
 
 - Microsoft Store で配る準備をした（Store の版は Microsoft が署名し、Store が更新する。Store に出す包みを公開のたびに作る。Releases のファイルは変わらない）

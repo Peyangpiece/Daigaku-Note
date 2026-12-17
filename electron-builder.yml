@@ -71,9 +71,13 @@ nsis:
   runAfterFinish: true
 # Microsoft Store の版（MSIX。docs/STORE.md）。Store に出す包みは release.yml の store のジョブが作り、Releases には入れない
 # （Store が署名して配り、Store が更新する。アプリは process.windowsStore で自分の更新を止める：src/main/updater.js）。
-# 名前（identityName）・発行者（publisher・publisherDisplayName）はパートナーセンターで決まるので、リポジトリの変数から
-# -c.appx.… で渡す。タイルの絵は build/appx（scripts/appx-assets.mjs が作る）
+# 名前（identityName）・発行者（publisher・publisherDisplayName）はパートナーセンターの「製品 ID」の値（秘密ではない。
+# Store ID 9NWKDLC4MJ0G）。displayName はパートナーセンターで予約した名前のどれかと同じにする（「Manage app names」）。
+# タイルの絵は build/appx（scripts/appx-assets.mjs が作る）
 appx:
+  identityName: HirokiOya.PaletteNote
+  publisher: CN=B3D66C6F-2D78-403F-B35D-7184AC508457
+  publisherDisplayName: Hiroki Oya
   applicationId: PaletteNote
   displayName: パレットノート
   languages: [ja-JP]

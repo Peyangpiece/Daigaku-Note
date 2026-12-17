@@ -7,22 +7,15 @@ SmartScreen の警告は出ない。GitHub の Releases の .exe（署名なし�
 
 - **形**：MSIX（electron-builder の `appx`）。`electron-builder.yml` の `appx` の節。タイルの絵は `build/appx`（`node scripts/appx-assets.mjs` で作る。元は `brand/source/icon-win.svg`・`icon-small.svg`）
 - **作る所**：`.github/workflows/release.yml` の `store` のジョブ。版を上げて公開するたびに作り、その実行の Artifacts の **daigaku-note-store** に置く（90 日）。Releases には入れない（Releases の 12 個のファイルは変わらない）。ここでは署名しない（パートナーセンターに上げると Microsoft が署名する）
-- **名前と発行者**：パートナーセンターで決まる 3 つの値を、リポジトリの変数から渡す。まだないときは試験用の値で作れるかだけ確かめ、Artifacts は **daigaku-note-store-test** になる（これは Store に上げられない）
+- **名前と発行者**：パートナーセンターの「製品 ID」の 3 つの値を `electron-builder.yml` の `appx` に書いてある（Package/Identity/Name `HirokiOya.PaletteNote`、Publisher `CN=B3D66C6F-2D78-403F-B35D-7184AC508457`、PublisherDisplayName `Hiroki Oya`。秘密ではない）。製品は「Palette Note」（Store ID `9NWKDLC4MJ0G`、<https://apps.microsoft.com/detail/9NWKDLC4MJ0G>）。パッケージの表示名（`displayName`）の「パレットノート」は、パートナーセンターの「Manage app names」で予約した名前のどれかと同じにする
 - **アプリの中**：Store の版（`process.windowsStore`）では、自分で更新しない（`src/main/updater.js`）。「パソコンの起動時に開く」は出さない（MSIX の中ではレジストリの登録が効かないため。`src/main/ipc/common.js` の `loginItem`）
 - **動作の確認**：`.github/workflows/msix-check.yml` が、試験用の証明書で署名した MSIX を Windows に入れて `--self-test` を動かす（データの保存・SQLite・秘密の暗号化・LMS 用のブラウザ）
 
 ## 初めて出すまで（本人がすること）
 
 1. **開発者の登録**：<https://developer.microsoft.com/microsoft-store/register> から「個人（Individual）」で登録する。個人は無料（2025 年 9 月から）。個人の Microsoft アカウントと、本人の確認（身分証）が要る
-2. **名前を取る**：パートナーセンター → 「アプリとゲーム」→「新しい製品」→「MSIX または PWA アプリ」で「パレットノート」を予約する
-3. **3 つの値を写す**：その製品の「製品の管理」→「製品 ID」に出る次の値を、GitHub のリポジトリの Settings → Secrets and variables → Actions → **Variables** に入れる（秘密ではないので Variables。Claude に値を伝えて入れてもらってもよい）
-
-   | パートナーセンターの表示                     | リポジトリの変数               |
-   | -------------------------------------------- | ------------------------------ |
-   | Package/Identity/Name                        | `STORE_IDENTITY_NAME`          |
-   | Package/Identity/Publisher（`CN=` で始まる） | `STORE_PUBLISHER`              |
-   | Package/Properties/PublisherDisplayName      | `STORE_PUBLISHER_DISPLAY_NAME` |
-
+2. **名前を取る**：パートナーセンター → 「アプリとゲーム」→「新しい製品」→「MSIX または PWA アプリ」で名前を予約する（「Palette Note」で予約済み）
+3. **済み**：開発者の登録（個人）・名前「Palette Note」の予約・製品 ID の値（上の「名前と発行者」）。日本語の名前「パレットノート」も「Manage app names」で予約しておく（パッケージの表示名と同じ名前が要る）
 4. **包みを作る**：次に版を上げて公開すると `store` のジョブが本物の値で作る。すぐ欲しいときは Actions の「Release」を「Releases に公開する」に印を付けずに動かす（作るだけ。公開はしない）。実行の画面の Artifacts から **daigaku-note-store** をダウンロードして展開すると `.appx` が入っている
 5. **提出**：パートナーセンターの製品で「提出を開始」し、次を入れる
    - 価格と使える国・地域：無料。日本（ほかの国も出すなら選ぶ）
