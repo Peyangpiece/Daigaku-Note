@@ -46,16 +46,18 @@ export const lmsFor = (university) => LMS_SERVICES.find((s) => s.test(univKey(un
 /**
  * 使い方から、出す機能を決める。
  * lms：大学の LMS との連携と同期（LMS_SERVICES の大学の学生で「授業の資料を活用」を選んだときだけ）。quiz：クイズと復習。
- * terms：学期（社会人は使わない）。foldersFirst：ホームで自分のフォルダを先に出す
+ * terms：学期（社会人は使わない）。foldersFirst：ホームで自分のフォルダを先に出す。
+ * school：大学の授業のための機能（時間割・出席・曜日と時限・教室・担当教員・同じ大学の候補・大学名）。社会人には出さない（v0.44.0）
  */
 export function features({role = null, uses = [], university = ''} = {}) {
-  if (!isRole(role)) return {lms: true, quiz: true, terms: true, foldersFirst: false};
+  if (!isRole(role)) return {lms: true, quiz: true, terms: true, foldersFirst: false, school: true};
   const has = (u) => uses.includes(u);
   const lms = role === 'student' && has('lms') && !!lmsFor(university);
   return {
     lms,
     quiz: role === 'student' ? has('review') : has('cert'),
     terms: role === 'student',
-    foldersFirst: role === 'worker' || !lms
+    foldersFirst: role === 'worker' || !lms,
+    school: role !== 'worker'
   };
 }

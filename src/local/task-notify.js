@@ -27,15 +27,18 @@ export function createPadTaskNotify({repo, plugin, log = () => {}, now = () => n
             ...n,
             kind: 'task'
           })),
-          ...attendPlan({
-            courses: repo.listCourses(),
-            terms: repo.listTerms(),
-            attendance: repo.listAttendance(),
-            from: t,
-            to: t + ATTEND_DAYS * 86400_000,
-            minutes: repo.getSetting('timetable.minutes', DEFAULT_MINUTES),
-            today: new Date(t).toLocaleDateString('sv-SE', {timeZone: 'Asia/Tokyo'})
-          })
+          // 社会人は時間割・出席を使わない（v0.44.0）
+          ...(repo.getSetting('profile.role', null) === 'worker'
+            ? []
+            : attendPlan({
+                courses: repo.listCourses(),
+                terms: repo.listTerms(),
+                attendance: repo.listAttendance(),
+                from: t,
+                to: t + ATTEND_DAYS * 86400_000,
+                minutes: repo.getSetting('timetable.minutes', DEFAULT_MINUTES),
+                today: new Date(t).toLocaleDateString('sv-SE', {timeZone: 'Asia/Tokyo'})
+              }))
         ]
           .filter((n) => n.at > t)
           .sort((a, b) => a.at - b.at)

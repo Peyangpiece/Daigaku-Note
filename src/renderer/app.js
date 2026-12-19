@@ -117,6 +117,9 @@ function head() {
   // 学期を使わない人（社会人）には学期名を出さない
   const useTerms = features(state.data?.settings ?? {}).terms;
   document.getElementById('head-term').textContent = term && useTerms ? `${term.year} ${term.label}` : '';
+  // 時間割は大学の授業のためのもの。社会人には上のボタンを出さない（v0.44.0）
+  for (const b of document.querySelectorAll('.topnav [data-nav="timetable"]'))
+    b.hidden = !features(state.data?.settings ?? {}).school;
   // ポイントの残高：ホームと復習（ポイントをためる画面）で上に出す。押すと残高・もらい方・履歴のページ
   const route = location.hash.replace(/^#/, '') || '/';
   const chip = document.getElementById('head-points');
@@ -340,7 +343,9 @@ function render() {
     view.innerHTML =
       course?.kind === 'folder' ? renderFolder(state, course) : renderCourse(state, route.slice('/course/'.length));
   } else if (route.startsWith('/folder-new')) view.innerHTML = renderFolderNew(state, route);
-  else if (/^\/settings\/term(\?|$)/.test(route)) view.innerHTML = renderTerm(state, route);
+  // 学期の設定・時間割は社会人には出さない（古いリンクから来たときはホームへ。v0.44.0）
+  else if (/^\/settings\/term(\?|$)/.test(route) && features(state.data.settings).school)
+    view.innerHTML = renderTerm(state, route);
   else if (route.startsWith('/quiz-edit/')) view.innerHTML = renderQuizEdit(state, route.slice('/quiz-edit/'.length));
   else if (route === '/quizzes' || route.startsWith('/quizzes?')) view.innerHTML = renderQuizzes(state);
   else if (route.startsWith('/quiz') || route.startsWith('/review')) view.innerHTML = renderQuiz(state, route);
@@ -348,7 +353,7 @@ function render() {
   else if (/^\/kisekae(\/edit)?(\?|$)/.test(route)) view.innerHTML = renderKisekae(state, route);
   else if (/^\/fudebako(\/|\?|$)/.test(route)) view.innerHTML = renderFudebako(state, route);
   else if (route === '/search') view.innerHTML = renderSearch();
-  else if (route === '/timetable') view.innerHTML = renderTimetable(state);
+  else if (route === '/timetable' && features(state.data.settings).school) view.innerHTML = renderTimetable(state);
   else view.innerHTML = renderHome(state);
   if (!same && lastRoute === '/' && route !== '/') swipeHint();
   lastRoute = route;

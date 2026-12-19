@@ -64,6 +64,8 @@ export function renderFolderNew({data}, route) {
   // 学期がまだなければ（LMS をつながずに使い始めたとき）、メインが今日の日付から仮の学期を作る
   const noTerm = !data.terms.length;
   const useTerms = features(data.settings).terms;
+  // 社会人には、授業のための欄（担当教員・教室）と授業名の候補を出さない（v0.44.0）
+  const school = features(data.settings).school;
   return `
     <nav class="page-nav">
       <button class="btn-back" data-action="nav" data-route="/">ホーム</button>
@@ -73,12 +75,16 @@ export function renderFolderNew({data}, route) {
       ${
         mode === 'new'
           ? `<label for="fn-name">フォルダの名前</label>
-        <input class="input" id="fn-name" type="text" maxlength="80" placeholder="例：ゼミ・就活・資格の勉強・授業名" autocomplete="off">
+        ${
+          school
+            ? `<input class="input" id="fn-name" type="text" maxlength="80" placeholder="例：ゼミ・就活・資格の勉強・授業名" autocomplete="off">
         <div class="fn-class">
           <label>担当教員（授業のとき）<input class="input" id="fn-teacher" maxlength="${TEACHER_MAX}" placeholder="例：山田 太郎" autocomplete="off"></label>
           <label>教室（授業のとき）<input class="input" id="fn-room" maxlength="40" placeholder="例：3号館 201" autocomplete="off"></label>
         </div>
         <p class="muted">授業名を入れると、自分の授業と同じ大学の人が入れた授業を候補に出します。</p>`
+            : '<input class="input" id="fn-name" type="text" maxlength="80" placeholder="例：簿記 2 級・プロジェクト A・研修資料" autocomplete="off">'
+        }`
           : `<p class="muted">パソコンのフォルダを、コピーせずに開きます。</p>
         ${eachChoice(data)}
         <label for="fn-name">パレットノートでの名前</label>
@@ -174,7 +180,7 @@ export function renderFolder({data}, course) {
     ${quizArea ? `<section class="test-panel test-panel--folder" aria-label="このフォルダのクイズ">${quizArea}</section>` : ''}
     <div class="course-notes">
       ${(data.tasks ?? []).some((t) => t.course_id === course.id) ? tasksCard(data, {courseId: course.id}) : ''}
-      ${course.weekday ? attendancePanel(data, course) : ''}
+      ${course.weekday && features(data.settings).school ? attendancePanel(data, course) : ''}
     </div>
     <div class="round-notes round-notes--folder" data-sort-scope="course:${esc(course.id)}">${notes}<button type="button" class="round-note-add" data-action="sub-add" data-course-id="${esc(course.id)}" title="パソコンのフォルダの中にフォルダを作ります"><span aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span>付箋を足す</button></div>`;
 }

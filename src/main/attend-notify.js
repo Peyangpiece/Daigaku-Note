@@ -17,6 +17,8 @@ export function createAttendNotifier({repo, notifier, now = () => new Date(), lo
   let timer = null;
   function tick() {
     try {
+      // 社会人は時間割・出席を使わない（前に時間割へ置いたフォルダがあっても聞かない。v0.44.0）
+      if (repo.getSetting('profile.role', null) === 'worker') return 0;
       const t = now().getTime();
       const today = jstDate(t);
       const plan = attendPlan({

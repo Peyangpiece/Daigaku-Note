@@ -4,6 +4,7 @@
 // カテキョにならう：選択肢の並びは解くたびに変わる seed で決める、正解でも解説を出す、半分未満ならカードで覚えるを主に、途中でやめても続きから
 import {confirmDialog, esc, toast} from '../ui-kit.js';
 import {navigate, refresh, reload, state} from '../store.js';
+import {features} from '../../shared/profile.js';
 import {BLANK, TYPE_LABEL, choicesOf, norm} from '../../shared/quiz.js';
 
 const api = window.daigaku;
@@ -155,7 +156,7 @@ export function renderQuiz({data}, route) {
           : '問題がまだありません。';
     // 次の一手：授業画面へ（授業が分からなければホームへ）
     const go = course
-      ? `<button class="btn btn--primary" data-action="quiz-quit" data-route="/course/${esc(course.id)}">${esc(course.name)}の授業画面へ</button>`
+      ? `<button class="btn btn--primary" data-action="quiz-quit" data-route="/course/${esc(course.id)}">${esc(course.name)}の${course.kind === 'folder' ? 'フォルダ' : '授業画面'}へ</button>`
       : '<button class="btn btn--primary" data-action="quiz-quit" data-route="/">ホームへ</button>';
     return stage(head + `<div class="empty"><p>${esc(msg)}</p>${go}</div>`);
   }
@@ -503,13 +504,14 @@ export function renderQuizzes({data}) {
         (c) => !c.hidden && (data.materials?.[c.id] ?? []).some((m) => m.status !== 'trashed' && m.source !== 'note')
       )
       .slice(0, 8);
+    const school = features(data.settings ?? {}).school;
     const go = withMats.length
-      ? `<p class="qz-start__lead">資料の入っている授業：</p><div class="qz-start__courses">${withMats.map((c) => `<button type="button" class="btn btn--small" data-action="nav" data-route="/course/${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`
+      ? `<p class="qz-start__lead">資料の入っている${school ? '授業' : 'フォルダ'}：</p><div class="qz-start__courses">${withMats.map((c) => `<button type="button" class="btn btn--small" data-action="nav" data-route="/course/${esc(c.id)}">${esc(c.name)}</button>`).join('')}</div>`
       : `<p><button type="button" class="btn btn--primary" data-action="nav" data-route="/">ホームで資料を入れる</button></p>`;
     return `<nav class="page-nav"><h2>クイズ</h2></nav>
       <section class="card qz-start">
         <h3>まだテストがありません</h3>
-        <p>授業の画面で、回の付箋の「問題を作る」を押すと、その回の資料から問題を作ります。解いた結果から、まちがえた問題を日をおいて復習に出します。</p>
+        <p>${school ? '授業の画面で、回の付箋の「問題を作る」を押すと、その回の資料から問題を作ります。' : 'フォルダの画面で「問題を作る」を押すと、そのフォルダの資料から問題を作ります。'}解いた結果から、まちがえた問題を日をおいて復習に出します。</p>
         ${go}
       </section>`;
   }
