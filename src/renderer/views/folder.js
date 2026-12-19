@@ -4,6 +4,7 @@ import {esc, jaWrap} from '../ui-kit.js';
 import {fileCard, quizLine} from './course.js';
 import {skinOf, stickerLayer} from '../skin.js';
 import {roundColorIndex} from '../../shared/skin.js';
+import {examChip} from './exam.js';
 import {features} from '../../shared/profile.js';
 import {applyOrder} from '../../shared/arrange.js';
 import {tasksCard} from './tasks.js';
@@ -174,9 +175,10 @@ export function renderFolder({data}, course) {
     <nav class="page-nav page-nav--stickers">
       ${stickerLayer(sk.stickers, 'heading', data)}
       <button class="btn-back" data-action="nav" data-route="/">ホーム</button>
-      <h2 class="ja-wrap">${jaWrap(course.name)} <span class="muted">${esc(scopeLabel(course))}</span></h2>
+      <h2 class="ja-wrap">${jaWrap(course.name)}${features(data.settings).terms ? ` <span class="muted">${esc(scopeLabel(course))}</span>` : ''}</h2>
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（フォルダを開く・読み直す・置き場所・消す）" title="ほかの操作">⋯</button>
     </nav>
+    ${examChip(course, undefined, {offer: data.settings?.role === 'worker' && (data.settings.uses ?? []).includes('cert')})}
     ${quizArea ? `<section class="test-panel test-panel--folder" aria-label="このフォルダのクイズ">${quizArea}</section>` : ''}
     <div class="course-notes">
       ${(data.tasks ?? []).some((t) => t.course_id === course.id) ? tasksCard(data, {courseId: course.id}) : ''}

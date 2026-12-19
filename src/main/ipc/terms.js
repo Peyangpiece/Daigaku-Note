@@ -8,6 +8,7 @@ import path from 'node:path';
 import {renameCourse} from '../folders.js';
 import {addRound, layoutColumns, removeRound, mergeAutoTerms, removeTerm, saveTerm, syncRoundDates} from '../terms.js';
 import {parseCalendar} from '../../shared/calendar.js';
+import {validExamDate} from '../../shared/exam.js';
 import {calendarText} from '../calendar-pdf.js';
 import {str, id, bad} from './common.js';
 
@@ -137,6 +138,11 @@ export function register({handle, ctx, repo, files, getWindow}) {
     // 担当教員（SPEC §8.9）
     if (patch.teacher !== undefined)
       allowed.teacher = (str(patch.teacher, 200) ?? '').trim().slice(0, TEACHER_MAX) || null;
+    // 試験日（v0.44.1。shared/exam.js）：YYYY-MM-DD か、空（消す）
+    if (patch.exam_date !== undefined) {
+      if (patch.exam_date && !validExamDate(patch.exam_date)) bad('試験日が不正です');
+      allowed.exam_date = patch.exam_date || null;
+    }
     if (patch.absence_limit !== undefined) {
       const n = patch.absence_limit;
       if (n !== null && !(Number.isInteger(n) && n >= 0 && n <= LIMIT_MAX))

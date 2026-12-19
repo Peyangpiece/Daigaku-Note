@@ -784,6 +784,19 @@ test(
       await open(`#/course/${id}`);
       assert.equal(await win.locator('.att-panel').count(), 0, '出席の付箋なし');
       assert.deepEqual(await words(), []);
+      // 試験日のカウントダウン（v0.44.1）：資格の勉強の人には、フォルダの画面に「試験日を決める」
+      await win.click('[data-action="exam-edit"]');
+      await win.waitForSelector('dialog.exam-dialog[open]', {timeout: 30000});
+      await win.fill('dialog.exam-dialog input[name="date"]', '2099-12-31');
+      await win.click('dialog.exam-dialog [value="ok"]');
+      await win.waitForFunction(() => document.querySelector('.exam-chip')?.textContent.includes('あと'), null, {
+        timeout: 30000
+      });
+      await open('#/');
+      assert.match(
+        await win.evaluate(() => document.querySelector('.exam')?.textContent ?? ''),
+        /試験まで[\s\S]*簿記2級/
+      );
       await open('#/timetable');
       assert.equal(await win.locator('.tt-cell, .tt-setup').count(), 0, '時間割の画面はホームになる');
       await open('#/settings');

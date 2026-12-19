@@ -1,6 +1,7 @@
 // 授業画面（SPEC §8.2）：回ごとの付箋に、資料がイラスト付きの紙で貼ってある。
 // 自分のファイルは「振り分け前」の付箋に入り、ドラッグか「移す」で回の付箋へ振り分ける（回に入れた資料はその回のクイズの材料になる）。
 // 「振り分け前」の呼び名は main/ipc.js（取り込みの知らせ）と合わせる
+import {examChip} from './exam.js';
 import {todayJst} from '../../shared/schedule.js';
 import {MIN_MASKS} from '../../shared/cloze.js';
 import {esc, jaWrap, progressText} from '../ui-kit.js';
@@ -326,6 +327,7 @@ export function renderCourse({data, progress}, courseId) {
       <h2 class="ja-wrap" data-rename-box><span data-rename-target>${jaWrap(course.name)}</span>${canRename(course) ? ` <button type="button" class="rename-btn" data-action="rename" data-what="course" data-id="${esc(course.id)}" title="名前を変える" aria-label="授業の名前を変える">✎</button>` : ''} <span class="muted">${esc(slot)}</span></h2>
       <button type="button" class="btn btn--quiet course-actions__more" data-action="course-menu" data-id="${esc(course.id)}" aria-haspopup="menu" aria-label="ほかの操作（同期・LMS で開く・消す）" title="ほかの操作">⋯</button>
     </nav>
+    ${examChip(course)}
     ${status ? `<p class="muted course-status" id="sync-status" role="status">${esc(status)}</p>` : '<p class="sr-only" id="sync-status" role="status"></p>'}
     <div class="course-notes">
       ${testPanel(course, quizzes, makeable, quizInfo.byRound, quizInfo.hasKey)}

@@ -13,6 +13,7 @@ import {addDays, weekdayOf} from '../../shared/holidays.js';
 import {applyOrder} from '../../shared/arrange.js';
 import {tasksCard} from './tasks.js';
 import {todayAttendance} from './attendance.js';
+import {examCard} from './exam.js';
 
 const DAYS = '日月火水木金土';
 const slotOf = (c) => `${c.weekday}曜${c.period ? ` ${c.period}限` : ''}`;
@@ -320,6 +321,7 @@ export function renderHome({data, progress}) {
     : '';
   // 右の列：要確認・今日の出席・締め切りの付箋を縦に重ねる（フォルダの右。狭い画面ではフォルダの上）
   const notes = homeNotes(
+    examCard(data),
     school ? todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))]) : '',
     (data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''
   );
