@@ -5,38 +5,43 @@ import {MANABO_URL, cleanUses, features, importFor, isRole} from '../src/shared/
 test('使う人と使い方から、出す機能を決める', () => {
   assert.ok(isRole('student') && isRole('worker') && !isRole('') && !isRole('toString'));
   // まだ選んでいない人は全部を出す（前の版と同じ）
-  assert.deepEqual(features({}), {lms: true, quiz: true, terms: true, foldersFirst: false});
+  assert.deepEqual(features({}), {lms: true, quiz: true, terms: true, foldersFirst: false, school: true});
   // manabo とつなぐ（lms）のは中京大学の学生だけ（v0.17.0）
   assert.deepEqual(features({role: 'student', uses: ['lms', 'review'], university: '中京大学'}), {
     lms: true,
     quiz: true,
     terms: true,
-    foldersFirst: false
+    foldersFirst: false,
+    school: true
   });
   assert.deepEqual(features({role: 'student', uses: ['lms', 'review'], university: '愛知教育大学'}), {
     lms: false,
     quiz: true,
     terms: true,
-    foldersFirst: true
+    foldersFirst: true,
+    school: true
   });
   assert.deepEqual(features({role: 'student', uses: ['files']}), {
     lms: false,
     quiz: false,
     terms: true,
-    foldersFirst: true
+    foldersFirst: true,
+    school: true
   });
-  // 社会人は学期を使わず、自分のフォルダが先
+  // 社会人は学期・大学の授業の機能（時間割・出席・教室など）を使わず、自分のフォルダが先
   assert.deepEqual(features({role: 'worker', uses: ['work']}), {
     lms: false,
     quiz: false,
     terms: false,
-    foldersFirst: true
+    foldersFirst: true,
+    school: false
   });
   assert.deepEqual(features({role: 'worker', uses: ['cert', 'course']}), {
     lms: false,
     quiz: true,
     terms: false,
-    foldersFirst: true
+    foldersFirst: true,
+    school: false
   });
   // ほかの人の使い方や知らない鍵は外す
   assert.deepEqual(cleanUses('student', ['lms', 'cert', 'lms', 'x']), ['lms']);

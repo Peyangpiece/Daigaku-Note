@@ -194,7 +194,13 @@ const TABS = [
 // iPad（window.daigaku.pad）：スマホ連携はパソコンだけなので、そのタブは出さない（v0.32.4。前は空の画面・「準備できませんでした」が出た）。
 // AI のタブは、iPad のアプリ（キーチェーンに API キーを置ける）なら出す（v0.39.0。AI ペンと、問題への質問）
 const onPad = () => !!window.daigaku?.pad;
-const tabsHere = () => TABS.filter(([k]) => !(onPad() && (k === 'mobile' || (k === 'quiz' && !state.data?.quiz))));
+// 社会人（LMS をつないでいない）には「授業と資料」のタブを出さない（中身が大学の授業のものだけ。v0.44.0）
+const noSchoolTab = () =>
+  state.data?.settings?.role === 'worker' && !(state.data?.connections ?? []).some((c) => c.kind !== 'manual');
+const tabsHere = () =>
+  TABS.filter(
+    ([k]) => !(onPad() && (k === 'mobile' || (k === 'quiz' && !state.data?.quiz))) && !(k === 'lms' && noSchoolTab())
+  );
 export const settingsTab = (route) => {
   const q = new URLSearchParams(route.split('?')[1] ?? '');
   const tab = q.get('tab') ?? (q.get('focus') === 'quiz' ? 'quiz' : 'basic');
@@ -254,12 +260,12 @@ export function renderSettings({data}, route = '/settings') {
         <div class="about__row" style="margin-top: var(--space-2)"><button class="btn btn--small" data-action="nav" data-route="/kisekae">ノートの着せ替え</button><button class="btn btn--small" data-action="nav" data-route="/fudebako">ペン（持ち物）</button></div>
       </section>
       <section class="card" data-pc-only><h3>通知と起動</h3>
-        <label style="display:block"><input type="checkbox" id="st-notify" ${s.notifications === false ? '' : 'checked'}> 新しい資料・クイズの完成・同期の失敗を通知する</label>
+        <label style="display:block"><input type="checkbox" id="st-notify" ${s.notifications === false ? '' : 'checked'}> ${f.school ? '締め切り・出席・新しい資料・クイズの完成・同期の失敗を通知する' : '締め切り・クイズの完成を通知する'}</label>
         ${s.openAtLogin?.available ? `<label style="display:block; margin-top: var(--space-1)"><input type="checkbox" id="st-login" ${s.openAtLogin?.on ? 'checked' : ''}> パソコンの起動時にパレットノートを開く</label>` : ''}
       </section>
       ${
         hidden.length
-          ? `<section class="card"><h3>非表示の授業・フォルダ</h3>
+          ? `<section class="card"><h3>${f.school ? '非表示の授業・フォルダ' : '非表示のフォルダ'}</h3>
               <ul style="padding-left: 1.2em">${hidden.map((c) => `<li style="margin-bottom: 6px">${esc(c.name)} <button class="btn btn--small" data-show-course="${esc(c.id)}">${c.kind === 'folder' ? 'ホームに戻す' : 'ホームに戻す（同期も再開）'}</button></li>`).join('')}</ul>
             </section>`
           : ''
@@ -398,7 +404,7 @@ export async function renderPlan(box, st = null) {
       }`
     : !s.paid
       ? `<p><strong>無料版</strong>${s.expired ? '<span class="muted">（有料版の期限が切れました）</span>' : ''}</p>
-      <ul style="padding-left: 1.2em">${used('materials', '入れた資料')}${used('notes', 'ノート')}<li>大学の LMS からの自動の取り込み：有料版だけ</li></ul>
+      <ul style="padding-left: 1.2em">${used('materials', '入れた資料')}${used('notes', 'ノート')}${state.data?.settings?.role === 'worker' ? '' : '<li>大学の LMS からの自動の取り込み：有料版だけ</li>'}</ul>
       <p class="muted">すでに持っている資料とノートは、数を超えていてもそのまま使えます。</p>`
       : s.via === 'sub'
         ? `<p><strong>有料版</strong>（サブスクリプション・月 300 円）</p><p class="muted">${

@@ -14,10 +14,22 @@ import {
 } from '../../shared/tasks.js';
 import {todayJst} from '../../shared/schedule.js';
 import {classDates, termFor} from '../../shared/attendance.js';
+import {features} from '../../shared/profile.js';
 
 const api = window.daigaku;
 const OPEN_MAX = 8; // ホームに並べる数（ほかは「ほか N 件」で開く）
 const DONE_MAX = 10;
+
+/** 言い方：大学生は「課題・授業」、社会人は「やること・フォルダ」（v0.44.0） */
+const words = (data) =>
+  features(data?.settings ?? {}).school
+    ? {task: '課題', course: '授業', kinds: KIND_LABEL, example: '例：期末レポート（2000 字）'}
+    : {
+        task: 'やること',
+        course: 'フォルダ',
+        kinds: {...KIND_LABEL, report: '提出物', quiz: '確認テスト'},
+        example: '例：報告書の提出・資格試験の申し込み'
+      };
 
 const courseName = (data, id) => data.courses.find((c) => c.id === id)?.name ?? '';
 const BUCKET_CLASS = {over: 'task--over', today: 'task--today', tomorrow: 'task--soon'};
@@ -34,7 +46,7 @@ function taskRow(data, t, {showCourse}) {
   return `<li class="task ${done ? 'task--done' : (BUCKET_CLASS[t.bucket] ?? '')}" data-task-id="${esc(t.id)}">
       <input type="checkbox" class="task__check" data-task-act="done" ${done ? 'checked' : ''} aria-label="${esc(t.title)} を${done ? '済みから戻す' : '済みにする'}">
       <button type="button" class="task__title" data-task-act="edit">${esc(t.title)}</button>
-      <span class="task__meta"><span class="task__due">${esc(dueLabel(t))}</span>${course ? ` <span class="muted">${esc(course)}</span>` : ''} <span class="task__kind">${esc(KIND_LABEL[t.kind] ?? '')}</span>${from}</span>
+      <span class="task__meta"><span class="task__due">${esc(dueLabel(t))}</span>${course ? ` <span class="muted">${esc(course)}</span>` : ''} <span class="task__kind">${esc(words(data).kinds[t.kind] ?? '')}</span>${from}</span>
     </li>`;
 }
 
@@ -52,12 +64,13 @@ export function tasksCard(data, {courseId = null} = {}) {
   const over = open.filter((t) => t.bucket === 'over').length;
   const soon = open.filter((t) => t.bucket === 'today' || t.bucket === 'tomorrow').length;
   const sum = [over ? `過ぎた ${over}` : '', soon ? `今日・明日 ${soon}` : ''].filter(Boolean).join('・');
+  const w = words(data);
   const list = shown.length
     ? `<ul class="tasks__list">${shown.map((t) => taskRow(data, t, {showCourse})).join('')}</ul>`
-    : `<p class="muted tasks__empty">${all.length ? 'いまの課題はぜんぶ済みです' : courseId ? 'まだ課題はありません（前の日の夜と当日の朝に知らせます）' : 'まだ課題はありません。「＋ 課題」で締め切りを入れると、前の日の夜と当日の朝に知らせます'}</p>`;
+    : `<p class="muted tasks__empty">${all.length ? `いまの${w.task}はぜんぶ済みです` : courseId ? `まだ${w.task}はありません（前の日の夜と当日の朝に知らせます）` : `まだ${w.task}はありません。「＋ ${w.task}」で締め切りを入れると、前の日の夜と当日の朝に知らせます`}</p>`;
   return `<section class="tasks card" aria-labelledby="tasks-title-${esc(courseId ?? 'home')}" data-tasks="${esc(courseId ?? '')}">
       <div class="tasks__head"><h2 class="home-sec" id="tasks-title-${esc(courseId ?? 'home')}">締め切り${sum ? ` <span class="tasks__sum">${esc(sum)}</span>` : ''}</h2>
-        <button type="button" class="btn btn--small" data-task-act="add"${courseId ? ` data-course-id="${esc(courseId)}"` : ''}>＋ 課題</button></div>
+        <button type="button" class="btn btn--small" data-task-act="add"${courseId ? ` data-course-id="${esc(courseId)}"` : ''}>＋ ${w.task}</button></div>
       ${list}
       ${rest.length ? `<details class="tasks__more"><summary>ほか ${rest.length} 件</summary><ul class="tasks__list">${rest.map((t) => taskRow(data, t, {showCourse})).join('')}</ul></details>` : ''}
       <div class="tasks__suggest" data-task-suggest="${esc(courseId ?? '')}" aria-live="polite">${suggestHtml(courseId ?? '')}</div>
@@ -118,12 +131,14 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
     const c = data.courses.find((x) => x.id === t.course_id);
     if (c) targets.push(c);
   }
+  const w = words(data);
+  const school = features(data.settings ?? {}).school;
   const d = document.createElement('dialog');
   d.className = 'confirm-dialog task-dialog';
   d.innerHTML = `<form method="dialog">
-      <h3>${task ? '課題を直す' : '課題を足す'}</h3>
-      <label>名前<input class="input" name="title" maxlength="${TITLE_MAX}" required autofocus placeholder="例：期末レポート（2000 字）"></label>
-      <label>授業<select class="input" name="course_id"><option value="">授業を選ばない</option>${targets
+      <h3>${task ? `${w.task}を直す` : `${w.task}を足す`}</h3>
+      <label>名前<input class="input" name="title" maxlength="${TITLE_MAX}" required autofocus placeholder="${esc(w.example)}"></label>
+      <label>${w.course}<select class="input" name="course_id"><option value="">${w.course}を選ばない</option>${targets
         .map((c) => `<option value="${esc(c.id)}">${esc(c.name)}</option>`)
         .join('')}</select></label>
       <div class="task-dialog__row">
@@ -133,7 +148,7 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
       <div class="task-dialog__quick" role="group" aria-label="締め切りの日をすぐ選ぶ">
         <button type="button" class="btn btn--small" data-due-quick="0">今日</button><button type="button" class="btn btn--small" data-due-quick="1">明日</button><button type="button" class="btn btn--small" data-due-quick="7">1 週間後</button><button type="button" class="btn btn--small" data-due-quick="class" hidden>次の授業の日</button>
       </div>
-      <label>種類<select class="input" name="kind">${TASK_KINDS.map((k) => `<option value="${k}">${esc(KIND_LABEL[k])}</option>`).join('')}</select></label>
+      <label>種類<select class="input" name="kind">${TASK_KINDS.map((k) => `<option value="${k}">${esc(w.kinds[k])}</option>`).join('')}</select></label>
       <label>メモ<textarea class="input" name="note" rows="3" maxlength="${NOTE_MAX}" placeholder="提出先・字数など"></textarea></label>
       <p class="task-dialog__error" role="alert" hidden></p>
       <div class="confirm-dialog__foot">${task ? '<button type="button" class="btn btn--quiet task-dialog__remove" data-remove>消す</button>' : ''}<button type="button" class="btn" data-cancel>キャンセル</button><button type="submit" class="btn btn--primary" value="ok">${task ? '直す' : '足す'}</button></div>
@@ -147,6 +162,7 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
   f.note.value = t.note ?? '';
   // 締め切りの日をすぐ選ぶ：今日・明日・1 週間後と、授業を選んでいれば「次の授業の日」（授業で出た課題は次の授業までが多い）
   const nextClass = () => {
+    if (!school) return null; // 社会人は時間割を使わない
     const c = data.courses.find((x) => x.id === f.course_id.value);
     const today = todayJst();
     return classDates(c, termFor(c, data.terms ?? [], today)).find((x) => x > today) ?? null;
@@ -185,7 +201,7 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
       return;
     }
     d.close('ok');
-    toast(task ? '課題を直しました' : '課題を足しました');
+    toast(task ? `${w.task}を直しました` : `${w.task}を足しました`);
     await changed();
   });
   d.querySelector('[data-cancel]').addEventListener('click', () => d.close('cancel'));
@@ -195,7 +211,7 @@ export function openTaskDialog(data, {task = null, preset = {}} = {}) {
     if (r?.error) return toast(r.error, {error: true});
     d.close('removed');
     // 消したあとの知らせから戻せる（v0.42.4）。中身・済ませた日を引き継いで足し直す
-    toast('課題を消しました', {
+    toast(`${w.task}を消しました`, {
       action: {
         label: '元に戻す',
         run: async () => {

@@ -1,6 +1,7 @@
 // さがす（SPEC §8.1 ホームの検索）：資料の名前・本文・書き込んだ文字・回のメモを、授業をまたいで探す（main/search.js）。
 // 探す言葉は画面の中に持つ（経路は #/search のまま。打つたびに経路を変えると、描き直しで入力の続きが切れる）
 import {esc, jaWrap} from '../ui-kit.js';
+import {state} from '../store.js';
 
 const api = window.daigaku;
 const POLL_MS = 1500; // まだ本文を読んでいる資料があるあいだ、探し直す間
@@ -45,7 +46,7 @@ function resultsHtml(r) {
   if (!r) return '<p class="muted">さがしています…</p>';
   if (r.error) return `<p class="error-text">${esc(r.error)}</p>`;
   if (!r.terms.length)
-    return `${recentHtml()}<p class="muted">資料の名前・本文・書き込んだ文字・手書きの文字・回のメモを、授業をまたいでさがします。言葉を空白で区切ると、すべてを含むものをさがします。</p>`;
+    return `${recentHtml()}<p class="muted">資料の名前・本文・書き込んだ文字・手書きの文字・回のメモを、${state.data?.settings?.role === 'worker' ? 'フォルダ' : '授業'}をまたいでさがします。言葉を空白で区切ると、すべてを含むものをさがします。</p>`;
   const reading = r.pending
     ? `<p class="muted search__reading" role="status">資料の本文を読んでいます（あと ${r.pending} 件）。読み終わると結果が増えます。</p>`
     : r.inkPending
@@ -55,7 +56,7 @@ function resultsHtml(r) {
   if (none)
     return `${reading}<p class="search__none">「${esc(r.q.trim())}」は見つかりませんでした。${r.pending ? '' : '<span class="muted">写真だけの PDF（文字を選べない PDF）の中は、さがせません。</span>'}</p>`;
   const courses = r.courses.length
-    ? `<section aria-labelledby="search-courses"><h3 class="search__sec" id="search-courses">授業・フォルダ</h3><ul class="search__chips">${r.courses
+    ? `<section aria-labelledby="search-courses"><h3 class="search__sec" id="search-courses">${state.data?.settings?.role === 'worker' ? 'フォルダ' : '授業・フォルダ'}</h3><ul class="search__chips">${r.courses
         .map(
           (c) =>
             `<li><button type="button" class="btn btn--small" data-action="open-course" data-id="${esc(c.id)}">${esc(c.name)}</button></li>`

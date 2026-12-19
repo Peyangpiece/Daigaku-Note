@@ -77,9 +77,11 @@ function withFolderLook(sk, over) {
 
 export function folderCard(course, {today = false, data = null, skin = null, edit = null} = {}) {
   // 下の行：曜日・時限と教室（時間割に置いた授業）。置いていない自分のフォルダは「今学期のフォルダ」「マイフォルダ」
-  const sub = course.weekday
+  // 社会人（時間割を使わない）には曜日・時限・教室を出さない（v0.44.0）
+  const slot = course.weekday && (!data || features(data.settings ?? {}).school);
+  const sub = slot
     ? [slotOf(course), course.room].filter(Boolean).join('・')
-    : course.kind === 'folder'
+    : course.kind === 'folder' && (!data || features(data.settings ?? {}).terms)
       ? scopeLabel(course)
       : '';
   const name = jaWrap(course.name);
@@ -225,17 +227,22 @@ export function renderHome({data, progress}) {
   const cal = term ? termCalendar(term) : null;
   // 自分のフォルダも、曜日・時限を決めたものは授業として数える（時間割・今日の出席と同じ。v0.42.4）
   const mine = data.courses.filter((c) => c.kind === 'folder' && !c.hidden);
-  const placed = mine.filter((c) => c.weekday && folderShown(c, data.currentTermId));
+  // 社会人は時間割・出席を使わない：今日の授業・次の授業・今日の出席は出さない（v0.44.0）
+  const school = features(data.settings).school;
+  const useTerms = features(data.settings).terms;
+  const placed = school ? mine.filter((c) => c.weekday && folderShown(c, data.currentTermId)) : [];
   const {today, next} = classDays([...all, ...placed], new Date(), cal);
   // 月曜の 1 限から週の順。今日の授業には「今日」を付ける。右クリック →「並べ替え」で並べた並びがあればそれに合わせる（新しい授業は後ろ）
   const order = data.settings?.order ?? {};
   const courses = applyOrder(weekOrder(all), (c) => c.id, order['home:classes']);
   const todayIds = new Set(today.map((c) => c.id));
-  const dayLine = today.length
-    ? `<p class="home-day" id="today-label"><strong>今日の授業</strong> ${today.map((c) => `${esc(c.name)}（${c.period ? `${c.period}限` : '時限なし'}）`).join('・')}</p>`
-    : next
-      ? `<p class="home-day"><strong>次の授業</strong> ${next.inDays === 1 ? '明日' : `${esc(next.dayOfWeek)}曜`}${next.weekday !== next.dayOfWeek ? `（${esc(next.weekday)}曜日の授業の日）` : ''}　${next.list.map((c) => `${esc(c.name)}${c.period ? `（${c.period}限）` : ''}`).join('・')}</p>`
-      : '';
+  const dayLine = !school
+    ? ''
+    : today.length
+      ? `<p class="home-day" id="today-label"><strong>今日の授業</strong> ${today.map((c) => `${esc(c.name)}（${c.period ? `${c.period}限` : '時限なし'}）`).join('・')}</p>`
+      : next
+        ? `<p class="home-day"><strong>次の授業</strong> ${next.inDays === 1 ? '明日' : `${esc(next.dayOfWeek)}曜`}${next.weekday !== next.dayOfWeek ? `（${esc(next.weekday)}曜日の授業の日）` : ''}　${next.list.map((c) => `${esc(c.name)}${c.period ? `（${c.period}限）` : ''}`).join('・')}</p>`
+        : '';
   const hidden = data.courses.filter((c) => c.hidden);
   // 自分のフォルダ：マイフォルダと今学期のフォルダ。前の学期のフォルダは畳んで下に。
   // 足すのは並びの最後の「＋ フォルダを追加」のカードから（作る・パソコンのフォルダを登録を選ぶ）
@@ -245,11 +252,12 @@ export function renderHome({data, progress}) {
       ? '<p class="home-start">まず「＋ フォルダを追加」でフォルダを作り、開いた画面に PDF をドラッグすると入ります。PDF に書き込んだり、資料からクイズを作ったりできます。</p>'
       : '';
   const shown = applyOrder(
-    mine.filter((c) => folderShown(c, data.currentTermId)),
+    mine.filter((c) => !useTerms || folderShown(c, data.currentTermId)),
     (c) => c.id,
     order['home:folders']
   );
-  const past = mine.filter((c) => !folderShown(c, data.currentTermId));
+  // 学期を使わない人（社会人）は、前に学期のフォルダにしたものも含めて全部を並べる（「前の学期のフォルダ」に分けない。v0.44.0）
+  const past = useTerms ? mine.filter((c) => !folderShown(c, data.currentTermId)) : [];
   const addCard = `<button type="button" class="folder folder--add" data-action="folder-add" aria-haspopup="menu"><span class="folder__add-plus" aria-hidden="true"><span class="ico ico--plus" aria-hidden="true"></span></span><span class="folder__name">フォルダを追加</span></button>`;
   const myFolders = `<section class="my-folders" aria-labelledby="my-folders-title">
       <h2 class="home-sec" id="my-folders-title">自分のフォルダ</h2>
@@ -312,7 +320,7 @@ export function renderHome({data, progress}) {
     : '';
   // 右の列：要確認・今日の出席・締め切りの付箋を縦に重ねる（フォルダの右。狭い画面ではフォルダの上）
   const notes = homeNotes(
-    todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))]),
+    school ? todayAttendance(data, [...all, ...mine.filter((c) => folderShown(c, data.currentTermId))]) : '',
     (data.tasks ?? []).length || data.courses.some((c) => !c.hidden) ? tasksCard(data) : ''
   );
   const side =

@@ -732,3 +732,69 @@ test(
     }
   }
 );
+
+test(
+  '社会人：時間割・出席・教室・担当教員など大学の授業のための機能を出さない（v0.44.0）',
+  {skip: !canRun && '画面か Electron がない', timeout: 240000},
+  async () => {
+    const home = mkdtempSync(path.join(tmpdir(), 'dn-e2e-'));
+    const {app, win, errors} = await launch(home);
+    try {
+      // 前に時間割へ置いたフォルダ（曜日・時限・教室・担当教員あり）があっても出さない
+      const id = await win.evaluate(async () => {
+        const d = window.daigaku;
+        await d['settings.update']({patch: {skipSetup: true, role: 'worker', uses: ['cert', 'work']}});
+        const r = await d['folder.create']({name: '簿記2級', scope: 'always', mode: 'new'});
+        await d['course.update']({
+          courseId: r.courseId,
+          patch: {weekday: '月', period: 1, room: '3号館', teacher: '山田'}
+        });
+        await d['task.save']({
+          task: {title: '模試の申し込み', due: '2030-01-07', kind: 'other', course_id: r.courseId, note: ''}
+        });
+        return r.courseId;
+      });
+      const open = async (hash) => {
+        await win.evaluate((h) => {
+          location.hash = h;
+          location.reload();
+        }, hash);
+        await win.waitForFunction(() => document.getElementById('view')?.children.length > 0, null, {timeout: 30000});
+      };
+      const words = () =>
+        win.evaluate(() =>
+          ['授業', '出席', '教室', '担当教員', '1限', '時間割', '学期'].filter((w) =>
+            document.getElementById('view').textContent.includes(w)
+          )
+        );
+      await open('#/');
+      await win.waitForSelector('.folder--mine', {timeout: 30000});
+      assert.equal(
+        await win.evaluate(() => document.querySelector('[data-nav="timetable"]').hidden),
+        true,
+        '時間割のボタンなし'
+      );
+      assert.deepEqual(await words(), [], 'ホームに授業の言葉なし');
+      assert.match(
+        await win.evaluate(() => document.querySelector('[data-task-act="add"]')?.textContent ?? ''),
+        /やること/
+      );
+      await open('#/folder-new?mode=new');
+      assert.equal(await win.locator('#fn-teacher, #fn-room').count(), 0, '担当教員・教室の欄なし');
+      await open(`#/course/${id}`);
+      assert.equal(await win.locator('.att-panel').count(), 0, '出席の付箋なし');
+      assert.deepEqual(await words(), []);
+      await open('#/timetable');
+      assert.equal(await win.locator('.tt-cell, .tt-setup').count(), 0, '時間割の画面はホームになる');
+      await open('#/settings');
+      const tabs = await win.evaluate(() =>
+        [...document.querySelectorAll('[role="tab"]')].map((t) => t.textContent.trim())
+      );
+      assert.ok(!tabs.includes('授業と資料'), '授業と資料のタブなし');
+      assert.deepEqual(errors, [], '画面の例外なし');
+    } finally {
+      await app.close();
+      rmSync(home, {recursive: true, force: true});
+    }
+  }
+);

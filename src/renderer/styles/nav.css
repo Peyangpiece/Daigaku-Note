@@ -84,6 +84,9 @@
   font-weight: 600;
   cursor: pointer;
 }
+.topnav__btn[hidden] {
+  display: none; /* 社会人には時間割のボタンを出さない */
+}
 .topnav__btn:hover {
   background: color-mix(in srgb, var(--paper-ink) 8%, transparent);
 }
