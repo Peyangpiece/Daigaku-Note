@@ -2,7 +2,7 @@
 import {ulid} from '../../shared/ids.js';
 import {normalizeTemplate} from '../../shared/skin.js';
 import {normText} from '../../shared/search.js';
-import {LOCAL_COLUMNS} from '../../shared/changes.js';
+import {LOCAL_COLUMNS, deviceId} from '../../shared/changes.js';
 
 /** 行を列の値ごとにまとめる（{値: [行…]}） */
 function groupBy(rows, key) {
@@ -184,7 +184,8 @@ export const COLUMNS = {
     'created_at',
     'updated_at'
   ],
-  attendance: ['id', 'course_id', 'date', 'status', 'created_at', 'updated_at']
+  attendance: ['id', 'course_id', 'date', 'status', 'created_at', 'updated_at'],
+  study_time: ['id', 'day', 'course_id', 'device', 'seconds', 'updated_at']
 };
 
 const now = () => new Date().toISOString();
@@ -860,6 +861,24 @@ export class Repo {
   }
   removeTask(id) {
     this.remove('task', id);
+  }
+
+  // ---- 勉強時間（migrations/0023_study_time.sql。shared/study.js） ----
+  /** since（YYYY-MM-DD）からの勉強時間の行 */
+  listStudy(since) {
+    return this.db.prepare('SELECT day, course_id, seconds FROM study_time WHERE day >= ? ORDER BY day').all(since);
+  }
+  /** その日・そのフォルダに、この端末で勉強した秒を足す（行は端末ごと。同期で片方が消えないように） */
+  addStudy(day, courseId, seconds) {
+    const device = deviceId(this.db);
+    const id = `${day}:${courseId}:${device}`;
+    const have = this.get('study_time', id);
+    const t = now();
+    if (have) {
+      this.update('study_time', id, {seconds: have.seconds + seconds, updated_at: t});
+      return this.get('study_time', id);
+    }
+    return this.insert('study_time', {id, day, course_id: courseId, device, seconds, updated_at: t});
   }
 
   // ---- 出席（migrations/0019_attendance.sql。SPEC §8.8） ----

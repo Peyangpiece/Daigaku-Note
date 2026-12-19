@@ -6,6 +6,8 @@ import {CLASSIC_ID, lookByTemplate, templateIdOf} from '../../shared/skin.js';
 import {defaultRoot} from '../../shared/paths.js';
 import {currentTerm} from '../../shared/term.js';
 import {PERIOD_PRESETS, todayJst} from '../../shared/schedule.js';
+import {STUDY_DAYS} from '../../shared/study.js';
+import {addDays} from '../../shared/holidays.js';
 import {annoKey} from '../pdf-save.js';
 import {stationeryState} from '../../shared/stationery.js';
 import {claimLogin, pointsState, redeemCode} from '../../shared/points.js';
@@ -136,6 +138,7 @@ export function register({handle, ctx, repo}) {
       materials,
       tasks: repo.listTasks(), // 課題と締め切り（shared/tasks.js。ホーム・授業の画面に出す）
       attendance: repo.listAttendance(), // 出席（shared/attendance.js。時間割・ホーム・授業の画面）
+      study: repo.listStudy(addDays(today, -STUDY_DAYS)), // 勉強時間（shared/study.js。ホームの付箋・フォルダの画面）
       imports: ctx.importer?.list() ?? [], // 授業資料の自動取り込みの振り分け待ち（import-watch.js）
       plan: ctx.plan?.status() ?? null, // 無料版・有料版（パソコンのアプリだけ。iPad のアプリは null＝制限なし。main/plan.js）
       settings: {
@@ -166,6 +169,7 @@ export function register({handle, ctx, repo}) {
         order: repo.getSetting('ui.order', {}) ?? {}, // 並べ替えた並び {範囲: [鍵]}（shared/arrange.js）
         stickyColors: repo.getSetting('ui.stickyColors', {}) ?? {}, // 付箋の色 {授業の id: {鍵: 1〜5}}
         fusenColor: repo.getSetting('pdf.fusenColor', null), // PDF の編集画面で次に貼る付箋の色（最後に選んだ色）
+        studyTime: repo.getSetting('ui.studyTime', true) !== false, // 勉強時間を記録する（shared/study.js）
         notifications: repo.getSetting('ui.notifications', true) !== false, // OS の通知（新しい資料・ログインの必要・クイズの完成・同期の失敗）
         classMinutes: repo.getSetting('timetable.minutes', DEFAULT_MINUTES), // 授業の長さ（分。出席を聞く時刻。shared/attendance.js）
         calendarDismissed: repo.getSetting('calendar.dismissed', []), // ホームの「学年暦を入れる」案内を「この学期は入れない」にした学期の id

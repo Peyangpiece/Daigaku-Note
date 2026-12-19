@@ -259,6 +259,10 @@ export function renderSettings({data}, route = '/settings') {
           .join('')}</select></label>
         <div class="about__row" style="margin-top: var(--space-2)"><button class="btn btn--small" data-action="nav" data-route="/kisekae">ノートの着せ替え</button><button class="btn btn--small" data-action="nav" data-route="/fudebako">ペン（持ち物）</button></div>
       </section>
+      <section class="card"><h3>勉強時間</h3>
+        <label style="display:block"><input type="checkbox" id="st-study" ${s.studyTime === false ? '' : 'checked'}> 勉強時間を記録して、ホームに出す</label>
+        <p class="muted" style="margin: 2px 0 0">資料を開いて読んだり書いたりしている時間と、クイズを解いている時間を数えます（3 分何もしないと止まります）。記録はこの端末と、同期しているときは自分の端末どうしにだけ置きます。</p>
+      </section>
       <section class="card" data-pc-only><h3>通知と起動</h3>
         <label style="display:block"><input type="checkbox" id="st-notify" ${s.notifications === false ? '' : 'checked'}> ${f.school ? '締め切り・出席・新しい資料・クイズの完成・同期の失敗を通知する' : '締め切り・クイズの完成を通知する'}</label>
         ${s.openAtLogin?.available ? `<label style="display:block; margin-top: var(--space-1)"><input type="checkbox" id="st-login" ${s.openAtLogin?.on ? 'checked' : ''}> パソコンの起動時にパレットノートを開く</label>` : ''}
@@ -1054,6 +1058,7 @@ function bind() {
   $('st-every')?.addEventListener('change', (e) => save({everyHours: Number(e.target.value)}));
   $('st-class')?.addEventListener('change', (e) => save({classStart: e.target.checked}));
   $('st-notify')?.addEventListener('change', (e) => save({notifications: e.target.checked}));
+  $('st-study')?.addEventListener('change', (e) => save({studyTime: e.target.checked}));
   $('st-login')?.addEventListener('change', (e) => save({openAtLogin: e.target.checked}));
   $('st-theme')?.addEventListener('change', (e) => save({theme: e.target.value}));
   $('st-role')?.addEventListener('change', (e) => e.target.value && save({role: e.target.value}));

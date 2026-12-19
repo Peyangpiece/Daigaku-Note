@@ -797,6 +797,13 @@ test(
         await win.evaluate(() => document.querySelector('.exam')?.textContent ?? ''),
         /試験まで[\s\S]*簿記2級/
       );
+      // 勉強時間（v0.44.2）：送られた時間をホームの「勉強時間」の付箋に出す
+      await win.evaluate((cid) => window.daigaku['study.add']({courseId: cid, seconds: 1500}), id);
+      await open('#/');
+      assert.match(
+        (await win.evaluate(() => document.querySelector('.study')?.textContent ?? '')).replace(/\s+/g, ''),
+        /今日25分.*簿記2級25分/
+      );
       await open('#/timetable');
       assert.equal(await win.locator('.tt-cell, .tt-setup').count(), 0, '時間割の画面はホームになる');
       await open('#/settings');

@@ -18,6 +18,7 @@ export {state, navigate, reload, refresh, canRename} from './store.js';
 import {importRoundOptions, renderHome} from './views/home.js';
 import {renderTimetable} from './views/timetable.js';
 import {openExamDialog} from './views/exam.js';
+import {IDLE_SEC, TICK_SEC, createStudyMeter} from '../shared/study.js';
 import {closeSkinPicker, openSkinPicker, renderKisekae} from './views/kisekae.js';
 import {renderFudebako} from './views/fudebako.js';
 import {pt} from '../shared/points.js';
@@ -431,6 +432,32 @@ document.addEventListener('keydown', (e) => {
 
 window.addEventListener('hashchange', render);
 setTimeout(() => loadViewer().catch(() => {}), 1500); // 最初の画面を出したあと、PDF の画面を裏で読んでおく
+// 勉強時間（shared/study.js。v0.44.2）：資料を開いている・クイズを解いているあいだ、窓が前にあって、
+// 最後に触ってから IDLE_SEC 以内なら数える。並べた画面（split）では、それぞれの枠（EMBED）が自分の資料を数える
+let lastInput = Date.now();
+for (const t of ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart', 'scroll'])
+  document.addEventListener(t, () => (lastInput = Date.now()), {capture: true, passive: true});
+const studyMeter = createStudyMeter({
+  active: () =>
+    document.visibilityState === 'visible' && document.hasFocus() && Date.now() - lastInput < IDLE_SEC * 1000,
+  target: () => {
+    if (state.data?.settings?.studyTime === false) return null;
+    const route = location.hash.replace(/^#/, '') || '/';
+    if (route.startsWith('/viewer/')) return route.slice('/viewer/'.length).split('?')[0];
+    // クイズを解いている（一覧・作る画面は数えない）：そのフォルダ・授業に。今日の復習はフォルダなし
+    if (/^\/quiz(\?|$)/.test(route)) return `c:${new URLSearchParams(route.split('?')[1] ?? '').get('course') ?? ''}`;
+    if (route.startsWith('/review')) return 'c:';
+    return null;
+  },
+  // 送る先：資料の id、または「c:」とフォルダ・授業の id
+  send: (key, seconds) =>
+    void api['study.add']?.(
+      key.startsWith('c:') ? {courseId: key.slice(2), seconds} : {materialId: key, seconds}
+    ).catch?.(() => {})
+});
+setInterval(() => studyMeter.tick(), TICK_SEC * 1000);
+document.addEventListener('visibilitychange', () => document.visibilityState === 'hidden' && studyMeter.flush());
+window.addEventListener('pagehide', () => studyMeter.flush());
 api.on('state.changed', () => reload().catch(console.error));
 api.on('sync.progress', (p) => {
   state.progress = p;
