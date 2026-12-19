@@ -1371,3 +1371,72 @@ button.search__hit:hover {
   color: var(--paper-ink);
   font-weight: 600;
 }
+
+/* ---- 試験日のカウントダウン（views/exam.js。v0.44.1）：ホームの「試験まで」の付箋と、フォルダの画面の札 ---- */
+.home-notes > .exam {
+  --note-color: var(--c4, #8ab4f8);
+  --note-angle: -0.4deg;
+}
+.exam__list {
+  margin: var(--space-2) 0 0;
+  padding: 0;
+  list-style: none;
+}
+.exam__item {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  gap: 0 var(--space-2);
+  padding: var(--space-2) 0;
+  border-top: 1px dashed color-mix(in srgb, var(--paper-ink) 18%, transparent);
+}
+.exam__item:first-child {
+  border-top: 0;
+}
+.exam__name {
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.exam__count {
+  font-size: var(--fs-small);
+  font-weight: 600;
+  white-space: nowrap;
+}
+.exam__count b {
+  font-size: 1.9em;
+  line-height: 1;
+  margin-right: 2px;
+}
+.exam__item--soon .exam__count {
+  color: var(--danger-ink);
+}
+.exam__date {
+  grid-column: 1 / -1;
+  font-size: var(--fs-small);
+}
+.exam-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0 0 var(--space-3);
+  padding: 5px 12px;
+  border: 1px solid color-mix(in srgb, var(--paper-ink) 18%, transparent);
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--c4, #8ab4f8) 22%, var(--card));
+  color: var(--paper-ink);
+  font: inherit;
+  font-size: var(--fs-small);
+  cursor: pointer;
+}
+.exam-chip--soon b {
+  color: var(--danger-ink);
+}
+.exam-chip--past {
+  background: var(--card);
+  opacity: 0.8;
+}
+.exam-chip--add {
+  background: transparent;
+  border-style: dashed;
+}

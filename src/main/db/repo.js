@@ -75,6 +75,7 @@ export const COLUMNS = {
     'room',
     'absence_limit',
     'teacher',
+    'exam_date',
     'created_at',
     'updated_at'
   ],

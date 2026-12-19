@@ -17,6 +17,7 @@ export {esc, jaWrap, isTyping, confirmDialog, promptDialog, textDialog, toast, p
 export {state, navigate, reload, refresh, canRename} from './store.js';
 import {importRoundOptions, renderHome} from './views/home.js';
 import {renderTimetable} from './views/timetable.js';
+import {openExamDialog} from './views/exam.js';
 import {closeSkinPicker, openSkinPicker, renderKisekae} from './views/kisekae.js';
 import {renderFudebako} from './views/fudebako.js';
 import {pt} from '../shared/points.js';
@@ -726,7 +727,10 @@ document.addEventListener('click', async (e) => {
     if (action.startsWith('quiz-') && (await quizAction(action, el))) return;
     if (action.startsWith('qe-') && (await quizEditAction(action, el))) return;
     if (action === 'open-course') navigate(`/course/${el.dataset.id}`);
-    else if (action === 'rename') renameFrom(el);
+    else if (action === 'exam-edit') {
+      const course = state.data?.courses.find((c) => c.id === el.dataset.id);
+      if (course) openExamDialog(course);
+    } else if (action === 'rename') renameFrom(el);
     else if (action === 'nav') navigate(el.dataset.route);
     else if (action === 'sync') {
       const r = await api['sync.run']({
@@ -1387,6 +1391,7 @@ function openCourseMenu(id, x, y) {
       items.push(
         course.scope === 'always' ? ['scope:term', '今学期のフォルダにする'] : ['scope:always', 'マイフォルダにする']
       );
+    items.push(['exam', course.exam_date ? '試験日を直す…' : '試験日を決める…']);
     items.push(['delete', 'フォルダを消す…']);
   } else {
     const conn = state.data.connections.find((c) => c.id === course.connection_id);
@@ -1397,6 +1402,7 @@ function openCourseMenu(id, x, y) {
     if (course.lms_url) items.push(['lms', `${conn?.label || 'LMS'} で開く`]);
     const quizzes = state.data.quizzes?.[id] ?? [];
     if (pc && !state.data.quiz?.key?.set && !quizzes.length) items.push(['quiz', 'クイズを作る…（AI を設定）']);
+    items.push(['exam', course.exam_date ? '試験日を直す…' : '試験日を決める…']);
     items.push(['delete', '授業を消す…']);
   }
   openMenu(course.name, items, x, y, (what) => {
@@ -1407,6 +1413,7 @@ function openCourseMenu(id, x, y) {
     else if (what === 'full') fire('sync', {courseId: id, full: '1'});
     else if (what === 'lms') fire('open-external', {url: course.lms_url});
     else if (what === 'quiz') navigate('/settings?focus=quiz');
+    else if (what === 'exam') openExamDialog(course);
     else if (what === 'delete')
       deleteCourse(course)
         .then((done) => done && navigate('/'))
