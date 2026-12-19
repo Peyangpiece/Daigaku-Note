@@ -57,6 +57,7 @@ export function register({handle, ctx, repo}) {
     if (['normal', 'light', 'none'].includes(patch.rules)) repo.setSetting('ui.rules', patch.rules);
     if (typeof patch.experiments === 'boolean') repo.setSetting('experiments.makerPens', patch.experiments);
     if (typeof patch.notifications === 'boolean') repo.setSetting('ui.notifications', patch.notifications);
+    if (typeof patch.studyTime === 'boolean') repo.setSetting('ui.studyTime', patch.studyTime); // 勉強時間を記録する（v0.44.2）
     if (MINUTES_CHOICES.includes(patch.classMinutes)) {
       repo.setSetting('timetable.minutes', patch.classMinutes);
       ctx.onAttendanceChanged?.();

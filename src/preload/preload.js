@@ -138,6 +138,7 @@ const INVOKE = [
   'catalog.layout',
   'attendance.set',
   'attendance.setMany',
+  'study.add',
   'material.refetch',
   'sync.history',
   'annotation.memorize',
