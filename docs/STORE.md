@@ -33,39 +33,53 @@ SmartScreen の警告は出ない。GitHub の Releases の .exe（署名なし�
 
 ## ローカルから更新する（Claude Code のチャットで）
 
-パソコンの Claude Code で「Store 版を更新して」と言うと、スキル `store-update`（`.claude/skills/store-update/SKILL.md`）が
-`scripts/store-publish.mjs` を動かす。GitHub から版の包み（Artifacts の **daigaku-note-store**）を取ってきて、
-Microsoft Store Developer CLI（`msstore`）で「前に出した提出を写した新しい提出」を作り、包みを差し替えて審査に出す。
-説明文・画像・価格・年齢区分は前のまま（Store の CLI は無料の製品の更新だけに使える。パレットノートは Store では無料）。
+パソコンの Claude Code（デスクトップのアプリ）で「Store 版を更新して」と言うと、スキル `store-update`
+（`.claude/skills/store-update/SKILL.md`）が、アプリの中のブラウザでパートナーセンターを操作して更新を出す。
+説明文・画像・価格・年齢区分は前の提出のまま。2026-12-20 に 0.44.2 をこの方法で提出した。
 
-### はじめに 1 度だけ（本人がすること）
+| 手順                                                                 | する人                                                 |
+| -------------------------------------------------------------------- | ------------------------------------------------------ |
+| 包みを取ってくる（`node scripts/store-publish.mjs --fetch`）         | Claude                                                 |
+| パートナーセンターにサインインする（切れているとき）                 | 本人                                                   |
+| 製品の概要で「Start update」を押して下書きを作り、「Packages」を開く | Claude                                                 |
+| Finder に出した `.appx` を、画面の灰色の枠へドラッグする             | 本人（Claude のブラウザの道具で送れるのは 10 MB まで） |
+| 検証の結果と版を確かめて「Save」を押す（古い包みは自動で外れる）     | Claude                                                 |
+| 出す内容を見て「はい」と答える                                       | 本人                                                   |
+| 「Submit for certification」を押す                                   | Claude                                                 |
 
-1. **gh（GitHub CLI）**：<https://cli.github.com/> から入れ、`gh auth login` でログインする（包みを取ってくるのに使う）
-2. **msstore**（Microsoft Store Developer CLI。.NET 9 のランタイムが要る）
-   - Mac：.NET 9 のランタイムを入れてから `brew install microsoft/msstore-cli/msstore-cli`
-   - Windows：`winget install Microsoft.DotNet.DesktopRuntime.9` のあと `winget install "Microsoft Store Developer CLI"`
-3. **パートナーセンターで、CLI が使うアプリ（Microsoft Entra ID のアプリ）を作る**
-   - パートナーセンターに Entra ID のテナントがつながっている必要がある。なければ、パートナーセンターの設定で新しく作るか、持っているものをつなぐ
-   - 右上の歯車 →「アカウントの設定」→「ユーザー管理」→「Microsoft Entra アプリケーション」で、アプリを作って（または足して）役割を **Manager** にする
-   - そのアプリの「キー」を作る（クライアントシークレット。作った時だけ表示されるので、その場で次の手順に使う）
-   - 次の 4 つを控える：テナント ID・クライアント ID・クライアントシークレット・販売者 ID（「アカウントの設定」→「法的情報」の「開発者」などに出ている Seller ID）
-4. **msstore に入れる**：自分の端末のターミナルで `msstore reconfigure` を打ち、聞かれた値を入れる
-   （`msstore reconfigure --tenantId … --sellerId … --clientId … --clientSecret …` でもよい）。
-   シークレットはチャットに貼らない・リポジトリに置かない
-5. **確かめる**：`node scripts/store-publish.mjs --check` で「準備はできています」と出ればよい
-
-### 使い方
-
-| したいこと                                            | コマンド（Claude Code に頼めば打ってくれる）      |
-| ----------------------------------------------------- | ------------------------------------------------- |
-| package.json の版を出して審査に出す                   | `node scripts/store-publish.mjs`                  |
-| 版を指定する                                          | `node scripts/store-publish.mjs --version 0.44.2` |
-| 下書きにする（What's new などを直してから自分で出す） | `node scripts/store-publish.mjs --draft`          |
-| いまの提出の様子を見る                                | `node scripts/store-publish.mjs --status`         |
-
-- 審査中の提出があるあいだは、新しい提出を作れない。終わってから出す
+- 準備は gh（GitHub CLI。<https://cli.github.com/> から入れて `gh auth login`）だけ
+- 審査中の提出があるあいだは、新しい提出を作れない。終わってから、その時の最新の版を出す（あいだの版は飛ばしてよい）
+- 審査に通ると自動で公開される（下書きの「Submission options」で変えられる）
+- 「runFullTrust には承認が要る」という警告が出るが、理由は「Submission options」に前の提出のものが入っている
 - 包みは 90 日で消える。それより古い版は出せない（新しい版を出す）
-- `msstore publish` の `-i` は `.msix` を受けるので、`.appx`（中身は同じ形）を `.msix` の名前にして渡している。受けなかったときは `--as-appx` でもとの名前のまま渡す
+
+### msstore で出す方法（使っていない）
+
+`scripts/store-publish.mjs` は、Microsoft Store Developer CLI（`msstore`）で提出まで行うこともできる。ドラッグもサインインも要らなくなるが、
+次の理由で使っていない（2026-12-20）。**`msstore` での提出は、まだ試していない。**
+
+- パートナーセンターに Microsoft Entra ID のテナントがつながっている必要があり、いまはない。
+  新しく作るには、会社名・住所・電話番号の登録と、Microsoft 顧客契約への同意が要る（作成の追加料金はないと説明書にある）
+- 個人（Individual）の開発者アカウントでテナントをつないで `msstore` を使えるかは、Microsoft の説明書に書かれていない
+
+使うときの準備（本人がする。シークレットはチャットに貼らない・リポジトリに置かない）：
+
+1. `msstore` を入れる（.NET 9 のランタイムが要る）
+   - Mac：`brew install dotnet@9` のあと `brew install microsoft/msstore-cli/msstore-cli`
+   - Windows：`winget install Microsoft.DotNet.DesktopRuntime.9` のあと `winget install "Microsoft Store Developer CLI"`
+2. パートナーセンターの「アカウントの設定」→「Tenants」で、テナントを作るかつなぐ
+3. 「アカウントの設定」→「ユーザー管理」→「Microsoft Entra applications」でアプリを作り、役割を **Manager** にして、キー（シークレット）を作る
+4. 自分の端末のターミナルで `msstore reconfigure` を打ち、テナント ID・販売者 ID・クライアント ID・シークレットを入れる
+5. `node scripts/store-publish.mjs --check` で「準備はできています」と出ればよい
+
+| したいこと                           | コマンド                                          |
+| ------------------------------------ | ------------------------------------------------- |
+| package.json の版を出して審査に出す  | `node scripts/store-publish.mjs`                  |
+| 版を指定する                         | `node scripts/store-publish.mjs --version 0.44.2` |
+| 下書きにする（自分で直してから出す） | `node scripts/store-publish.mjs --draft`          |
+| いまの提出の様子を見る               | `node scripts/store-publish.mjs --status`         |
+
+`msstore publish` の `-i` は `.msix` を受けるので、`.appx`（中身は同じ形）を `.msix` の名前にして渡している。受けなかったときは `--as-appx` でもとの名前のまま渡す。
 
 ## 気を付けること
 
