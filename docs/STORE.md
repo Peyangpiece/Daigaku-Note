@@ -28,7 +28,44 @@ SmartScreen の警告は出ない。GitHub の Releases の .exe（署名なし�
 ## 2 回目から
 
 版を上げて公開するたびに Artifacts の **daigaku-note-store** ができる。パートナーセンターで「更新」の提出を作り、パッケージを差し替えて出す。
+パソコンの Claude Code から出すこともできる（下の「ローカルから更新する」）。
 版の番号は package.json の版（0.42.5 なら 0.42.5.0）。Store は前に出した版より大きい番号しか受け付けない。
+
+## ローカルから更新する（Claude Code のチャットで）
+
+パソコンの Claude Code で「Store 版を更新して」と言うと、スキル `store-update`（`.claude/skills/store-update/SKILL.md`）が
+`scripts/store-publish.mjs` を動かす。GitHub から版の包み（Artifacts の **daigaku-note-store**）を取ってきて、
+Microsoft Store Developer CLI（`msstore`）で「前に出した提出を写した新しい提出」を作り、包みを差し替えて審査に出す。
+説明文・画像・価格・年齢区分は前のまま（Store の CLI は無料の製品の更新だけに使える。パレットノートは Store では無料）。
+
+### はじめに 1 度だけ（本人がすること）
+
+1. **gh（GitHub CLI）**：<https://cli.github.com/> から入れ、`gh auth login` でログインする（包みを取ってくるのに使う）
+2. **msstore**（Microsoft Store Developer CLI。.NET 9 のランタイムが要る）
+   - Mac：.NET 9 のランタイムを入れてから `brew install microsoft/msstore-cli/msstore-cli`
+   - Windows：`winget install Microsoft.DotNet.DesktopRuntime.9` のあと `winget install "Microsoft Store Developer CLI"`
+3. **パートナーセンターで、CLI が使うアプリ（Microsoft Entra ID のアプリ）を作る**
+   - パートナーセンターに Entra ID のテナントがつながっている必要がある。なければ、パートナーセンターの設定で新しく作るか、持っているものをつなぐ
+   - 右上の歯車 →「アカウントの設定」→「ユーザー管理」→「Microsoft Entra アプリケーション」で、アプリを作って（または足して）役割を **Manager** にする
+   - そのアプリの「キー」を作る（クライアントシークレット。作った時だけ表示されるので、その場で次の手順に使う）
+   - 次の 4 つを控える：テナント ID・クライアント ID・クライアントシークレット・販売者 ID（「アカウントの設定」→「法的情報」の「開発者」などに出ている Seller ID）
+4. **msstore に入れる**：自分の端末のターミナルで `msstore reconfigure` を打ち、聞かれた値を入れる
+   （`msstore reconfigure --tenantId … --sellerId … --clientId … --clientSecret …` でもよい）。
+   シークレットはチャットに貼らない・リポジトリに置かない
+5. **確かめる**：`node scripts/store-publish.mjs --check` で「準備はできています」と出ればよい
+
+### 使い方
+
+| したいこと                                            | コマンド（Claude Code に頼めば打ってくれる）      |
+| ----------------------------------------------------- | ------------------------------------------------- |
+| package.json の版を出して審査に出す                   | `node scripts/store-publish.mjs`                  |
+| 版を指定する                                          | `node scripts/store-publish.mjs --version 0.44.2` |
+| 下書きにする（What's new などを直してから自分で出す） | `node scripts/store-publish.mjs --draft`          |
+| いまの提出の様子を見る                                | `node scripts/store-publish.mjs --status`         |
+
+- 審査中の提出があるあいだは、新しい提出を作れない。終わってから出す
+- 包みは 90 日で消える。それより古い版は出せない（新しい版を出す）
+- `msstore publish` の `-i` は `.msix` を受けるので、`.appx`（中身は同じ形）を `.msix` の名前にして渡している。受けなかったときは `--as-appx` でもとの名前のまま渡す
 
 ## 気を付けること
 
