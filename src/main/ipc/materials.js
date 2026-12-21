@@ -44,6 +44,14 @@ export function register({handle, ctx, repo, jobs, files, log, folders, getWindo
     return err ? {error: err} : {ok: true};
   });
 
+  // ファイルそのものをクリップボードへ（LINE・メール・Finder に貼る）・OS の共有メニュー（Mac）。パソコンだけ（main/share.js）
+  handle('material.copyFile', ({materialId}) =>
+    ctx.share ? ctx.share.copyFile(id(materialId) ?? bad('資料が不正です')) : bad('この端末ではコピーできません')
+  );
+  handle('material.share', ({materialId}, e) =>
+    ctx.share ? ctx.share.share(id(materialId) ?? bad('資料が不正です'), e?.sender) : bad('この端末では共有できません')
+  );
+
   handle('material.reveal', ({materialId}) => {
     const m = repo.get('material', id(materialId) ?? bad('資料が不正です')) ?? bad('資料がありません');
     shell.showItemInFolder(m.path);

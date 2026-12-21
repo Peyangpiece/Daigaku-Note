@@ -139,6 +139,8 @@ const INVOKE = [
   'attendance.set',
   'attendance.setMany',
   'study.add',
+  'material.copyFile',
+  'material.share',
   'material.refetch',
   'sync.history',
   'annotation.memorize',
@@ -197,4 +199,6 @@ api.appZoom = (cmd) => {
     webFrame.setZoomLevel(Math.max(-3, Math.min(5, level)));
   }
 };
+// 資料のファイルをアプリの外へドラッグする（main/share.js。ドラッグはその場で始めるので invoke ではなく send）
+api.dragOut = (materialId) => ipcRenderer.send('material.dragOut', String(materialId));
 contextBridge.exposeInMainWorld('daigaku', api);

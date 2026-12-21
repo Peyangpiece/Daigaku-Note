@@ -1344,6 +1344,11 @@ function openMaterialMenu(id, x, y) {
     ...(canRefetch ? [['refetch', 'LMS から取り直す']] : []),
     ['open', '開く'],
     ...(api.pad ? [] : [['reveal', 'フォルダで表示']]), // iPad にはパソコンのフォルダがない
+    // ファイルそのものを外へ渡す（main/share.js）：コピーして LINE・メール・Finder に貼る、Mac の共有メニュー（メール・AirDrop など）
+    ...(api.pad || m.status !== 'ok' || m.copyOf ? [] : [['copy-file', 'ファイルをコピー（LINE・メールに貼る）']]),
+    ...(api.pad || m.status !== 'ok' || m.copyOf || !IS_MAC
+      ? []
+      : [['share-file', '共有…（メール・メッセージ・AirDrop）']]),
     ...(moves.length ? [['move', '別の付箋へ移す…']] : []),
     // 授業の PDF（LMS から取ったもの）・自分で入れたファイル・自分のフォルダのファイル。写し（copyOf）は元の資料のメニューから
     ...(m.source !== 'note' && m.source !== 'export' && !m.copyOf ? [['trash', '消す…']] : []),
@@ -1360,6 +1365,14 @@ function openMaterialMenu(id, x, y) {
     if (what === 'open') fire(pdf ? 'open-pdf' : 'open-material', {id});
     else if (what === 'refetch') refetchMaterial(id, m.name);
     else if (what === 'reveal') fire('reveal-material', {id});
+    else if (what === 'copy-file')
+      api['material.copyFile']({materialId: id}).then((r) =>
+        r?.error
+          ? toast(r.error, {error: true})
+          : toast(`「${m.name}」をコピーしました。LINE のトークやメールに貼り付けると、ファイルとして送れます`)
+      );
+    else if (what === 'share-file')
+      api['material.share']({materialId: id}).then((r) => r?.error && toast(r.error, {error: true}));
     else if (what === 'trash') fire('remove-material', {id, name: m.name});
     else if (what === 'trash-note') removeNote(id, m.name).catch((err) => toast(err.message, {error: true}));
     else if (what === 'rename-note') renameNote(id, m.name).catch((err) => toast(err.message, {error: true}));
@@ -1633,16 +1646,42 @@ document.addEventListener('change', (e) => {
     moveMaterial(sel.dataset.moveMaterial, sel.value).catch((err) => toast(err.message, {error: true}));
 });
 const MATERIAL_TYPE = 'application/x-daigaku-material';
+const IS_MAC = /Mac/i.test(navigator.platform);
+// パソコンでは、資料のカードのドラッグを OS のファイルのドラッグにする（main/share.js）。Finder・エクスプローラー・LINE のトーク・
+// メールへそのまま落とせる。アプリの中の付箋へ落としたときは、つかんだ資料（outDrag）を移す（外から来たファイルとは名前で見分ける）
+let outDrag = null;
 document.addEventListener('dragstart', (e) => {
   const card = e.target.closest?.('[data-drag-material]');
   if (!card) return;
-  e.dataTransfer.setData(MATERIAL_TYPE, card.dataset.dragMaterial);
+  const id = card.dataset.dragMaterial;
+  if (!api.pad && api.dragOut) {
+    e.preventDefault();
+    outDrag = {id, name: materialOf(id).m?.name ?? '', at: Date.now()};
+    api.dragOut(id);
+    return;
+  }
+  e.dataTransfer.setData(MATERIAL_TYPE, id);
   e.dataTransfer.effectAllowed = 'move';
 });
+/**
+ * ファイルを落とす先：付箋（data-drop）・ホームのフォルダのカード・フォルダや授業の画面の空いた所（最初の付箋へ）
+ * @returns {{el: Element, place: string, courseId: string, sub: string} | null}
+ */
+function dropTarget(target) {
+  const note = target.closest?.('[data-drop]');
+  if (note) return {el: note, place: note.dataset.drop, courseId: note.dataset.courseId, sub: note.dataset.sub || ''};
+  const card = target.closest?.('.folder[data-action="open-course"][data-id]');
+  if (card) return {el: card, place: 'own', courseId: card.dataset.id, sub: ''};
+  if (/^#\/course\//.test(location.hash) && target.closest?.('#view')) {
+    const first = document.querySelector('#view [data-drop="own"]');
+    if (first) return {el: first, place: 'own', courseId: first.dataset.courseId, sub: first.dataset.sub || ''};
+  }
+  return null;
+}
 // 付箋の外に落としたファイルで画面が開き直さないよう、ドロップは画面全体で止める（Electron は既定でファイルを開いてしまう）
 document.addEventListener('dragover', (e) => {
   e.preventDefault();
-  const note = e.target.closest?.('[data-drop]');
+  const note = dropTarget(e.target)?.el ?? null;
   document.querySelectorAll('.round-note--drop').forEach((n) => n !== note && n.classList.remove('round-note--drop'));
   if (note) {
     note.classList.add('round-note--drop');
@@ -1656,12 +1695,27 @@ document.addEventListener('dragleave', (e) => {
 document.addEventListener('drop', async (e) => {
   e.preventDefault();
   document.querySelectorAll('.round-note--drop').forEach((n) => n.classList.remove('round-note--drop'));
-  const note = e.target.closest?.('[data-drop]');
-  if (!note) return;
-  const place = note.dataset.drop;
+  const drop = dropTarget(e.target);
+  if (!drop) return;
+  const place = drop.place;
   try {
-    const materialId = e.dataTransfer.getData(MATERIAL_TYPE);
-    if (materialId) return await moveMaterial(materialId, place);
+    let materialId = e.dataTransfer.getData(MATERIAL_TYPE);
+    // アプリの資料をつかんで（OS のドラッグで）アプリの中へ落とした：取り込まずに移す（同じ授業の中だけ。自分のフォルダは移さない）
+    const got = [...e.dataTransfer.files];
+    if (
+      !materialId &&
+      outDrag &&
+      Date.now() - outDrag.at < 10 * 60_000 &&
+      got.length === 1 &&
+      got[0].name === outDrag.name
+    )
+      materialId = outDrag.id;
+    outDrag = null;
+    if (materialId) {
+      const {m, course} = materialOf(materialId);
+      if (!m || course?.kind === 'folder' || m.course_id !== drop.courseId) return; // 同じ場所・移せない所：何もしない
+      return await moveMaterial(materialId, place);
+    }
     // フォルダは入れない（ファイルだけ）
     const list = [...e.dataTransfer.items]
       .filter((it) => it.kind === 'file' && it.webkitGetAsEntry?.()?.isFile !== false)
@@ -1673,9 +1727,9 @@ document.addEventListener('drop', async (e) => {
       list.map(async (f) => ({name: f.name, data: new Uint8Array(await f.arrayBuffer())}))
     );
     const r = await api['material.uploadData']({
-      courseId: note.dataset.courseId,
+      courseId: drop.courseId,
       roundId: place === 'own' ? null : place,
-      sub: note.dataset.sub || '', // 自分のフォルダの付箋（下のフォルダ）へ落としたら、その下のフォルダへ
+      sub: drop.sub, // 自分のフォルダの付箋（下のフォルダ）へ落としたら、その下のフォルダへ
       files
     });
     if (r?.error) toast(r.error, {error: true});
