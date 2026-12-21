@@ -65,8 +65,9 @@ mas:
   hardenedRuntime: false
   entitlements: build/entitlements.mas.plist
   entitlementsInherit: build/entitlements.mas.inherit.plist
-  # 手書きの読み取り（Resources/ink-ocr）は arm64 と x86_64 を 1 つにしたもの。universal にまとめるとき、両方の版で同じでよいとする
-  x64ArchFiles: '**/ink-ocr'
+  # universal にまとめるとき、両方の版で同じでよいとするもの：手書きの読み取り（Resources/ink-ocr。もとから arm64 と x86_64 を 1 つにしたもの）と、
+  # npm が作業用の Mac（Apple シリコン）の分だけ入れるネイティブの部品（@napi-rs/canvas など。Releases の Mac の x64 版にも同じものが入っている）
+  x64ArchFiles: '{**/ink-ocr,**/*.node}'
   extendInfo:
     CFBundleDisplayName: パレットノート
     LSHasLocalizedDisplayName: true
