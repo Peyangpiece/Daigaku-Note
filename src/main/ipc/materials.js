@@ -6,6 +6,7 @@ import {isOpenable, REFETCH} from '../sync/files.js';
 import {DELETED_COURSES, deletedKey} from '../sync/engine.js';
 import {str, id, bad} from './common.js';
 import {createLedger} from '../points-ledger.js';
+import {openDialogKeep} from '../mas.js';
 
 export function register({handle, ctx, repo, jobs, files, log, folders, getWindow}) {
   handle('sync.run', async ({connectionId, courseId, full}) => {
@@ -204,7 +205,8 @@ export function register({handle, ctx, repo, jobs, files, log, folders, getWindo
       title: each ? '授業ごとのフォルダが入っているフォルダ' : 'パレットノートに登録するフォルダ',
       properties: ['openDirectory']
     };
-    const r = win ? await dialog.showOpenDialog(win, opts) : await dialog.showOpenDialog(opts);
+    // Mac App Store の版：登録したフォルダを次の起動でも読めるようにしおりを覚える（mas.js）
+    const r = await openDialogKeep({dialog, win, opts, bookmarks: ctx.bookmarks});
     if (r.canceled || !r.filePaths.length) return {canceled: true};
     if (each === true) {
       const out = await folders.importCourses(r.filePaths[0], {scope});

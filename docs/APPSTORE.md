@@ -5,7 +5,7 @@ iPad 版（`ipad/`。Capacitor・バンドル ID `jp.daigakunote.ipad`）を App
 App Store に出すのは、そのビルドを選んで審査に出すだけ。提出はローカルの Claude Code のスキル `appstore-release`（`.claude/skills/appstore-release/SKILL.md`）が、内蔵ブラウザで App Store Connect を操作して行う。
 
 - App Store Connect のアプリ：「パレットノート」（App Apple ID `6832889743`）<https://appstoreconnect.apple.com/apps/6832889743/distribution>
-- Mac 版（Mac App Store）は、まだ出せない。下の「Mac App Store（これから）」
+- Mac 版（Mac App Store）は、iPad と同じアプリに macOS を足して出す（ユニバーサル購入）。下の「Mac App Store」
 
 ## 有料版の扱い（審査の決まり 3.1.1）
 
@@ -108,16 +108,51 @@ Palette Note is a note app for university students and adult learners: annotate 
 スキルが「＋」で新しい版（`package.json` の版と同じ番号）を作り、そのビルドを選び、「この版の新機能」を入れて、本人の「はい」のあと審査に出す。
 審査は多くの場合 1〜2 日。通ると、選んだ方法（手動・自動）で公開される。
 
-## Mac App Store（これから）
+## Mac App Store
 
-いまの Mac 版（Developer ID で署名・公証して Releases で配る .dmg）は、そのままでは Mac App Store に出せない。次が要る：
+### アプリの作り（v0.45.0 から）
 
-1. **Mac App Store 用の作り**：electron-builder の `mas` の目当て、App Sandbox の権限（entitlements）、Mac App Store 用の証明書（Apple Distribution・Mac Installer Distribution）と プロビジョニングプロファイル、App Store Connect で Mac のアプリ（または iPad と同じアプリに macOS を足す）
-2. **サンドボックスで動かない所を直す**：
-   - 大学の LMS からの取り込み（Playwright のブラウザを後からダウンロードして動かす。App Store では、後から実行するコードを取ってくることができない）→ Mac App Store 版では外す
-   - 自分のフォルダ・保存先（パソコンのフォルダを開く）→ 本人が選んだフォルダを覚える仕組み（security-scoped bookmark）に変える
-   - 自動更新（`updater.js`）・パソコンの起動時に開く → App Store 版では止める（Store が更新する）
-   - 手書きの文字の読み取り（`native/ink-ocr` の小さなプログラム）・ファイルのコピー（`osascript`）→ サンドボックスの中で動くように直すか、外す
-3. **有料版の扱い**：iPad と同じく、Mac App Store 版でも Stripe の購入・招待コードを出さない（審査の決まり 3.1.1 は Mac App Store にもある）
+Mac App Store の版は、Releases の Mac 版（Developer ID で署名・公証した .dmg）とは別に、`release.yml` の `mas` のジョブが作る（.pkg）。
 
-ここまでできたら、`appstore-release` に Mac の手順を足す。
+- **1 つのアプリとして出す（ユニバーサル購入）**：バンドル ID を iPad 版と同じ `jp.daigakunote.ipad` にする。App Store Connect の iPad のアプリに macOS を足すだけで、名前・説明・プライバシーの答えは iPad と共通になる。Releases の Mac 版（`jp.daigakunote.app`）とは別のアプリなので、両方を入れても混ざらない（データの場所も別）
+- **App Sandbox の中で動く**（`build/entitlements.mas.plist`）。使うのは、サーバーへの接続・スマホから写真を受ける受け口・本人が選んだファイルとフォルダ・「ダウンロード」（自動の取り込み）だけ
+- **App Store の版で止めるもの**（`process.mas`。`src/main/mas.js`）
+
+| 機能                                   | App Store の版                                                                                           | 理由                                                                      |
+| -------------------------------------- | -------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------- |
+| 自分で更新する（`updater.js`）         | 止める。App Store が更新する                                                                             | サンドボックスの中からアプリを入れ替えられない                            |
+| パソコンの起動時に開く                 | 出さない                                                                                                 | サンドボックスのアプリは別の仕組みが要る                                  |
+| 大学の LMS との連携                    | 出さない（`profile.js` の `appStore`）                                                                   | ログインに使うブラウザを後からダウンロードして動かすので、審査で通らない  |
+| 有料版の購入・招待コード               | 出さない（`plan` を置かない＝制限なし。iPad と同じ）                                                     | 審査の決まり 3.1.1                                                        |
+| Claude Code・Codex でクイズを作る      | 出さない（API キーだけ）                                                                                 | ほかのアプリのコマンドと契約の情報を使えない                              |
+| ファイルをコピー（LINE・メールに貼る） | 出さない（ドラッグと「共有…」は使える）                                                                  | コピーに使う `osascript` を動かせない                                     |
+| 既定の保存先                           | アプリの入れ物の中の「書類」（`~/Library/Containers/jp.daigakunote.ipad/Data/Documents/パレットノート`） | デスクトップに書けない。設定 → データ →「保存先」で好きなフォルダを選べる |
+| 保存先・登録したフォルダ               | 選んだときに「しおり」（security-scoped bookmark）をもらい、起動のたびに開け直す（`mas-bookmarks.json`） | 選んだフォルダしか使えない                                                |
+
+### はじめに本人がすること（Apple と GitHub の側。1 回だけ）
+
+秘密の値（証明書・鍵・パスワード）は本人が扱う。Claude のチャットには貼らない。
+
+1. **証明書を 2 つ作る**（[Certificates](https://developer.apple.com/account/resources/certificates/list) →「＋」）：
+   - **Apple Distribution**（アプリの署名）
+   - **Mac Installer Distribution**（.pkg の署名）
+   - どちらも Mac の「キーチェーンアクセス」→ 証明書アシスタント →「認証局に証明書を要求」で作った CSR を上げ、できた .cer を開いてキーチェーンに入れる
+2. **プロビジョニングプロファイルを作る**（[Profiles](https://developer.apple.com/account/resources/profiles/list) →「＋」→ Distribution の **Mac App Store Connect**）：App ID は `jp.daigakunote.ipad`（iPad 版で登録済み）、証明書は 1. の Apple Distribution。名前は「PaletteNote Mac App Store」など。ダウンロードする（.provisionprofile）
+3. **証明書を 1 つの .p12 に書き出す**：キーチェーンアクセスの「自分の証明書」で、Apple Distribution と Mac Installer Distribution の 2 つ（それぞれ秘密鍵ごと）を選び、右クリック →「2 項目を書き出す」→ .p12。パスワードを付ける
+4. **GitHub の Secrets に入れる**（リポジトリの Settings → Secrets and variables → Actions。値は本人が入れる）：
+   - `MAS_P12`：3. の .p12 を base64 にしたもの（ターミナルで `base64 -i 書き出した.p12 | pbcopy` を実行して貼る）
+   - `MAS_P12_PASSWORD`：3. のパスワード
+   - `MAS_PROVISION_PROFILE`：2. の .provisionprofile を base64 にしたもの（`base64 -i ダウンロードした.provisionprofile | pbcopy`）
+   - App Store Connect の API キー（`APPSTORE_API_KEY_ID`・`APPSTORE_API_ISSUER_ID`・`APPSTORE_API_KEY_P8`）は iPad 版のものをそのまま使う
+5. **App Store Connect で macOS を足す**：「アプリ」→ パレットノート → 左の「＋」（プラットフォームを追加）→ macOS。ユニバーサル購入になる
+6. 次に版を上げて公開すると、`mas` のジョブが .pkg を作って App Store Connect に送る。そのあとは `appstore-release` のスキル（Mac の手順）で審査に出す
+
+Secrets がないあいだは、`mas` のジョブは署名せずに作って起動だけ確かめる（App Store Connect には送らない）。
+
+### Mac で審査に出すときに入れるもの（iPad と違うところ）
+
+| 項目               | 入れるもの                                                                                                                               |
+| ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| スクリーンショット | Mac の枠（2880×1800 など 16:10）。Mac の画面で撮る。iPad の 4 枚と同じ場面（ホーム・時間割・授業・PDF に書き込み）がよい                 |
+| 審査の人への説明   | 上の英語の説明に 1 行足す：`The Mac App Store version runs in the App Sandbox; university LMS sign-in is not available in this version.` |
+| 著作権・URL など   | iPad と共通                                                                                                                              |

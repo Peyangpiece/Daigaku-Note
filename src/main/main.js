@@ -31,6 +31,7 @@ import {LEGACY_NAME, defaultRoot} from '../shared/paths.js';
 import {createUpdater} from './updater.js';
 import {createFolders} from './folders.js';
 import {createPlan} from './plan.js';
+import {MAS, createBookmarks, storageBase} from './mas.js';
 import {createQuizService} from './quiz/service.js';
 import {runSelfTest, selfTestPath} from './self-check.js';
 import {applyStagedRestore, dropUntrustedSettings, exportBackup, runBackup} from './backup.js';
@@ -335,15 +336,24 @@ app.whenReady().then(async () => {
     const redated = syncRoundDates(repo);
     if (redated) log.info(`回の日付を ${redated} 件、学年暦に合わせました`);
     ctx.secrets = createSecrets(path.join(userData, 'secrets.json'), log);
+    // Mac App Store の版：本人が選んだフォルダ（保存先・登録したフォルダ）を開け直す（mas.js。App Sandbox）
+    if (MAS) {
+      ctx.bookmarks = createBookmarks({
+        file: path.join(userData, 'mas-bookmarks.json'),
+        start: (data) => app.startAccessingSecurityScopedResource(data),
+        log: (m) => log.warn(m)
+      });
+      log.info(`Mac App Store の版：選んだフォルダを ${ctx.bookmarks.restore()} か所開け直しました`);
+    }
     // 前の名前のときに既定の保存先（デスクトップ/大学ノート）を使っていた人は、そのフォルダを保存先として覚える（v0.18.0）
-    if (fromLegacy && !repo.getSetting('storage.root', null)) {
+    if (fromLegacy && !MAS && !repo.getSetting('storage.root', null)) {
       const old = path.join(app.getPath('desktop'), LEGACY_NAME);
       if (existsSync(old)) {
         repo.setSetting('storage.root', old);
         log.info(`保存先を前の名前のフォルダのままにしました: ${old}`);
       }
     }
-    ctx.rootDir = () => repo.getSetting('storage.root') || defaultRoot(app.getPath('desktop'));
+    ctx.rootDir = () => repo.getSetting('storage.root') || defaultRoot(storageBase(app));
     // Windows：名前を変えると実行ファイルの名前も変わる。ログイン時に開く設定が前の実行ファイルを指していたら、今のものに直す
     if (process.platform === 'win32' && !process.windowsStore) {
       try {
@@ -360,12 +370,12 @@ app.whenReady().then(async () => {
     // 無料版と有料版（パソコンのアプリだけ。main/plan.js・docs/PLAN.md）
     // サーバーへの問い合わせは net.fetch（OS のプロキシの設定に従う）。支払いが済んだか・期限が近い証明の更新を、
     // 起動の少しあとと 6 時間ごとに聞く（つながらなければ次に回す）
-    ctx.plan = createPlan({repo, fetch: (url, init) => net.fetch(url, init)});
+    // Mac App Store の版は iPad のアプリと同じく、プランを置かない（制限なし・購入と招待コードなし。App Store の審査ガイドライン 3.1.1）
+    ctx.plan = MAS ? null : createPlan({repo, fetch: (url, init) => net.fetch(url, init)});
     // 同じ大学の授業の候補（SPEC §8.9）
     ctx.catalog = createCatalogClient({repo, fetch: (url, init) => net.fetch(url, init), log: (m) => log.info(m)});
     const refreshPlan = () =>
-      ctx.plan
-        .refresh()
+      (ctx.plan?.refresh() ?? Promise.resolve())
         .catch((e) => log.warn(`プランの確認に失敗しました: ${e.message}`))
         .then(() => ctx.cloud?.syncPlan()); // 同期のアカウントにも渡す（置ける量が 5 GB になる）
     setTimeout(refreshPlan, 15_000).unref?.();

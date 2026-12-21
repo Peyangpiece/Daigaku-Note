@@ -367,17 +367,23 @@ export function createUpdater({app, dialog, shell, net, refreshTray = () => {}, 
     if (!updater) {
       if (manual)
         message(
-          process.windowsStore
+          process.mas
             ? {
                 type: 'info',
-                message: 'Microsoft Store のパレットノートは、Store が更新します',
-                detail: 'Microsoft Store の「ライブラリ」から更新を確かめられます。'
+                message: 'Mac App Store のパレットノートは、App Store が更新します',
+                detail: 'App Store の「アップデート」から更新を確かめられます。'
               }
-            : {
-                type: 'info',
-                message: '開発中のパレットノートは更新を確かめません',
-                detail: '配布物（.dmg・.exe）から入れたときに働きます。'
-              }
+            : process.windowsStore
+              ? {
+                  type: 'info',
+                  message: 'Microsoft Store のパレットノートは、Store が更新します',
+                  detail: 'Microsoft Store の「ライブラリ」から更新を確かめられます。'
+                }
+              : {
+                  type: 'info',
+                  message: '開発中のパレットノートは更新を確かめません',
+                  detail: '配布物（.dmg・.exe）から入れたときに働きます。'
+                }
         );
       return;
     }
@@ -418,6 +424,8 @@ export function createUpdater({app, dialog, shell, net, refreshTray = () => {}, 
     if (!app.isPackaged) return log('INFO', '開発中のため更新を確かめません');
     // Microsoft Store の版（MSIX）は Store が更新する。自分で入れ替えると Store の版とずれる
     if (process.windowsStore) return log('INFO', 'Microsoft Store の版のため、更新は Store に任せます');
+    // Mac App Store の版も App Store が更新する（App Sandbox の中からはアプリを入れ替えられない）
+    if (process.mas) return log('INFO', 'Mac App Store の版のため、更新は App Store に任せます');
     const {default: pkg} = await import('electron-updater');
     updater = pkg.autoUpdater;
     updater.logger = {
