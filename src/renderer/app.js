@@ -880,7 +880,9 @@ document.addEventListener('click', async (e) => {
       const r = el.getBoundingClientRect();
       if (card) openCardMenu(card, r.left, r.bottom + 4);
     } else if (action === 'folder-add') {
-      // 自分のフォルダを足す：作るか、パソコンのフォルダを登録するか
+      // 自分のフォルダを足す：作るか、パソコンのフォルダを登録するか。
+      // iPad（api.pad）にはパソコンのフォルダがないので、選ばずに作る画面へ（v0.44.4。前は iPad でも「登録」が出た）
+      if (api.pad) return navigate('/folder-new?mode=new');
       const r = el.getBoundingClientRect();
       openMenu(
         'フォルダを追加',

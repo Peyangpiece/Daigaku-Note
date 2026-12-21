@@ -30,7 +30,7 @@
 		<true/>
 	</dict>
 	<key>NSCameraUsageDescription</key>
-	<string>パソコンのパレットノートの QR を読んで、つなぐために使います。</string>
+	<string>資料やノートに入れる写真を撮るときと、パソコンのパレットノートの QR を読んでつなぐときに使います。</string>
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>同じ Wi-Fi にあるパソコンのパレットノートとつなぐために使います。</string>
 	<key>UIApplicationSceneManifest</key>
