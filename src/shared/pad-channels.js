@@ -5,6 +5,8 @@
 export const PAD_DENY = {
   'settings.pickDownloadDir': '保存先のフォルダは、パソコンの画面で選んでください',
   'material.reveal': 'フォルダは、パソコンの画面で開いてください',
+  'material.copyFile': 'ファイルのコピーは、パソコンの画面でしてください',
+  'material.share': '共有は、パソコンの画面でしてください',
   'folder.reveal': 'フォルダは、パソコンの画面で開いてください',
   'shell.openRoot': 'フォルダは、パソコンの画面で開いてください',
   'app.openDataDir': 'フォルダは、パソコンの画面で開いてください',
@@ -82,6 +84,9 @@ export const PAD_QUIET = new Set([
   'search.query',
   'task.list',
   'task.suggest',
+  'material.copyFile',
+  'material.share',
+  'study.add',
   'catalog.suggest',
   'sync.history',
   'annotation.memorize',

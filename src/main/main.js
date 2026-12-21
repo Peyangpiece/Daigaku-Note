@@ -10,6 +10,7 @@ import {Repo} from './db/repo.js';
 import {createSecrets} from './secrets.js';
 import {createLogger} from './log.js';
 import {registerIpc} from './ipc/index.js';
+import {createShare} from './share.js';
 import {createInkOcr, inkOcrPath} from './ink-ocr.js';
 import {createDevices} from './mobile/devices.js';
 import {createMobileApi} from './mobile/api.js';
@@ -460,6 +461,8 @@ app.whenReady().then(async () => {
     ctx.importer.refresh().catch((e) => log.warn(`取り込みの見張りを始められませんでした: ${e.message}`));
     // 手書きの文字の読み取り（Mac だけ。Apple の文字認識。main/ink-ocr.js・shared/ink-text.js）
     ctx.inkRecognize = createInkOcr({bin: inkOcrPath({root: app.getAppPath()})}) ?? undefined;
+    // 資料のファイルを外へ渡す（ドラッグ・コピー・共有。share.js。窓口は ipc/materials.js）
+    ctx.share = createShare({repo, iconPath: path.join(here, '..', 'mobile', 'icon.png'), log: (m) => log.warn(m)});
     registerIpc(ctx, {getWindow: () => win});
     // 課題の締め切りの知らせ（前の日の夜と当日の朝。task-notify.js）。課題を変えたら、すぐ見直す
     // 前の版で資料から足した課題の名前を「授業名 第N回 課題の名前」に直す（足したときの名前のままのものだけ。v0.41.1）

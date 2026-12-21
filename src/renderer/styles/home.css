@@ -1521,3 +1521,9 @@ button.search__hit:hover {
   gap: var(--space-2);
   padding: 2px 0;
 }
+
+/* ホームのフォルダのカードへファイルをドラッグしている（app.js の dropTarget。v0.44.3） */
+.folder.round-note--drop {
+  outline: 3px dashed var(--paper-ink);
+  outline-offset: 4px;
+}

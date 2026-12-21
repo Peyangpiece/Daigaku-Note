@@ -779,6 +779,20 @@ test(
         await win.evaluate(() => document.querySelector('[data-task-act="add"]')?.textContent ?? ''),
         /やること/
       );
+      // ホームのフォルダのカードへファイルを落とすと、そのフォルダに入る（v0.44.3）
+      const dropped = await win.evaluate(async (cid) => {
+        const card = document.querySelector(`.folder[data-action="open-course"][data-id="${cid}"]`);
+        const dt = new DataTransfer();
+        dt.items.add(new File(['x'], '議事録.txt', {type: 'text/plain'}));
+        card.dispatchEvent(new DragEvent('drop', {bubbles: true, cancelable: true, dataTransfer: dt}));
+        for (let i = 0; i < 50; i++) {
+          const st = await window.daigaku['state.get']();
+          if ((st.materials[cid] ?? []).some((m) => m.name === '議事録.txt')) return true;
+          await new Promise((ok) => setTimeout(ok, 200));
+        }
+        return false;
+      }, id);
+      assert.equal(dropped, true, 'フォルダのカードに落としたファイルが入る');
       await open('#/folder-new?mode=new');
       assert.equal(await win.locator('#fn-teacher, #fn-room').count(), 0, '担当教員・教室の欄なし');
       await open(`#/course/${id}`);
