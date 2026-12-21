@@ -325,7 +325,9 @@ jobs:
             args+=(-c.mas.identity=null)
           fi
           npx electron-builder --mac mas --universal --publish never "${args[@]}"
-          ls -la release/*.pkg release/mas-universal
+          ls -la release/mas-universal
+          # 署名しないときは .pkg を作らない（electron-builder。.pkg は Mac Installer Distribution の証明書で署名するもの）
+          if [ "${MAS_SIGN:-}" = 1 ]; then ls -la release/*.pkg; fi
       - name: 中身と署名を確かめる
         run: |
           app=$(ls -d release/mas-universal/*.app | head -1)
@@ -369,7 +371,8 @@ jobs:
           rm -f "$key"
           [ $status -eq 0 ] || { echo "::error::App Store Connect に送れませんでした"; exit $status; }
           echo "App Store Connect に送りました：$(basename "$pkg")"
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - if: env.MAS_SIGN == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: daigaku-note-mas
           path: release/*.pkg
