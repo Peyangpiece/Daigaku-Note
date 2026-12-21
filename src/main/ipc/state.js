@@ -4,6 +4,7 @@ import {DEFAULT_MINUTES} from '../../shared/attendance.js';
 import path from 'node:path';
 import {CLASSIC_ID, lookByTemplate, templateIdOf} from '../../shared/skin.js';
 import {defaultRoot} from '../../shared/paths.js';
+import {MAS, storageBase} from '../mas.js';
 import {currentTerm} from '../../shared/term.js';
 import {PERIOD_PRESETS, todayJst} from '../../shared/schedule.js';
 import {STUDY_DAYS} from '../../shared/study.js';
@@ -143,7 +144,8 @@ export function register({handle, ctx, repo}) {
       plan: ctx.plan?.status() ?? null, // 無料版・有料版（パソコンのアプリだけ。iPad のアプリは null＝制限なし。main/plan.js）
       settings: {
         root: ctx.rootDir(),
-        defaultRoot: defaultRoot(app.getPath('desktop')),
+        defaultRoot: defaultRoot(storageBase(app)),
+        appStore: MAS, // Mac App Store の版（mas.js）：App Sandbox で使えないもの（大学のサービスとの連携など）を出さない
         syncTime: repo.getSetting('sync.time', '16:30'),
         classStart: repo.getSetting('sync.classStart', true),
         everyHours: repo.getSetting('sync.everyHours', 0),

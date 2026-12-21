@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Mac App Store の版のアプリ本体の権限（electron-builder.yml の mas.entitlements。docs/APPSTORE.md「Mac App Store」）。
+  App Store のアプリは App Sandbox の中で動く。使うものだけ開ける：
+  - application-groups：Electron のプロセスどうしのやりとりに要る（チーム ID.バンドル ID。Electron の Mac App Store の説明）。
+    バンドル ID は iPad 版と同じ jp.daigakunote.ipad（App Store で 1 つのアプリとして、iPad と Mac の両方に出す。release.yml が -c.appId で渡す）
+  - network.client：同期・AI・プランの確認などのサーバーへの接続。network.server：スマホから写真を送る受け口（main/mobile）
+  - files.user-selected.read-write：開く・保存の窓で本人が選んだファイルとフォルダ
+  - files.bookmarks.app-scope：選んだフォルダを次の起動でも使う（main/mas.js のしおり）
+  - files.downloads.read-write：授業資料の自動取り込み（「ダウンロード」の見張り。main/import-watch.js）
+  - cs.allow-jit・cs.allow-unsigned-executable-memory：Electron（V8 の JIT）
+-->
+<plist version="1.0">
+  <dict>
+    <key>com.apple.security.app-sandbox</key>
+    <true/>
+    <key>com.apple.security.application-groups</key>
+    <array>
+      <string>9G78U9XD92.jp.daigakunote.ipad</string>
+    </array>
+    <key>com.apple.security.network.client</key>
+    <true/>
+    <key>com.apple.security.network.server</key>
+    <true/>
+    <key>com.apple.security.files.user-selected.read-write</key>
+    <true/>
+    <key>com.apple.security.files.bookmarks.app-scope</key>
+    <true/>
+    <key>com.apple.security.files.downloads.read-write</key>
+    <true/>
+    <key>com.apple.security.cs.allow-jit</key>
+    <true/>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+  </dict>
+</plist>

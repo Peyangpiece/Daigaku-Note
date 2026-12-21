@@ -1,11 +1,12 @@
 ---
 name: appstore-release
-description: パレットノートの iPad 版を App Store に出す・新しい版に更新する（GitHub の iPad のワークフローが App Store Connect に送ったビルドを選び、アプリの中のブラウザで App Store Connect を操作して、掲載の文・スクリーンショット・プライバシーなどを入れ、審査に出す）。「App Store に出して」「App Store を更新して」「iPad 版を審査に出して」「App Store の審査の様子は？」と言われたときに使う。
+description: パレットノートの iPad 版と Mac 版を App Store に出す・新しい版に更新する（GitHub の iPad のワークフロー・Release の mas のジョブが App Store Connect に送ったビルドを選び、アプリの中のブラウザで App Store Connect を操作して、掲載の文・スクリーンショット・プライバシーなどを入れ、審査に出す）。「App Store に出して」「App Store を更新して」「iPad 版を審査に出して」「Mac App Store に出して」「App Store の審査の様子は？」と言われたときに使う。
 ---
 
-# App Store（iPad 版）に出す・更新する
+# App Store（iPad 版・Mac 版）に出す・更新する
 
-ビルドは、版を上げて公開するたびに `.github/workflows/ipad.yml` が作って App Store Connect に送ってある（TestFlight に出ている）。
+ビルドは、版を上げて公開するたびに `.github/workflows/ipad.yml`（iPad）と `release.yml` の `mas` のジョブ（Mac）が作って App Store Connect に送ってある（TestFlight に出ている）。
+iPad と Mac は 1 つのアプリ（ユニバーサル購入）で、版のページの左に「iOS」と「macOS」が並ぶ。頼まれたほう（言われなければ両方）を、下の手順でそれぞれ出す。
 ここでするのは、App Store Connect の「配信」でその版を作り、ビルドを選び、審査に出すこと。
 提出は、内蔵ブラウザ（`mcp__Claude_Browser__*`）で App Store Connect を操作して行う。入れる文・答えは `docs/APPSTORE.md` にある。
 
@@ -40,7 +41,9 @@ description: パレットノートの iPad 版を App Store に出す・新し�
 ## 気を付けること
 
 - iPad 版には、有料版を買う画面・招待コードの欄を出さない（App Store の決まり 3.1.1。`docs/APPSTORE.md`「有料版の扱い」）。審査の説明や掲載の文にも、有料版・外の支払い（Stripe）を書かない。もし iPad の画面にそれが出ていたら、提出を止めて本人に伝える。
-- Mac 版（Mac App Store）は、まだ出せない（`docs/APPSTORE.md`「Mac App Store（これから）」）。頼まれたら、そう伝える。
+- Mac 版（Mac App Store）：手順は iPad と同じで、左の「macOS」の版で行う。違うところは `docs/APPSTORE.md`「Mac で審査に出すときに入れるもの」（スクリーンショットは Mac の枠、審査の説明に 1 行足す）。
+  - macOS の欄がまだないとき・ビルドが来ていないときは、`docs/APPSTORE.md`「はじめに本人がすること」が済んでいない。どこまで済んだか本人に聞き、続きを案内する（証明書・Secrets は本人が入れる）。Release の `mas` のジョブ（`gh api` で見る）が「署名せずに作ります」と出していれば、Secrets がまだない。
+  - Mac の画面にも、有料版を買う画面・招待コード・大学の LMS との連携が出ていないこと。出ていたら提出を止めて本人に伝える。
 
 ## してはいけないこと
 

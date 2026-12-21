@@ -4,6 +4,7 @@ import {MINUTES_CHOICES} from '../../shared/attendance.js';
 import {universityByCode, universityByName} from '../../shared/university-search.js';
 import {CLASSIC_ID, isHex, lookByTemplate, templateIdOf} from '../../shared/skin.js';
 import {checkDownloadDir} from '../../shared/paths.js';
+import {openDialogKeep, realHome} from '../mas.js';
 import {cleanUses, isRole} from '../../shared/profile.js';
 import {LMS_TERMS_VERSION} from '../../shared/lms-terms.js';
 import {ORDER_SCOPE, cleanColor, cleanKeys} from '../../shared/arrange.js';
@@ -36,13 +37,17 @@ export function register({handle, ctx, repo}) {
     return ctx.plan.status();
   });
   handle('settings.pickDownloadDir', async () => {
-    const r = await dialog.showOpenDialog({
-      title: '資料の保存先のフォルダ',
-      defaultPath: ctx.rootDir(),
-      properties: ['openDirectory', 'createDirectory']
+    const r = await openDialogKeep({
+      dialog,
+      opts: {
+        title: '資料の保存先のフォルダ',
+        defaultPath: ctx.rootDir(),
+        properties: ['openDirectory', 'createDirectory']
+      },
+      bookmarks: ctx.bookmarks // Mac App Store の版：次の起動でも使えるようにしおりを覚える（mas.js）
     });
     if (r.canceled) return {dir: null};
-    const dir = checkDownloadDir(r.filePaths[0], app.getPath('home'));
+    const dir = checkDownloadDir(r.filePaths[0], realHome(app));
     repo.setSetting('storage.root', dir);
     ctx.importer?.refresh().catch(() => {}); // 取り込みフォルダは保存先の中
     return {dir};

@@ -55,6 +55,24 @@ mac:
     CFBundleDisplayName: パレットノート
     LSHasLocalizedDisplayName: true
     NSDesktopFolderUsageDescription: 授業資料をデスクトップの「パレットノート」フォルダ（前の版から使っている人は「大学ノート」フォルダ）に保存するために使います。
+# Mac App Store の版（docs/APPSTORE.md「Mac App Store」。release.yml の mas のジョブが --mac mas --universal で作る）。
+# App Sandbox の中で動く（build/entitlements.mas.plist）。アプリは process.mas で、使えない機能（自分の更新・ログイン時に開く・
+# 大学の LMS との連携・プランの購入と招待コード）を止める（src/main/mas.js）。証明書は Apple Distribution と Mac Installer Distribution、
+# プロビジョニングプロファイルは release.yml が -c.mas.provisioningProfile で渡す。バンドル ID は iPad 版と同じ jp.daigakunote.ipad（release.yml が -c.appId で渡す。
+# App Store で 1 つのアプリとして iPad と Mac に出す＝ユニバーサル購入）
+mas:
+  type: distribution
+  hardenedRuntime: false
+  entitlements: build/entitlements.mas.plist
+  entitlementsInherit: build/entitlements.mas.inherit.plist
+  # universal にまとめるとき、両方の版で同じでよいとするもの：手書きの読み取り（Resources/ink-ocr。もとから arm64 と x86_64 を 1 つにしたもの）と、
+  # npm が作業用の Mac（Apple シリコン）の分だけ入れるネイティブの部品（@napi-rs/canvas など。Releases の Mac の x64 版にも同じものが入っている）
+  x64ArchFiles: '{**/ink-ocr,**/*.node}'
+  extendInfo:
+    CFBundleDisplayName: パレットノート
+    LSHasLocalizedDisplayName: true
+    ElectronTeamID: 9G78U9XD92 # Electron の Mac App Store の版に要る（application-groups と合わせる）
+    ITSAppUsesNonExemptEncryption: false # 暗号は OS と標準のもの（HTTPS・保存の暗号化）だけ。輸出の書類は要らない（docs/APPSTORE.md）
 dmg:
   sign: false
 win:

@@ -265,6 +265,120 @@ jobs:
           if-no-files-found: error
           retention-days: 90
 
+  # Mac App Store の版（.pkg。docs/APPSTORE.md「Mac App Store」）。Releases には入れず、公開のときは App Store Connect に送る
+  # （審査に出すのは App Store Connect の画面で。.claude/skills/appstore-release）。公開の邪魔をしないよう publish はこれを待たない。
+  # 証明書（Apple Distribution と Mac Installer Distribution を 1 つの .p12 に）とプロビジョニングプロファイルが Secrets になければ、
+  # 署名せずに作って起動だけ確かめる（設定の誤りに早く気づくため）
+  mas:
+    needs: decide
+    if: github.event_name != 'push' || needs.decide.outputs.publish == 'true'
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Mac App Store の証明書とプロビジョニングプロファイルを用意する
+        env:
+          MAS_P12: ${{ secrets.MAS_P12 }}
+          MAS_P12_PASSWORD: ${{ secrets.MAS_P12_PASSWORD }}
+          MAS_PROFILE: ${{ secrets.MAS_PROVISION_PROFILE }}
+        run: |
+          if [ -z "$MAS_P12" ] || [ -z "$MAS_PROFILE" ]; then
+            echo "Mac App Store の証明書かプロビジョニングプロファイル（Secrets の MAS_P12・MAS_P12_PASSWORD・MAS_PROVISION_PROFILE）がないため、署名せずに作ります"; exit 0
+          fi
+          kc="$RUNNER_TEMP/mas.keychain-db"; kp=$(openssl rand -hex 16)
+          security create-keychain -p "$kp" "$kc"
+          security set-keychain-settings -lut 21600 "$kc"
+          security unlock-keychain -p "$kp" "$kc"
+          printf '%s' "$MAS_P12" | base64 --decode > "$RUNNER_TEMP/mas.p12"
+          security import "$RUNNER_TEMP/mas.p12" -k "$kc" -P "$MAS_P12_PASSWORD" -T /usr/bin/codesign -T /usr/bin/productbuild
+          rm -f "$RUNNER_TEMP/mas.p12"
+          # 中間証明書（Apple Worldwide Developer Relations G3）。作業用の Mac になくても署名の鎖がつながるように入れておく
+          curl -fsSL -o "$RUNNER_TEMP/AppleWWDRCAG3.cer" https://www.apple.com/certificateauthority/AppleWWDRCAG3.cer
+          security import "$RUNNER_TEMP/AppleWWDRCAG3.cer" -k "$kc" || echo "中間証明書は入っていました"
+          security set-key-partition-list -S apple-tool:,apple:,codesign:,productbuild: -s -k "$kp" "$kc" >/dev/null
+          security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
+          security find-identity -v "$kc"
+          security find-identity -v -p codesigning "$kc" | grep -qE '(Apple Distribution|3rd Party Mac Developer Application): .*\(9G78U9XD92\)' || { echo "::error::MAS_P12 に Apple Distribution（9G78U9XD92）の証明書と秘密鍵がありません"; exit 1; }
+          security find-identity -v "$kc" | grep -qE '(Mac Installer Distribution|3rd Party Mac Developer Installer): .*\(9G78U9XD92\)' || { echo "::error::MAS_P12 に Mac Installer Distribution（9G78U9XD92）の証明書と秘密鍵がありません"; exit 1; }
+          printf '%s' "$MAS_PROFILE" | base64 --decode > "$RUNNER_TEMP/mas.provisionprofile"
+          { echo "MAS_SIGN=1"; echo "CSC_FOR_PULL_REQUEST=true"; } >> "$GITHUB_ENV"
+          echo "Apple Distribution（チーム 9G78U9XD92）で署名します"
+      - name: Mac の手書きの読み取りを作る
+        run: sh scripts/build-ink-ocr.sh
+      - name: 作る
+        env:
+          BUILD: ${{ github.run_number }}
+        run: |
+          # バンドル ID は iPad 版と同じ（App Store で 1 つのアプリ＝ユニバーサル購入。docs/APPSTORE.md）。Releases の Mac 版（jp.daigakunote.app）とは別のアプリになる
+          args=(-c.appId=jp.daigakunote.ipad -c.productName=PaletteNote -c.buildVersion="$BUILD")
+          if [ "${MAS_SIGN:-}" = 1 ]; then
+            args+=(-c.mas.identity=9G78U9XD92 -c.mas.provisioningProfile="$RUNNER_TEMP/mas.provisionprofile")
+          else
+            args+=(-c.mas.identity=null)
+          fi
+          npx electron-builder --mac mas --universal --publish never "${args[@]}"
+          ls -la release/mas-universal
+          # 署名しないときは .pkg を作らない（electron-builder。.pkg は Mac Installer Distribution の証明書で署名するもの）
+          if [ "${MAS_SIGN:-}" = 1 ]; then ls -la release/*.pkg; fi
+      - name: 中身と署名を確かめる
+        run: |
+          app=$(ls -d release/mas-universal/*.app | head -1)
+          plist="$app/Contents/Info.plist"
+          for k in CFBundleIdentifier CFBundleShortVersionString CFBundleVersion ElectronTeamID; do echo "$k: $(/usr/libexec/PlistBuddy -c "Print :$k" "$plist")"; done
+          lipo -archs "$app/Contents/MacOS/PaletteNote"
+          [ -x "$app/Contents/Resources/ink-ocr" ] || { echo "::error::手書きの読み取り（Resources/ink-ocr）が入っていません"; exit 1; }
+          if [ "${MAS_SIGN:-}" = 1 ]; then
+            codesign --verify --deep --strict --verbose=2 "$app"
+            codesign -dv --verbose=2 "$app" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)'
+            codesign -d --entitlements - "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox' || { echo "::error::App Sandbox の権限が付いていません"; exit 1; }
+            [ -f "$app/Contents/embedded.provisionprofile" ] || { echo "::error::プロビジョニングプロファイルが入っていません"; exit 1; }
+            pkgutil --check-signature release/*.pkg
+          else
+            # 署名していない版は App Sandbox なしで動くので、起動できるか（Mac App Store 用の Electron で、process.mas の分かれ道を通るか）を確かめる
+            codesign --force --deep --sign - "$app" # Apple シリコンは署名のないものを動かさないので ad-hoc で
+            exe="$app/Contents/MacOS/PaletteNote"
+            tmp=$(mktemp -d)
+            "$exe" --user-data-dir="$tmp" --enable-logging=stderr > "$tmp.log" 2>&1 &
+            pid=$!
+            sleep 8
+            if kill -0 $pid 2>/dev/null; then echo "起動できました: $app"; kill $pid; else wait $pid; echo "::error::Mac App Store の版が起動して止まりました（終了コード $?）"; tail -n 40 "$tmp.log"; exit 1; fi
+          fi
+      # 公開のとき（版を上げたコミットが既定のブランチに入ったとき）だけ、App Store Connect に送る（iPad と同じ API キー。ipad.yml）
+      - name: App Store Connect に送る
+        if: needs.decide.outputs.publish == 'true' && env.MAS_SIGN == '1'
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          KEY_P8: ${{ secrets.APPSTORE_API_KEY_P8 }}
+        run: |
+          if [ -z "$KEY_ID" ] || [ -z "$ISSUER" ] || [ -z "$KEY_P8" ]; then
+            echo "::error::App Store Connect API キー（APPSTORE_API_KEY_ID・APPSTORE_API_ISSUER_ID・APPSTORE_API_KEY_P8）がありません"; exit 1
+          fi
+          mkdir -p ~/.appstoreconnect/private_keys
+          key=~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
+          printf '%s\n' "$KEY_P8" > "$key"
+          pkg=$(ls release/*.pkg | head -1)
+          status=0
+          xcrun altool --upload-package "$pkg" --type macos --apiKey "$KEY_ID" --apiIssuer "$ISSUER" || status=$?
+          rm -f "$key"
+          [ $status -eq 0 ] || { echo "::error::App Store Connect に送れませんでした"; exit $status; }
+          echo "App Store Connect に送りました：$(basename "$pkg")"
+      - if: env.MAS_SIGN == '1'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: daigaku-note-mas
+          path: release/*.pkg
+          if-no-files-found: error
+          retention-days: 30
+
   publish:
     if: needs.decide.outputs.publish == 'true'
     needs: [decide, build]

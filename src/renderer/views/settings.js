@@ -3,7 +3,7 @@ import {AI_CONSENT_VERSION, AI_NOT_SENDS, AI_SENDS} from '../../shared/policy.js
 import {confirmDialog, esc, promptDialog, toast} from '../ui-kit.js';
 import {universityField} from '../university-pick.js';
 import {reload, state} from '../store.js';
-import {ROLES, USES, features, importFor, lmsFor} from '../../shared/profile.js';
+import {ROLES, USES, appStore, features, importFor, lmsFor} from '../../shared/profile.js';
 import {sharedHost} from '../../shared/import-sites.js';
 
 const api = window.daigaku;
@@ -70,8 +70,10 @@ function engineChoice(q) {
     return `<label class="qz-engine${off ? ' qz-engine--off' : ''}"><input type="radio" name="qz-engine" value="${id}"${id === engine ? ' checked' : ''}${off ? ' disabled' : ''}>
       <span><strong>${esc(q.engines?.[id] ?? id)}</strong> <span class="muted">${state}${id === engine && q.key?.set ? '・使用中' : ''}</span><br><span class="muted">${esc(ENGINE_NOTE[id])}</span></span></label>`;
   };
-  // iPad：Claude Code・Codex はパソコンのコマンドなので、API キーだけ（v0.39.0）
-  if (onPad()) return `<fieldset class="qz-engines"><legend class="sr-only">使う AI</legend>${row('api')}</fieldset>`;
+  // iPad：Claude Code・Codex はパソコンのコマンドなので、API キーだけ（v0.39.0）。
+  // Mac App Store の版も API キーだけ（App Sandbox の中からは、ほかのアプリのコマンドとその契約の情報を使えない）
+  if (onPad() || appStore())
+    return `<fieldset class="qz-engines"><legend class="sr-only">使う AI</legend>${row('api')}</fieldset>`;
   return `<fieldset class="qz-engines"><legend class="sr-only">使う AI</legend>
       ${['api', 'claude-code', 'codex'].map(row).join('')}
       <div><button type="button" class="btn btn--small btn--quiet" data-quiz-detect>Claude Code・Codex を探し直す</button></div>
@@ -218,7 +220,8 @@ export function renderSettings({data}, route = '/settings') {
   // 大学の LMS の欄：つなげる大学（profile.js の LMS_SERVICES）の学生だけ（前につないだ接続がある人には、その接続を出す）
   const svc = lmsFor(s.university);
   const lmsName = svc?.name ?? (lmsConns.length === 1 ? lmsConns[0].label : 'LMS');
-  const showManabo = hasLms || (s.role === 'student' && !!svc) || !s.role;
+  // Mac App Store の版は出さない（profile.js の appStore）
+  const showManabo = !appStore() && (hasLms || (s.role === 'student' && !!svc) || !s.role);
   const imp = s.import ?? {enabled: false, mode: 'ask', sites: []};
   // Teams の資料の置き場所（大学ごとの SharePoint）と、ほかのサイト（v0.17.2）
   const teamsSites = imp.sites.filter((h) => /\.sharepoint\.com$/.test(h));
@@ -359,7 +362,7 @@ export function renderSettings({data}, route = '/settings') {
       </section>
       <section class="card" id="st-cloud"><h3>同期（パソコンと iPad）</h3><div data-v="cloud">読み込み中…</div></section>`,
     about: `
-      <section class="card" data-pc-only id="st-plan"><h3>プラン</h3><div data-v="plan">読み込み中…</div></section>
+      <section class="card" data-pc-only data-mas-hide id="st-plan"><h3>プラン</h3><div data-v="plan">読み込み中…</div></section>
       <section class="card" id="st-about"><h3>情報</h3>
         <p>パレットノート ${esc(data.version)}<span class="about__alpha">α 版</span></p>
         <p class="muted">試験中の版です。大切な資料は元の場所にも残してください。</p>

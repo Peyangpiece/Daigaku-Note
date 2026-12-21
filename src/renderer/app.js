@@ -68,6 +68,8 @@ import {deskRoute} from './desk.js'; // クイズ・ホームの四隅の道具�
 const api = window.daigaku;
 // iPad では、パソコンでしか動かないもの（data-pc-only）を出さない（components.css）
 if (api?.pad) document.documentElement.dataset.pad = '';
+// Mac App Store の版（main/mas.js）では、App Sandbox で使えないもの（data-mas-hide）を出さない（components.css）
+if (api?.mas) document.documentElement.dataset.mas = '';
 let viewer = null; // 開いている PDF ビューア。状態が変わっても描き直さない
 // 窓の中に並べた画面（#/split の左右の iframe。SPEC §8.6）：PDF の編集画面だけを出す。
 // 「閉じる」は並べるのをやめて、もう片方を窓いっぱいにする（親の画面に知らせる）。ログインボーナス・着せ替えの知らせは親の画面だけで出す
@@ -1345,7 +1347,10 @@ function openMaterialMenu(id, x, y) {
     ['open', '開く'],
     ...(api.pad ? [] : [['reveal', 'フォルダで表示']]), // iPad にはパソコンのフォルダがない
     // ファイルそのものを外へ渡す（main/share.js）：コピーして LINE・メール・Finder に貼る、Mac の共有メニュー（メール・AirDrop など）
-    ...(api.pad || m.status !== 'ok' || m.copyOf ? [] : [['copy-file', 'ファイルをコピー（LINE・メールに貼る）']]),
+    // Mac App Store の版はコピーを出さない（コピーに使う osascript を App Sandbox の中から動かせない）。共有とドラッグは使える
+    ...(api.pad || api.mas || m.status !== 'ok' || m.copyOf
+      ? []
+      : [['copy-file', 'ファイルをコピー（LINE・メールに貼る）']]),
     ...(api.pad || m.status !== 'ok' || m.copyOf || !IS_MAC
       ? []
       : [['share-file', '共有…（メール・メッセージ・AirDrop）']]),

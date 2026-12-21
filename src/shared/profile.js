@@ -41,7 +41,14 @@ const univKey = (university) =>
  */
 export const LMS_SERVICES = [{id: 'manabo', name: 'manabo', url: MANABO_URL, test: (u) => /^中京大(学)?$/.test(u)}];
 /** その大学でつなげる LMS（なければ null） */
-export const lmsFor = (university) => LMS_SERVICES.find((s) => s.test(univKey(university))) ?? null;
+/**
+ * Mac App Store の版か（画面は window.daigaku.mas、main は process.mas。main/mas.js）。
+ * App Store の版では大学の LMS との連携を出さない（ログインに使うブラウザを取り込んで動かすので、App Sandbox では使えない）
+ */
+export const appStore = () => !!(globalThis.window?.daigaku?.mas || globalThis.process?.mas);
+
+export const lmsFor = (university) =>
+  appStore() ? null : (LMS_SERVICES.find((s) => s.test(univKey(university))) ?? null);
 
 /**
  * 使い方から、出す機能を決める。
@@ -50,9 +57,9 @@ export const lmsFor = (university) => LMS_SERVICES.find((s) => s.test(univKey(un
  * school：大学の授業のための機能（時間割・出席・曜日と時限・教室・担当教員・同じ大学の候補・大学名）。社会人には出さない（v0.44.0）
  */
 export function features({role = null, uses = [], university = ''} = {}) {
-  if (!isRole(role)) return {lms: true, quiz: true, terms: true, foldersFirst: false, school: true};
+  if (!isRole(role)) return {lms: !appStore(), quiz: true, terms: true, foldersFirst: false, school: true};
   const has = (u) => uses.includes(u);
-  const lms = role === 'student' && has('lms') && !!lmsFor(university);
+  const lms = !appStore() && role === 'student' && has('lms') && !!lmsFor(university);
   return {
     lms,
     quiz: role === 'student' ? has('review') : has('cert'),

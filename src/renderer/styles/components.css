@@ -110,6 +110,10 @@
 :root[data-pad] [data-pc-only] {
   display: none !important;
 }
+/* Mac App Store の版（:root[data-mas]）：App Sandbox で使えないもの（data-mas-hide）は出さない */
+:root[data-mas] [data-mas-hide] {
+  display: none !important;
+}
 /* hidden を付けたボタンは出さない（display を決めたので、hidden の既定より強くなる。v0.31.1：資料の画面にノート用の「‹ 資料」が出ていた） */
 .btn[hidden],
 .btn-back[hidden] {

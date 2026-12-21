@@ -201,4 +201,6 @@ api.appZoom = (cmd) => {
 };
 // 資料のファイルをアプリの外へドラッグする（main/share.js。ドラッグはその場で始めるので invoke ではなく send）
 api.dragOut = (materialId) => ipcRenderer.send('material.dragOut', String(materialId));
+// Mac App Store の版か（main/mas.js。サンドボックスの preload でも process.mas は読める）
+api.mas = process.mas === true;
 contextBridge.exposeInMainWorld('daigaku', api);
