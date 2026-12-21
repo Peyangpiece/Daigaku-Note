@@ -78,7 +78,7 @@
 
 v0.21〜0.27 の「パソコンと同じ画面」（iPad がパソコンの画面を LAN で映し、データはパソコンの中だけ）と、iPad のアプリの最初の画面（パソコンの QR を読む・パソコンなしで使うを選ぶ）は、v0.28.0 でなくした。
 
-- iPad はアプリ（App Store。`ipad/`。Capacitor・バンドル ID `jp.daigakunote.ipad`・iPad 専用・配布は TestFlight）で使う。開くとすぐホーム（パソコンと同じ画面を、この iPad の中のデータで動かす。docs/SYNC.md §8・§15）
+- iPad はアプリ（App Store。`ipad/`。Capacitor・バンドル ID `jp.daigakunote.ipad`・iPad 専用・配布は TestFlight。App Store にも出す：docs/APPSTORE.md）で使う。開くとすぐホーム（パソコンと同じ画面を、この iPad の中のデータで動かす。docs/SYNC.md §8・§15）
 - パソコンとそろえるのは、Google ドライブ（docs/SYNC.md）。パソコンの 設定 → スマホ の端末ごとの「パソコンと同じ画面を使う」と、窓口の `pad.call`・`pad.poll`・`pad.status`、`/m/p/` の配布はなくした
 - スマホの Web ページ（§1〜§7）はそのまま
 - iPad の画面の扱い（`src/pad/bridge.js`。そのまま使う）
