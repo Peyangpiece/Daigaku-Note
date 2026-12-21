@@ -245,7 +245,7 @@ function stepMaterials(data, n) {
     : '';
   return `<h2>${n}. 授業の資料をどうしますか</h2>
     <div class="use-pick use-pick--one" role="radiogroup" aria-label="授業の資料の集め方">${MATERIALS.filter(
-      // iPad にはパソコンのフォルダがないので、「パソコンのフォルダを登録」は出さない（v0.44.4）
+      // iPad にはパソコンのフォルダがないので、「パソコンのフォルダを登録」は出さない（v0.45.1）
       ([k]) => (k !== 'service' || svc) && (k !== 'folder' || !globalThis.window?.daigaku?.pad)
     )
       .map(
