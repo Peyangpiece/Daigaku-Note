@@ -319,10 +319,10 @@ jobs:
         run: |
           # バンドル ID は iPad 版と同じ（App Store で 1 つのアプリ＝ユニバーサル購入。docs/APPSTORE.md）。Releases の Mac 版（jp.daigakunote.app）とは別のアプリになる
           args=(-c.appId=jp.daigakunote.ipad -c.productName=PaletteNote -c.buildVersion="$BUILD")
+          # 証明書がないときは何も渡さない（electron-builder.yml の mac.identity: null を受け継いで署名しない）。
+          # -c.mas.identity=null と渡すと「null」という名前の証明書を探し、公開のとき（push）に止まった（v0.45.0）
           if [ "${MAS_SIGN:-}" = 1 ]; then
             args+=(-c.mas.identity=9G78U9XD92 -c.mas.provisioningProfile="$RUNNER_TEMP/mas.provisionprofile")
-          else
-            args+=(-c.mas.identity=null)
           fi
           npx electron-builder --mac mas --universal --publish never "${args[@]}"
           ls -la release/mas-universal
