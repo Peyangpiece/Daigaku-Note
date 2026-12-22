@@ -58,6 +58,7 @@
     0 0 0 2px var(--focus);
 }
 .folder__name {
+  flex-shrink: 0; /* 下の行が長くても名前の欄を縮めない（縮むと字が重なった。v0.45.4） */
   font-family: var(--font-head);
   font-weight: 700;
   font-size: var(--fs-h3);
@@ -71,6 +72,11 @@
   color: var(--folder-sub, var(--paper-ink-weak));
   font-size: var(--fs-small);
   min-height: 1.4em;
+  /* 曜日・時限・教室は 1 行に（名前が 2 行で、これも折り返すとカードに入りきらず、名前と重なった。v0.45.4）。
+     入りきらない所は「…」、全文はカードの title */
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 /* 折り返せない一続きが長い名前（「マーケティング・リサーチ」など）は字を少し小さく */
 .folder__name--long {
@@ -245,6 +251,10 @@
 @media (hover: none) {
   .folder__more {
     opacity: 0.7;
+  }
+  /* いつも出ている「⋯」に、長い名前の端がかからないよう、名前の右をあける（v0.45.4） */
+  .folder-slot .folder__name {
+    padding-right: 22px;
   }
 }
 /* 自分のフォルダを足すカード（点線） */

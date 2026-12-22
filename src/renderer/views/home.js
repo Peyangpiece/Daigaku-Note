@@ -104,7 +104,7 @@ export function folderCard(course, {today = false, data = null, skin = null, edi
   const inner = `<span class="tape tape--${esc(look.pattern)}"${live ? ' data-edit="tape" title="押すとマスキングテープを変えられます"' : ''} style="--tape-color: ${look.tapeColor}; --tape-angle: ${tapeAngle(course.id)}deg${look.tapeImage ? `; --tape-image: ${look.tapeImage}` : ''}"></span>
     ${stickers.length ? `<span class="folder__stickers"${edit ? '' : ' aria-hidden="true"'}>${stickers.map(([st]) => (edit?.render ? edit.render(st) : stickerImg(st, shapes, edit && !edit.still && st.index != null ? {index: st.index, selected: edit.selected === st.index} : {}))).join('')}</span>` : ''}
     <span class="folder__name ja-wrap${longestRun(name) > 6 ? ' folder__name--long' : ''}">${name}</span>
-    <span class="folder__sub">${today ? '<span class="folder__today">今日</span> ' : ''}${esc(sub)}</span>
+    <span class="folder__sub"${sub ? ` title="${esc(sub)}"` : ''}>${today ? '<span class="folder__today">今日</span> ' : ''}${esc(sub)}</span>
     <span class="folder__badges">${badges}</span>`;
   if (edit)
     return `<div class="${cls} folder--preview" style="${look.style}"${edit.still ? ' aria-hidden="true"' : ' data-drop-place="folder" data-edit="folder" title="押すとフォルダの色を変えられます。シールをここへドラッグすると貼れます"'}>${inner}</div>`;
