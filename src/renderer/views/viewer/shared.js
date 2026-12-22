@@ -136,7 +136,7 @@ export const BAR = `
       <button type="button" data-tool="select" title="選択・移動（Esc）">選択</button>
       <button type="button" data-tool="text" title="文字入れ（${key(MOD, 'T')}）。箱のふち（すぐ外側）を押して動かす">文字</button>
       <button type="button" data-tool="note" title="コメント（${key(MOD, 'M')}）">コメント</button>
-      <button type="button" data-tool="ai" class="viewer-bar__ai" title="AI ペン：わからない所を囲むか、下に線を引くと Palette AI に聞けます">AI ペン</button>
+      <button type="button" data-tool="ai" class="viewer-bar__ai" title="AI ペン：わからない所を囲むか、下に線を引くと Palette AI に聞けます（パソコンはマウスの長押しでも囲めます）">AI ペン</button>
     </div>
     <button type="button" class="viewer-bar__held" data-v="held" hidden title="選択に戻る（Esc）"><span class="viewer-bar__held-dot" aria-hidden="true"></span><span data-v="held-name"></span><span class="ico ico--close" aria-hidden="true"></span></button>
     <div class="viewer-bar__toggles" role="group" aria-label="出す・しまう">
@@ -212,7 +212,7 @@ export const BAR = `
         <dl>
           <dt>書き終わりで止める</dt><dd>ペン先を離さずに少し止めると、直線・円・四角形・矢印などに直します（そのまま動かすと書いた線に戻ります。筆箱の「図形に直す」で切れます）</dd>
           <dt>投げ縄ペン</dt><dd>囲むと選べます。中をつかんで動かす・右下のつまみで大きさ・上の帯で色・コピー・複製・消す。コピーしたものは下の帯の「貼り付け」（${key(MOD, 'V')}）でほかのページ・ノートにも貼れます</dd>
-          <dt>AI ペン</dt><dd>わからない所を囲むか、下に線を引くと、Palette AI に聞けます。答えは資料を優先し、足りない所は一般的な知識やウェブ検索で補います（［一般］の印）</dd>
+          <dt>AI ペン</dt><dd>わからない所を囲むか、下に線を引くと、Palette AI に聞けます。大まかに囲めば、中の字・図・手書きにぴったり合わせます（パネルの「囲んだとおりに戻す」で元の範囲）。パソコンは、選択のままマウスを長押ししてから動かしても囲めます。答えは資料を優先し、足りない所は一般的な知識やウェブ検索で補います（［一般］の印）</dd>
           <dt>コメントにペンで書く</dt><dd>開いたコメントにペンで書き始めると、そのまま手書きになります</dd>
         </dl>
       </div>

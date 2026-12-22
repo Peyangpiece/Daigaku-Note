@@ -1791,6 +1791,8 @@ test(
       const quote = await pg.textContent('.ai-panel__quote');
       assert.match(quote, /Photosynthesis/);
       assert.doesNotMatch(quote, /footer/); // 囲んでいない所は入らない
+      // 大まかな楕円を、1 行目の字にぴったり合わせた（v0.45.3。shared/ai-snap.js）
+      assert.match(await pg.textContent('.ai-panel__fit'), /ぴったり合わせました/);
       // 「説明して」
       await pg.click('[data-ai-quick="explain"]');
       await pg.waitForSelector('.ai-turn__a strong', {timeout: 30000});
@@ -1831,6 +1833,35 @@ test(
       assert.ok(usage, 'AI の設定がある');
       // 閉じると囲みの印も消える
       await pg.click('[data-ai="close"]');
+      assert.equal(await pg.locator('.ai-panel, .ai-mark').count(), 0);
+      // パソコンのマウス：選択の道具のまま長押し（0.4 秒）してから動かすと囲める。「chloroplasts」の右半分だけを小さく囲む
+      await pg.click('[data-tool="select"]');
+      const wx = box.x + 430 * s,
+        wy = box.y + 72 * s;
+      await pg.mouse.move(wx + 30 * s, wy);
+      await pg.mouse.down();
+      await pg.waitForTimeout(650);
+      for (let i = 1; i <= 24; i++) {
+        const a = (i / 24) * 2 * Math.PI;
+        await pg.mouse.move(wx + 30 * s * Math.cos(a), wy + 14 * s * Math.sin(a));
+      }
+      await pg.mouse.up();
+      await pg.waitForSelector('.ai-panel', {timeout: 10000});
+      // 単語の一部を囲んでも、単語ごとに合わせる
+      assert.match(await pg.textContent('.ai-panel__quote'), /「chloroplasts」/);
+      await pg.waitForTimeout(500);
+      // 「囲んだとおりに戻す」：囲んだ所の字だけ（単語の一部）になる。もう一度押すと合わせ直す
+      await pg.click('[data-ai="fit"]');
+      assert.match(await pg.textContent('.ai-panel__fit'), /囲んだとおり/);
+      assert.doesNotMatch(await pg.textContent('.ai-panel__quote'), /「chloroplasts」/);
+      await pg.click('[data-ai="fit"]');
+      assert.match(await pg.textContent('.ai-panel__quote'), /「chloroplasts」/);
+      await pg.click('[data-ai="close"]');
+      // 長押しせずになぞるのは、ふつうの範囲選択（囲まない）
+      await pg.mouse.move(box.x + 300 * s, box.y + 300 * s);
+      await pg.mouse.down();
+      await pg.mouse.move(box.x + 360 * s, box.y + 360 * s, {steps: 5});
+      await pg.mouse.up();
       assert.equal(await pg.locator('.ai-panel, .ai-mark').count(), 0);
       assert.deepEqual(errors, []);
     } finally {

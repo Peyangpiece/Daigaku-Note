@@ -1780,6 +1780,33 @@ svg[data-flat] > ellipse {
   stroke: none;
   opacity: 0;
 }
+/* マウスの長押しで AI ペンの囲みを始める印（viewer/ai.js の armAiHold）：押してすこししてから、光の輪が満ちる */
+.ai-hold {
+  position: absolute;
+  z-index: 30;
+  width: 28px;
+  height: 28px;
+  margin: -14px 0 0 -14px;
+  border-radius: 50%;
+  pointer-events: none;
+  background: conic-gradient(#ff9f43, #ff5ea8, #a66bff, #4fa8ff, #ff9f43);
+  mask: radial-gradient(circle, transparent 9px, #000 10px);
+  opacity: 0;
+  transform: scale(0.4);
+  animation: ai-hold calc(var(--motion) * 2) ease-out var(--motion) forwards;
+}
+@keyframes ai-hold {
+  to {
+    opacity: 0.9;
+    transform: scale(1);
+  }
+}
+/* 長押しで囲んでいる間：文字の選択・範囲選択の見た目を出さない */
+.is-ai-marking .pdf-page,
+.is-ai-marking .pdf-page__text {
+  user-select: none;
+  cursor: crosshair;
+}
 .ai-mark[data-kind='circle'] .ai-mark__fill {
   opacity: 0.12;
   transition: opacity calc(var(--motion) * 2) ease-out;
@@ -1891,6 +1918,14 @@ svg[data-flat] > ellipse {
   border-radius: 50%;
   background: none;
   cursor: pointer;
+}
+.ai-panel__fit {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 0;
+  font-size: 0.85em;
 }
 .ai-panel__quote {
   margin: 0;
@@ -2017,6 +2052,7 @@ svg[data-flat] > ellipse {
   .ai-panel::before,
   .ai-panel::after,
   .ai-mark path,
+  .ai-hold,
   .ai-panel__wait {
     animation: none !important;
   }

@@ -233,6 +233,8 @@ export const methods = {
     // 選択の道具で空いた所：マウス・ペンでなぞると四角で囲んで選ぶ（押しただけなら選ぶのをやめる）。指はページを動かす
     // PDF の文字の上は、ふつうの文字の選択（コピー）のまま
     if (this.tool === 'select') {
+      // マウスの長押し（0.4 秒）は AI ペンの囲み（viewer/ai.js）。それまでは、ふつうの範囲選択・文字の選択
+      if (e.pointerType === 'mouse') this.armAiHold(e, pageEl);
       if (e.pointerType === 'touch' || e.target.closest('.pdf-page__text :is(span, br)')) return this.select(null);
       return this.startMarquee(e, p);
     }
@@ -566,6 +568,7 @@ export const methods = {
       this.drawing.y1 = Math.min(Math.max(e.clientY - box.top, 0), box.height);
       return this.drawDraft();
     }
+    if (this.aiHold?.pointer === e.pointerId) this.moveAiHold(e);
     if (this.marquee?.pointer === e.pointerId) return this.moveMarquee(e);
     if (this.lasso?.pointer === e.pointerId) return this.moveLasso(e);
     if (this.aiMark?.pointer === e.pointerId) return this.moveAiMark(e);
@@ -636,6 +639,7 @@ export const methods = {
       const box = t.p.el.getBoundingClientRect();
       return void this.createAt(this.tool, t.p, e.clientX - box.left, e.clientY - box.top);
     }
+    if (this.aiHold?.pointer === e.pointerId) this.cancelAiHold();
     if (this.marquee?.pointer === e.pointerId) return void this.endMarquee();
     if (this.lasso?.pointer === e.pointerId) return void this.endLasso();
     if (this.aiMark?.pointer === e.pointerId) return void this.endAiMark();
