@@ -326,8 +326,8 @@ jobs:
           fi
           npx electron-builder --mac mas --universal --publish never "${args[@]}"
           ls -la release/mas-universal
-          # 署名しないときは .pkg を作らない（electron-builder。.pkg は Mac Installer Distribution の証明書で署名するもの）
-          if [ "${MAS_SIGN:-}" = 1 ]; then ls -la release/*.pkg; fi
+          # 署名しないときは .pkg を作らない（electron-builder。.pkg は Mac Installer Distribution の証明書で署名するもの）。.pkg は release/ でなく release/mas-universal/ にできる（v0.45.2 で確かめた）
+          if [ "${MAS_SIGN:-}" = 1 ]; then ls -la release/mas-universal/*.pkg; fi
       - name: 中身と署名を確かめる
         run: |
           app=$(ls -d release/mas-universal/*.app | head -1)
@@ -340,7 +340,7 @@ jobs:
             codesign -dv --verbose=2 "$app" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)'
             codesign -d --entitlements - "$app" 2>/dev/null | grep -q 'com.apple.security.app-sandbox' || { echo "::error::App Sandbox の権限が付いていません"; exit 1; }
             [ -f "$app/Contents/embedded.provisionprofile" ] || { echo "::error::プロビジョニングプロファイルが入っていません"; exit 1; }
-            pkgutil --check-signature release/*.pkg
+            pkgutil --check-signature release/mas-universal/*.pkg
           else
             # 署名していない版は App Sandbox なしで動くので、起動できるか（Mac App Store 用の Electron で、process.mas の分かれ道を通るか）を確かめる
             codesign --force --deep --sign - "$app" # Apple シリコンは署名のないものを動かさないので ad-hoc で
@@ -365,7 +365,7 @@ jobs:
           mkdir -p ~/.appstoreconnect/private_keys
           key=~/.appstoreconnect/private_keys/AuthKey_$KEY_ID.p8
           printf '%s\n' "$KEY_P8" > "$key"
-          pkg=$(ls release/*.pkg | head -1)
+          pkg=$(ls release/mas-universal/*.pkg | head -1)
           status=0
           xcrun altool --upload-package "$pkg" --type macos --apiKey "$KEY_ID" --apiIssuer "$ISSUER" || status=$?
           rm -f "$key"
@@ -375,7 +375,7 @@ jobs:
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: daigaku-note-mas
-          path: release/*.pkg
+          path: release/mas-universal/*.pkg
           if-no-files-found: error
           retention-days: 30
 
