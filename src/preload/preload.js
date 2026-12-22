@@ -139,6 +139,7 @@ const INVOKE = [
   'attendance.set',
   'attendance.setMany',
   'study.add',
+  'material.toPdf',
   'material.copyFile',
   'material.share',
   'material.refetch',

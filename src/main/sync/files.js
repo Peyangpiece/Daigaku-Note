@@ -270,7 +270,7 @@ export class FileManager {
    * 自分のファイルを授業に入れる（授業画面の「ファイルを追加」・ドラッグ）。元のファイルは残してコピーする。
    * round が null なら「自分の付箋」に置く。戻り: {result: 'saved'|'dup', material}
    */
-  async addOwn({term, course, round = null, name, data, source = 'upload', quarantine = false}) {
+  async addOwn({term, course, round = null, name, data, source = 'upload', quarantine = false, count = true}) {
     const body = Buffer.isBuffer(data) ? data : Buffer.from(data);
     const h = sha256(body);
     const same = this.repo.findMaterialByHash(course.id, h);
@@ -280,7 +280,8 @@ export class FileManager {
     const gone = same && ['trashed', 'missing', 'removed'].includes(same.status);
     if (same && !gone) return {result: 'dup', material: same};
     // 無料版：数を超えるなら入れない（見つからない資料を入れ直すときは、もう数えているので止めない）
-    if (same?.status !== 'missing') this.plan()?.check(source === 'note' ? 'notes' : 'materials');
+    // Office のファイルから作った PDF（count: false）は、元のファイルと同じ資料なので数えない
+    if (count && same?.status !== 'missing') this.plan()?.check(source === 'note' ? 'notes' : 'materials');
     if (same) this.repo.remove('material', same.id);
     const dir = this.placeDir(term, course, round);
     await fsp.mkdir(dir, {recursive: true});

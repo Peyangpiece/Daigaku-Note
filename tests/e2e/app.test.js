@@ -832,3 +832,77 @@ test(
     }
   }
 );
+
+test(
+  'Office のファイル：開くと PDF にして編集画面で開く（元のファイルは残る。2 回目は同じ PDF）。Word・Excel も PDF になる',
+  {skip: !canRun && '画面か Electron がない', timeout: 240000},
+  async () => {
+    const {readFileSync} = await import('node:fs');
+    const fx = (n) => readFileSync(path.join(ROOT, 'tests', 'fixtures', 'office', n)).toString('base64');
+    const home = mkdtempSync(path.join(tmpdir(), 'dn-e2e-'));
+    const {app, win, errors} = await launch(home);
+    try {
+      await win.evaluate(() => window.daigaku['settings.update']({patch: {skipSetup: true}}));
+      const courseId = await win.evaluate(
+        async (files) => {
+          const d = window.daigaku;
+          const r = await d['folder.create']({name: '意思決定論', scope: 'always', mode: 'new'});
+          const bin = (b) => Uint8Array.from(atob(b), (c) => c.charCodeAt(0));
+          await d['material.uploadData']({
+            courseId: r.courseId,
+            files: files.map(([name, b]) => ({name, data: bin(b)}))
+          });
+          location.hash = `#/course/${r.courseId}`;
+          location.reload();
+          return r.courseId;
+        },
+        [
+          ['第5回 時間割引.pptx', fx('lecture.pptx')],
+          ['レポート課題.docx', fx('report.docx')],
+          ['成績.xlsx', fx('grades.xlsx')]
+        ]
+      );
+      // PowerPoint の資料を押す → PDF にして編集画面で開く
+      const card = '.file__open[data-action="open-office"][title^="第5回 時間割引.pptx"]';
+      await win.waitForSelector(card, {timeout: 30000});
+      await win.click(card);
+      await win.waitForFunction(() => location.hash.startsWith('#/viewer/'), null, {timeout: 120000});
+      await win.waitForSelector('.pdf-page[data-page="3"]', {timeout: 60000});
+      await win.waitForFunction(
+        () =>
+          [...document.querySelectorAll('.pdf-page__text span')].some((s) => s.textContent.includes('時間割引とは')),
+        null,
+        {timeout: 60000}
+      );
+      const first = await win.evaluate(() => location.hash);
+      // 元のファイルも残り、PDF が同じ場所に足されている
+      const names = await win.evaluate(
+        async (id) => ((await window.daigaku['state.get']()).materials[id] ?? []).map((m) => m.name).sort(),
+        courseId
+      );
+      assert.deepEqual(names, ['レポート課題.docx', '成績.xlsx', '第5回 時間割引.pdf', '第5回 時間割引.pptx']);
+      // もう一度開くと、作り直さずに同じ PDF
+      const again = await win.evaluate(async (id) => {
+        const m = (await window.daigaku['state.get']()).materials[id].find((x) => x.name.endsWith('.pptx'));
+        return window.daigaku['material.toPdf']({materialId: m.id});
+      }, courseId);
+      assert.equal(again.made, false);
+      assert.equal(`#/viewer/${again.materialId}`, first);
+      // Word・Excel も PDF になる
+      const others = await win.evaluate(async (id) => {
+        const ms = (await window.daigaku['state.get']()).materials[id];
+        const out = [];
+        for (const ext of ['docx', 'xlsx']) {
+          const r = await window.daigaku['material.toPdf']({materialId: ms.find((x) => x.name.endsWith(ext)).id});
+          out.push(r.error ?? r.made);
+        }
+        return out;
+      }, courseId);
+      assert.deepEqual(others, [true, true]);
+      assert.deepEqual(errors, []);
+    } finally {
+      await app.close();
+      rmSync(home, {recursive: true, force: true});
+    }
+  }
+);

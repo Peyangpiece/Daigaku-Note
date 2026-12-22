@@ -11,3 +11,6 @@ src/renderer/vendor/
 # iPad アプリ（Capacitor が作る Xcode のプロジェクトと、組み立てた画面）
 ipad/ios/
 ipad/www/
+
+# Office を PDF にする窓のページ：import map の中身の SHA-256 を CSP に書いているので、整形で中身を変えない（main/office-pdf.js）
+src/main/office/convert.html
