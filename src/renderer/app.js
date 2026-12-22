@@ -1,6 +1,7 @@
 // 画面の土台（DESIGN-M0 §10）。経路：#/setup（初回）・#/（ホーム）・#/course/<id>・#/viewer/<資料 id>・#/settings・#/settings/term・#/settings/lms（LMS とつなぐ）
 // ホーム（フォルダのグリッド）・授業（資料一覧）・PDF ビューア（文字入れ・付箋・文字隠し）・クイズ・設定・セットアップ。
 import {features} from '../shared/profile.js';
+import {officeKind} from '../shared/office.js';
 import {
   confirmDialog,
   dismissNavigateToasts,
@@ -789,6 +790,8 @@ document.addEventListener('click', async (e) => {
         });
         el.disabled = false;
       });
+    } else if (action === 'open-office') {
+      await openOffice(el.dataset.id, el);
     } else if (action === 'open-material') {
       const r = await api['material.open']({materialId: el.dataset.id});
       if (r?.error) toast(r.error, {error: true});
@@ -1319,6 +1322,28 @@ async function refetchMaterial(id, name) {
   if (r?.error) return toast(r.error, {error: true});
   toast(`「${name}」を LMS から取り直します（この授業の全部の回を確かめます）`);
 }
+/**
+ * Word・PowerPoint・Excel を開く（v0.46.0）：PDF にして（一度作ったものはそのまま）編集画面で開く。
+ * 変えるのに数秒かかるので、押したものを止めて知らせを出す。できなければ理由を出し、「⋯」→ ほかのアプリで開く を案内する
+ */
+let officeBusy = false;
+async function openOffice(id, el = null) {
+  if (officeBusy) return;
+  officeBusy = true;
+  if (el) el.disabled = true;
+  const wait = setTimeout(() => toast('PDF にしています…（書き込めるようにします）', {untilNavigate: true}), 400);
+  try {
+    const r = await api['material.toPdf']({materialId: id});
+    if (r?.error) return toast(`${r.error}（「⋯」→「ほかのアプリで開く」で、元のファイルを開けます）`, {error: true});
+    if (r.made) toast('PDF にしました。元のファイルもそのまま残っています');
+    await reload();
+    navigate(`/viewer/${r.materialId}`);
+  } finally {
+    clearTimeout(wait);
+    officeBusy = false;
+    if (el?.isConnected) el.disabled = false;
+  }
+}
 /** 資料のメニュー（右クリック・資料の「⋯」）：開く・フォルダで表示・別の付箋へ移す・削除（パソコンのファイルは残す） */
 function openMaterialMenu(id, x, y) {
   const {m, course} = materialOf(id);
@@ -1333,6 +1358,7 @@ function openMaterialMenu(id, x, y) {
       ? roundList.filter((x) => sameRound(x) && /\.pdf$/i.test(x.name) && !['note', 'export'].includes(x.source))
       : [];
   // 回の PDF：同じ回のノート（何冊でも。v0.32.0）。ノートでない資料・回のない資料は undefined（メニューに出さない）
+  const office = !!officeKind(m.name) && m.status === 'ok';
   const splitNotes = pdf && m.source !== 'note' && m.round_id ? roundNotes(course.id, m.round_id) : undefined;
   // 自分のフォルダの資料は、パソコンのフォルダの中の場所がそのまま並びなので、付箋のあいだでは移さない
   const moves =
@@ -1346,7 +1372,13 @@ function openMaterialMenu(id, x, y) {
     !api.pad && m.status === 'missing' && !!m.url && course.kind !== 'folder' && !!course.connection_id;
   const items = [
     ...(canRefetch ? [['refetch', 'LMS から取り直す']] : []),
-    ['open', '開く'],
+    // Word・PowerPoint・Excel：「開く」は PDF にして編集画面で（v0.46.0）。元のファイルは「ほかのアプリで開く」で Office などへ
+    ...(office
+      ? [
+          ['open', 'PDF にして開く（書き込める）'],
+          ['open-app', 'ほかのアプリで開く']
+        ]
+      : [['open', '開く']]),
     ...(api.pad ? [] : [['reveal', 'フォルダで表示']]), // iPad にはパソコンのフォルダがない
     // ファイルそのものを外へ渡す（main/share.js）：コピーして LINE・メール・Finder に貼る、Mac の共有メニュー（メール・AirDrop など）
     // Mac App Store の版はコピーを出さない（コピーに使う osascript を App Sandbox の中から動かせない）。共有とドラッグは使える
@@ -1369,7 +1401,8 @@ function openMaterialMenu(id, x, y) {
       : [])
   ];
   openMenu(m.name, items, x, y, (what) => {
-    if (what === 'open') fire(pdf ? 'open-pdf' : 'open-material', {id});
+    if (what === 'open') fire(pdf ? 'open-pdf' : office ? 'open-office' : 'open-material', {id});
+    else if (what === 'open-app') fire('open-material', {id});
     else if (what === 'refetch') refetchMaterial(id, m.name);
     else if (what === 'reveal') fire('reveal-material', {id});
     else if (what === 'copy-file')

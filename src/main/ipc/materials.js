@@ -7,6 +7,7 @@ import {DELETED_COURSES, deletedKey} from '../sync/engine.js';
 import {str, id, bad} from './common.js';
 import {createLedger} from '../points-ledger.js';
 import {openDialogKeep} from '../mas.js';
+import {isOldOffice, officeKind, pdfNameOf} from '../../shared/office.js';
 
 export function register({handle, ctx, repo, jobs, files, log, folders, getWindow}) {
   handle('sync.run', async ({connectionId, courseId, full}) => {
@@ -43,6 +44,35 @@ export function register({handle, ctx, repo, jobs, files, log, folders, getWindo
     repo.updateMaterial(m.id, {read_at: new Date().toISOString()});
     const err = await shell.openPath(m.path);
     return err ? {error: err} : {ok: true};
+  });
+
+  // Office のファイル（.docx・.pptx・.xlsx）を PDF にして、いつもの編集画面で書き込めるようにする（v0.46.0。main/office-pdf.js）。
+  // PDF は元のファイルと同じ場所（同じ授業・回、自分のフォルダなら同じフォルダ）に「名前.pdf」で足す。元のファイルはそのまま。
+  // 一度作ったら覚えておき（設定 office.pdf：{元の id: {pdf, sha}}）、元が変わっていなければ同じ PDF を開く
+  handle('material.toPdf', async ({materialId}) => {
+    const m = repo.get('material', id(materialId) ?? bad('資料が不正です')) ?? bad('資料がありません');
+    if (isOldOffice(m.name))
+      bad(
+        '古い形式（.doc・.ppt・.xls）は PDF にできません。Office で開いて、新しい形式（.docx・.pptx・.xlsx）で保存し直してください'
+      );
+    if (!officeKind(m.name)) bad('この種類のファイルは PDF にできません');
+    if (m.status !== 'ok') bad('このファイルは見つかりません');
+    const links = repo.getSetting('office.pdf', {}) ?? {};
+    const prev = links[m.id] ? repo.get('material', links[m.id].pdf) : null;
+    if (prev?.status === 'ok' && links[m.id].sha === m.sha256) return {materialId: prev.id, made: false};
+    if (!ctx.officePdf)
+      bad('この端末では、まだ PDF にできません。パソコンのアプリで一度開くと PDF ができ、同期するとここでも開けます');
+    const data = await ctx.officePdf.convert(m.path).catch((e) => bad(`PDF にできませんでした（${e.message}）`));
+    const course = repo.get('course', m.course_id) ?? bad('授業がありません');
+    const term = repo.get('term', course.term_id) ?? bad('学期がありません');
+    const place =
+      course.kind === 'folder'
+        ? {term, course: {...course, dir: path.dirname(m.path)}, round: folders.roundOf(course)}
+        : {term, course, round: m.round_id ? repo.get('round', m.round_id) : null};
+    const r = await files.addOwn({...place, name: pdfNameOf(m.name), data, count: false});
+    repo.setSetting('office.pdf', {...links, [m.id]: {pdf: r.material.id, sha: m.sha256}});
+    log.info(`${m.name} を PDF にしました：${r.material.name}`);
+    return {materialId: r.material.id, made: r.result !== 'dup'};
   });
 
   // ファイルそのものをクリップボードへ（LINE・メール・Finder に貼る）・OS の共有メニュー（Mac）。パソコンだけ（main/share.js）

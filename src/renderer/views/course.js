@@ -4,6 +4,7 @@
 import {examChip} from './exam.js';
 import {studyChip} from './study.js';
 import {todayJst} from '../../shared/schedule.js';
+import {officeKind} from '../../shared/office.js';
 import {MIN_MASKS} from '../../shared/cloze.js';
 import {esc, jaWrap, progressText} from '../ui-kit.js';
 import {hash32} from '../../shared/hash.js';
@@ -38,7 +39,13 @@ export function fileCard(m, course) {
   const ok = m.status === 'ok';
   const unread = !m.read_at && ok;
   // PDF はアプリ内のビューアで開いて編集する。書き出した PDF（§9.7：注釈の対象にしない）とほかの種類は OS の既定のアプリで開く
-  const action = extOf(m.name) === 'pdf' && m.source !== 'export' ? 'open-pdf' : 'open-material';
+  // Word・PowerPoint・Excel は PDF にしてから編集画面で開く（v0.46.0。app.js の open-office。「⋯」→ ほかのアプリで開く もできる）
+  const action =
+    extOf(m.name) === 'pdf' && m.source !== 'export'
+      ? 'open-pdf'
+      : officeKind(m.name)
+        ? 'open-office'
+        : 'open-material';
   // 着せ替え（SPEC-KISEKAE）：種類ごとの色とシール、付箋（前のしおりも）のある資料には目印
   const sk = skinOf(state.data, course);
   const kind = m.source === 'note' ? 'note' : kindOf(m.name);

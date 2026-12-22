@@ -32,6 +32,7 @@ import {createUpdater} from './updater.js';
 import {createFolders} from './folders.js';
 import {createPlan} from './plan.js';
 import {MAS, createBookmarks, storageBase} from './mas.js';
+import {createOfficePdf} from './office-pdf.js';
 import {createQuizService} from './quiz/service.js';
 import {runSelfTest, selfTestPath} from './self-check.js';
 import {applyStagedRestore, dropUntrustedSettings, exportBackup, runBackup} from './backup.js';
@@ -472,6 +473,8 @@ app.whenReady().then(async () => {
     // 手書きの文字の読み取り（Mac だけ。Apple の文字認識。main/ink-ocr.js・shared/ink-text.js）
     ctx.inkRecognize = createInkOcr({bin: inkOcrPath({root: app.getAppPath()})}) ?? undefined;
     // 資料のファイルを外へ渡す（ドラッグ・コピー・共有。share.js。窓口は ipc/materials.js）
+    // Office のファイルを PDF にする（隠した窓で表示して印刷。office-pdf.js。窓口は ipc/materials.js の material.toPdf）
+    ctx.officePdf = createOfficePdf({dir: here, log: (m) => log.info(m)});
     ctx.share = createShare({repo, iconPath: path.join(here, '..', 'mobile', 'icon.png'), log: (m) => log.warn(m)});
     registerIpc(ctx, {getWindow: () => win});
     // 課題の締め切りの知らせ（前の日の夜と当日の朝。task-notify.js）。課題を変えたら、すぐ見直す
