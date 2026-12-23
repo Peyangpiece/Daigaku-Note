@@ -80,7 +80,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, windows-latest]
+        # Mac は Intel の作業機（macos-15-intel）で作る。Apple シリコンの作業機（macos-latest）は GitHub の側で足りず、
+        # 3 回続けて割り当てられないまま取り消された（v0.46.0。「Due to capacity constraints, jobs targeting macOS arm64 runners…」）。
+        # Intel の Mac でも arm64 と x64 の両方を作り、署名・公証できる。混雑が収まったら macos-latest に戻す
+        os: [macos-15-intel, windows-latest]
     runs-on: ${{ matrix.os }}
     env:
       CSC_IDENTITY_AUTO_DISCOVERY: 'false' # 署名の証明書を探さない
@@ -207,7 +210,8 @@ jobs:
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          app=$(ls -d release/mac-arm64/*.app | head -1)
+          # 作業機と同じ種類の CPU の版を起動する（Apple シリコンは release/mac-arm64、Intel は release/mac）
+          if [ "$(uname -m)" = arm64 ]; then app=$(ls -d release/mac-arm64/*.app | head -1); else app=$(ls -d release/mac/*.app | head -1); fi
           plist="$app/Contents/Info.plist"
           for k in CFBundleName CFBundleDisplayName CFBundleExecutable; do echo "$k: $(/usr/libexec/PlistBuddy -c "Print :$k" "$plist")"; done
           exe="$app/Contents/MacOS/$(/usr/libexec/PlistBuddy -c 'Print :CFBundleExecutable' "$plist")"
