@@ -2,6 +2,11 @@
 
 版ごとの変更。新しい版が上。公開のときに Release の本文へその版の節が入る（`.github/workflows/release.yml`）。
 
+## 0.46.1
+
+- 0.46.0 と同じ中身（Word・PowerPoint・Excel を PDF にして書き込む、ホームのカードの重なりの直しなど）を公開するための版。0.46.0 は、GitHub の Apple シリコンの Mac の作業機が足りず、Mac の版を作れないまま公開できなかった
+- Mac の版は Intel の Mac の作業機で作るようにした（Apple シリコン用・Intel 用の両方を作り、署名・公証する。中身は同じ）
+
 ## 0.46.0
 
 - Word・PowerPoint・Excel（.docx・.pptx・.xlsx）の資料を、アプリの中で開いて書き込めるようにした（パソコン）。資料を押すと PDF にして、いつもの編集画面で開く。ペン・AI ペン・暗記・検索がそのまま使える
