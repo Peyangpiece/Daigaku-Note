@@ -48,6 +48,27 @@ if CommandLine.arguments.contains("--check-ink") {
     var strokes: [InkText.Stroke] = []
     var cur: [Double] = [], start = CGPoint.zero, last = CGPoint.zero
     func add(_ p: CGPoint) { cur += [Double(p.x), Double(p.y)]; last = p }
+    // 曲線の途中の点（2 次・3 次ベジエ）。型をはっきり書き、式を短く分ける（遅い作業機では、長い式の型を決めきれず
+    // 「unable to type-check this expression in reasonable time」で作れなかった。v0.46.0 の Intel の作業機）
+    func quad(_ a: CGPoint, _ c: CGPoint, _ b: CGPoint, _ u: CGFloat) -> CGPoint {
+        let v: CGFloat = 1 - u
+        let w0: CGFloat = v * v
+        let w1: CGFloat = 2 * v * u
+        let w2: CGFloat = u * u
+        let x: CGFloat = w0 * a.x + w1 * c.x + w2 * b.x
+        let y: CGFloat = w0 * a.y + w1 * c.y + w2 * b.y
+        return CGPoint(x: x, y: y)
+    }
+    func cubic(_ a: CGPoint, _ c1: CGPoint, _ c2: CGPoint, _ b: CGPoint, _ u: CGFloat) -> CGPoint {
+        let v: CGFloat = 1 - u
+        let w0: CGFloat = v * v * v
+        let w1: CGFloat = 3 * v * v * u
+        let w2: CGFloat = 3 * v * u * u
+        let w3: CGFloat = u * u * u
+        let x: CGFloat = w0 * a.x + w1 * c1.x + w2 * c2.x + w3 * b.x
+        let y: CGFloat = w0 * a.y + w1 * c1.y + w2 * c2.y + w3 * b.y
+        return CGPoint(x: x, y: y)
+    }
     func flush() { if cur.count >= 4 { strokes.append(InkText.Stroke(width: 1.5, points: cur)) }; cur = [] }
     let runs = CTLineGetGlyphRuns(checkLine()) as? [CTRun] ?? []
     for run in runs {
@@ -60,25 +81,17 @@ if CommandLine.arguments.contains("--check-ink") {
         for i in 0..<n {
             var t = CGAffineTransform(translationX: pos[i].x + 20, y: pos[i].y + 20)
             guard let path = CTFontCreatePathForGlyph(font, glyphs[i], &t) else { continue }
-            path.applyWithBlock { el in
+            path.applyWithBlock { (el: UnsafePointer<CGPathElement>) in
                 let e = el.pointee
                 switch e.type {
                 case .moveToPoint: flush(); start = e.points[0]; add(start)
                 case .addLineToPoint: add(e.points[0])
                 case .addQuadCurveToPoint:
                     let a = last, c = e.points[0], b = e.points[1]
-                    for k in 1...8 {
-                        let u = CGFloat(k) / 8, v = 1 - u
-                        add(CGPoint(x: v * v * a.x + 2 * v * u * c.x + u * u * b.x, y: v * v * a.y + 2 * v * u * c.y + u * u * b.y))
-                    }
+                    for k in 1...8 { add(quad(a, c, b, CGFloat(k) / 8)) }
                 case .addCurveToPoint:
                     let a = last, c1 = e.points[0], c2 = e.points[1], b = e.points[2]
-                    for k in 1...10 {
-                        let u = CGFloat(k) / 10, v = 1 - u
-                        let x = v * v * v * a.x + 3 * v * v * u * c1.x + 3 * v * u * u * c2.x + u * u * u * b.x
-                        let y = v * v * v * a.y + 3 * v * v * u * c1.y + 3 * v * u * u * c2.y + u * u * u * b.y
-                        add(CGPoint(x: x, y: y))
-                    }
+                    for k in 1...10 { add(cubic(a, c1, c2, b, CGFloat(k) / 10)) }
                 case .closeSubpath: add(start); flush()
                 @unknown default: break
                 }
