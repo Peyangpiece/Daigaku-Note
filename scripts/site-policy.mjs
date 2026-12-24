@@ -3,7 +3,7 @@
 // 文章を変えたら `node scripts/site-policy.mjs && npm run format` で作り直す。tests/site.test.js がずれを見つける
 import {writeFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
-import {AI_NOT_SENDS, AI_SENDS, POLICY_VERSION, PRIVACY, TERMS} from '../src/shared/policy.js';
+import {AI_NOT_SENDS, AI_SENDS, LITE_PRIVACY, POLICY_VERSION, PRIVACY, TERMS} from '../src/shared/policy.js';
 import {LMS_FEATURE, LMS_NOTICE, LMS_TERMS, LMS_TERMS_VERSION} from '../src/shared/lms-terms.js';
 import {esc} from '../src/shared/html.js';
 
@@ -67,7 +67,7 @@ export function privacyHtml() {
     `<h1>プライバシーポリシー</h1>
 <p class="muted">版：${POLICY_VERSION}（アプリの「設定 → 情報 → 利用規約とプライバシーポリシー」と同じ文章です）</p>
 <h2>アプリ（パレットノート）が扱うデータ</h2>
-${ol(PRIVACY)}
+${ol(PRIVACY.flatMap((t) => (t.startsWith('有料版：') ? [t, LITE_PRIVACY] : [t])))}
 <h2>AI でクイズを作るとき</h2>
 <p>自分の Claude API キーを登録して同意したときだけ、Anthropic の API に送ります。</p>
 <div class="two">

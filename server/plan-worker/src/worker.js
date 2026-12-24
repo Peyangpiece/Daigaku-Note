@@ -1,6 +1,7 @@
 // Cloudflare Workers の入口（server/plan-worker。docs/PLAN.md「サブスクリプション」）。
 /* global WebSocketPair, WebSocketRequestResponsePair -- Cloudflare Workers の組み込み */
 // 秘密（wrangler secret）：STRIPE_KEY（Stripe の制限付きキー）・SIGNING_KEY（Ed25519 の秘密鍵。PKCS8 の DER を base64）
+//   APPLE_KEY・APPLE_KEY_ID・APPLE_ISSUER_ID（ライト。App Store に購入を確かめる。apple.js）
 // KV：CLAIMS（支払いのあと、アプリが取りに来るまでの 7 日だけ「番号 → サブスクリプション」を置く）
 // 同期（docs/SYNC.md §18）：Durable Object の SYNC（1 アカウントに 1 つ）と R2 の FILES（暗号化したものを置く）
 // 管理者ページ（docs/ADMIN.md）：/admin。Durable Object の REGISTRY（会員の台帳。1 つだけ）。
@@ -17,6 +18,7 @@ import {
   preflight,
   routeOf
 } from './sync.js';
+import {createAppStore} from './apple.js';
 import {createRegistry, monthOf, prevMonth} from './registry.js';
 import {accessVerifier, createAdmin} from './admin.js';
 import {createCatalog} from './catalog.js';
@@ -194,7 +196,12 @@ export class SyncAccount extends DurableObject {
       bucket: this.env.FILES,
       acct,
       verifyPlan,
-      registry: registryOf(this.env)
+      registry: registryOf(this.env),
+      appStore: createAppStore({
+        key: this.env.APPLE_KEY,
+        keyId: this.env.APPLE_KEY_ID,
+        issuerId: this.env.APPLE_ISSUER_ID
+      })
     });
     return this.account;
   }

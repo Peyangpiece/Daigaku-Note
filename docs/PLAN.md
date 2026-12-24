@@ -86,7 +86,7 @@ Stripe の Payment Link（月 300 円の継続課金）と、Cloudflare Workers 
   カスタマーポータルで「解約」（期間の終わりに）と「支払い方法の更新」を有効にする
 - Payment Link の URL を `PLAN_BUY_URL` に入れて版を上げると、その版から制限が始まる
 
-## ライト（App Store の版の有料プラン。準備中）
+## ライト（App Store の版の有料プラン）
 
 iPad のアプリと Mac App Store の版で売る、月ごとの自動更新サブスクリプション（Apple のアプリ内課金）。値段の予定は月 350 円
 （手数料 15% を引いた額が、Stripe の月 300 円の手取りとほぼ同じになる）。App Store の版はもともと資料・ノートの数の制限がないので、増えるのは同期の量だけ。
@@ -99,10 +99,27 @@ iPad のアプリと Mac App Store の版で売る、月ごとの自動更新サ
 - 画面：設定 → データ →「プラン」（`src/renderer/views/lite.js`。決めるのは `src/shared/lite.js`）。値段は App Store が返すものを出す
 - 量はアカウントに付くので、同期にログインしてから申し込む。サイトの版で買った有料版・招待コードの量が付いているアカウントには、申し込みを出さない（二重払いを防ぐ）
 - アカウントを消してもサブスクリプションは止まらないので、消す前に知らせる
-- 窓口は `src/main/ipc/lite.js`。購入の部品（`ctx.lite`）がない版では、この画面も、規約のライトの項目も出ない
+- 窓口は `src/main/ipc/lite.js`。購入の部品（`ctx.lite`）がない版（サイトの版・Microsoft Store の版）では、この画面も、規約のライトの項目も出ない
 
-残り：購入の部品（iPad は StoreKit の Capacitor のプラグイン `Lite`、Mac は Electron）、App Store の通知を受けてアカウントを 5 GB にするサーバーの処理、
-App Store Connect の商品 `jp.daigakunote.ipad.lite.monthly`・有料 App の契約、`docs/APPSTORE.md` の審査の説明とプライバシーの答えの書き直し
+### 購入の流れ
+
+1. アプリが `/sync/me` で申し込むアカウントの番号（`liteToken`。アカウントごとに決まる UUID）を受け取る。サーバーに Apple の鍵がなければ届かず、申し込みを出さない
+2. App Store の購入の画面を、その番号（`appAccountToken`）を付けて開く。iPad は StoreKit 2（`ipad/ios/App/App/LitePlugin.swift`）、Mac は Electron の `inAppPurchase`（`src/main/lite-mac.js`）。続きは同じ `src/main/lite.js`
+3. 取引の番号を `POST /sync/lite` で渡す。サーバー（`server/plan-worker/src/apple.js`）は App Store Server API（Get All Subscription Statuses）で Apple に聞き、番号がそのアカウントのものなら 5 GB にする
+4. サーバーに届いてから、取引を「済んだ」と App Store に伝える。届かなければ残り、次に開いたときにまた渡す
+
+- 更新・解約・返金：サーバーが、1 日に 1 度と期限が来たとき（同期したとき）に Apple に聞き直す。Apple につながらないあいだは、期限から 3 日まで待つ
+- Apple のサーバーからの通知（App Store Server Notifications）は使わない。返金は、最大で 1 日ほど遅れて反映する
+- 本番に取引がなければ Sandbox に聞く（TestFlight と App Review の購入は Sandbox）。TestFlight の人は、支払わずに試せる
+- 1 つの申し込みは、申し込んだ同期のアカウントだけで使える。同じメールアドレスで作り直したアカウントでは、「購入を復元」で戻る
+
+### 用意（本人がすること。1 回だけ）
+
+1. App Store Connect →「ビジネス」：有料 App の契約に同意し、銀行口座と税の情報を入れる。Small Business Program（手数料 15%）に申し込む
+2. パレットノート →「サブスクリプション」：グループ「ライト」と、商品 `jp.daigakunote.ipad.lite.monthly`（1 か月・日本 350 円・表示名「ライト」・説明「同期の容量が 5 GB になります」）を作る。審査用のスクリーンショットも入れる
+3. 「ユーザとアクセス」→「統合」→「App 内課金」でキーを作り、.p8 を保存する（1 度しか取れない）
+4. Cloudflare の Worker `palette-note-plan` →「設定」→「変数とシークレット」に、シークレットで `APPLE_KEY`（.p8 の中身を全部）・`APPLE_KEY_ID`・`APPLE_ISSUER_ID` を入れる。値はチャット・リポジトリに書かない
+5. サーバーを deploy する（下の「サーバーを直したら」と同じ）
 
 ## 限界
 

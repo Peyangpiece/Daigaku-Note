@@ -116,9 +116,11 @@ export function createSyncServer({
     setAuth: (auth) => postJson('auth', '/sync/auth', {auth}),
     /** 有料版の証明（PN1-…）を渡す。戻り：{paid, until, quota} */
     linkPlan: (code) => postJson('plan', '/sync/plan', {code}),
+    /** ライト：App Store の取引の番号を渡す（サーバーが Apple に確かめる）。戻り：me と同じ */
+    linkLite: (transaction) => postJson('lite', '/sync/lite', {transaction}),
     /** アカウントを消す（置いたものもすべて消える） */
     deleteAccount: () => postJson('delete', '/sync/delete'),
-    /** 使っている量：{paid, until, quota, count, used} */
+    /** 使っている量：{paid, until, quota, count, used, lite: {until, willRenew}, liteToken}（lite：ライトのとき。liteToken：申し込むときに付ける番号） */
     me: async () => (await call('me', async () => http.get(`${base}/sync/me`, await auth()))).json,
 
     // ---- 置き場（ドライブと同じ形。id は名前）----

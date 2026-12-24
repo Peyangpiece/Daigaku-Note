@@ -1,6 +1,18 @@
 // パレットノート メインプロセスの入口（DESIGN-M0 §3）。常駐・トレイ・窓・起動手順。
 // M0 の骨格：DB・設定・ジョブ・スケジューラ・IPC をつなぐ。LMS 操作とファイル操作はここ（メイン）だけで行う。
-import {app, BrowserWindow, Menu, Notification, Tray, dialog, nativeImage, nativeTheme, net, shell} from 'electron';
+import {
+  app,
+  BrowserWindow,
+  Menu,
+  Notification,
+  Tray,
+  dialog,
+  inAppPurchase,
+  nativeImage,
+  nativeTheme,
+  net,
+  shell
+} from 'electron';
 import {existsSync, mkdirSync, readdirSync, statSync, promises as fsp} from 'node:fs';
 import path from 'node:path';
 import {fileURLToPath, pathToFileURL} from 'node:url';
@@ -31,6 +43,8 @@ import {LEGACY_NAME, defaultRoot} from '../shared/paths.js';
 import {createUpdater} from './updater.js';
 import {createFolders} from './folders.js';
 import {createPlan} from './plan.js';
+import {createLite} from './lite.js';
+import {createMacStore} from './lite-mac.js';
 import {MAS, createBookmarks, storageBase} from './mas.js';
 import {createOfficePdf} from './office-pdf.js';
 import {createQuizService} from './quiz/service.js';
@@ -565,6 +579,14 @@ app.whenReady().then(async () => {
       }
     });
     ctx.cloud.start();
+    // ライト（Mac App Store の購入。docs/PLAN.md「ライト」）。前に渡せなかった購入は、起動のときに App Store がまた知らせる
+    if (MAS)
+      ctx.lite = createLite({
+        store: createMacStore({iap: inAppPurchase, openExternal: (url) => shell.openExternal(url)}),
+        cloud: () => ctx.cloud,
+        repo,
+        log: (m) => log.warn(m)
+      });
     // スマホ連携（docs/MOBILE.md）。オンにしてあれば、同じ Wi-Fi のスマホに向けて始める
     {
       const devices = createDevices({repo, secrets: ctx.secrets});

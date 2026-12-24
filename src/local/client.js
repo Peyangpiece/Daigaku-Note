@@ -217,6 +217,7 @@ async function boot() {
     }
   });
   local_.ctx.cloud = cloudApi;
+  local_.ctx.lite?.flush(); // 前に渡せなかった購入を渡す
   local_.ctx.onInkText = () => save(); // 読み取った手書きの文字を残す（shared/ink-text.js）
   // 課題の締め切りの知らせ（前の日の夜と当日の朝）と、授業が終わるころの出席の知らせを iOS に預ける（task-notify.js）
   const notifyPlugin = window.Capacitor?.isNativePlatform?.() ? window.Capacitor.Plugins?.LocalNotifications : null;
@@ -636,6 +637,8 @@ function iPadCloud({db, repo, from, onPushed}) {
     },
     /** 使っている量（サーバーに聞く） */
     usage: () => (cloudState().token ? server.me() : null),
+    /** ライト：App Store の取引の番号をサーバーに渡す（main/lite.js） */
+    linkLite: (transaction) => server.linkLite(transaction),
     /**
      * 送る：行ごとの変更を受け渡してから、写し（目録とデータベース）も送る。写しは、この iPad が読み込んだあとにドライブが
      * 変わっていれば送らない（変更は行ごとに届いているので、知らせない）。force：この iPad のもので置き換える

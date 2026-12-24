@@ -82,7 +82,11 @@ test('窓口：購入の部品がない版では使えない。ある版では�
   let mine = null;
   const h = open({
     cloud: {status: async () => ({linked: true}), usage: async () => (mine ? paid : free)},
-    lite: {status: async () => ({price: '¥350', sub: mine}), buy: async () => ((mine = sub), {state: 'purchased'})}
+    lite: {
+      flush: async () => {},
+      status: async () => ({price: '¥350', sub: mine}),
+      buy: async () => ((mine = sub), {state: 'purchased'})
+    }
   });
   assert.equal((await h.get('lite.status')()).usage.quota, FREE_BYTES);
   const r = await h.get('lite.buy')();
@@ -96,5 +100,7 @@ test('利用規約：ライトを申し込める版だけ、条件を書く', ()
   assert.match(on, /無料は 200 MB、ライトは 5 GB/);
   assert.doesNotMatch(on, /Stripe|招待コード|月 300 円|有料版|有料の機能・アプリの中の購入はありません/);
   assert.match(policyText({appStore: true}), /有料の機能・アプリの中の購入はありません/);
+  assert.match(policyText({appStore: true, lite: true}), /取引の番号だけ/);
+  assert.doesNotMatch(policyText({appStore: true, lite: true}), /Stripe/);
   assert.doesNotMatch(policyText(), /ライト/);
 });

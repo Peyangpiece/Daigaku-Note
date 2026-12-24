@@ -17,6 +17,7 @@
 		50B271D11FEDC1A000F3C39B /* public in Resources */ = {isa = PBXBuildFile; fileRef = 50B271D01FEDC1A000F3C39B /* public */; };
 		9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9582B6822FE993A50072D4E8 /* SceneDelegate.swift */; };
 		A1B2C3D4E5F60718293A4B5D /* PrintPlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B5C /* PrintPlugin.swift */; };
+		7C1E4A90B2D35F68A1C0E3D2 /* LitePlugin.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C1E4A90B2D35F68A1C0E3D1 /* LitePlugin.swift */; };
 		A1B2C3D4E5F60718293A4B6D /* InkText.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1B2C3D4E5F60718293A4B6C /* InkText.swift */; };
 		B2C3D4E5F60718293A4B5C7E /* LiveInk.swift in Sources */ = {isa = PBXBuildFile; fileRef = B2C3D4E5F60718293A4B5C7D /* LiveInk.swift */; };
 		C3D4E5F60718293A4B5C6D7E /* SecretStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C3D4E5F60718293A4B5C6D7D /* SecretStore.swift */; };
@@ -34,6 +35,7 @@
 		50B271D01FEDC1A000F3C39B /* public */ = {isa = PBXFileReference; lastKnownFileType = folder; path = public; sourceTree = "<group>"; };
 		9582B6822FE993A50072D4E8 /* SceneDelegate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SceneDelegate.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B5C /* PrintPlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PrintPlugin.swift; sourceTree = "<group>"; };
+		7C1E4A90B2D35F68A1C0E3D1 /* LitePlugin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LitePlugin.swift; sourceTree = "<group>"; };
 		A1B2C3D4E5F60718293A4B6C /* InkText.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = InkText.swift; sourceTree = "<group>"; };
 		B2C3D4E5F60718293A4B5C7D /* LiveInk.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LiveInk.swift; sourceTree = "<group>"; };
 		C3D4E5F60718293A4B5C6D7D /* SecretStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SecretStore.swift; sourceTree = "<group>"; };
@@ -74,6 +76,7 @@
 			children = (
 				9582B6822FE993A50072D4E8 /* SceneDelegate.swift */,
 				A1B2C3D4E5F60718293A4B5C /* PrintPlugin.swift */,
+				7C1E4A90B2D35F68A1C0E3D1 /* LitePlugin.swift */,
 				A1B2C3D4E5F60718293A4B6C /* InkText.swift */,
 				B2C3D4E5F60718293A4B5C7D /* LiveInk.swift */,
 				C3D4E5F60718293A4B5C6D7D /* SecretStore.swift */,
@@ -173,6 +176,7 @@
 				504EC3081FED79650016851F /* AppDelegate.swift in Sources */,
 				9582B6832FE993A70072D4E8 /* SceneDelegate.swift in Sources */,
 				A1B2C3D4E5F60718293A4B5D /* PrintPlugin.swift in Sources */,
+				7C1E4A90B2D35F68A1C0E3D2 /* LitePlugin.swift in Sources */,
 				A1B2C3D4E5F60718293A4B6D /* InkText.swift in Sources */,
 				B2C3D4E5F60718293A4B5C7E /* LiveInk.swift in Sources */,
 				C3D4E5F60718293A4B5C6D7E /* SecretStore.swift in Sources */,

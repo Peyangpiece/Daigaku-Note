@@ -80,6 +80,7 @@ export async function renderLite(box, st = null) {
       if (what === 'manage') return;
       if (what === 'buy') {
         if (r.state === 'purchased') toast('ライトになりました。ありがとうございます');
+        else if (r.state === 'linking') toast('お支払いは済みました。サーバーにつながると、自動で 5 GB になります');
         else if (r.state === 'pending') toast('承認を待っています。承認されると、自動でライトになります');
       } else toast(r.status?.sub ? '購入を復元しました' : '復元できる購入はありませんでした');
       renderLite(box, r.status);

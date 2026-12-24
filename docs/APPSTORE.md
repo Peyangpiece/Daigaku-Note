@@ -19,6 +19,11 @@ App Store では、アプリの中の機能を有料で開けるのは、原則 
 
 設定 → データ の「使っている量（無料版・有料版）」は、同期のサーバーの置き場の大きさの表示。買う画面へは案内していない。
 
+**例外はライト**（同期の容量 5 GB。Apple のアプリ内課金。`docs/PLAN.md`「ライト」）：設定 → データ の「プラン」に出してよい。Stripe・招待コード・サイトの値段は、これまでどおり出さない。
+
+- 初めて出すときは、サブスクリプションの商品を、アプリの版といっしょに審査に出す（版のページの「App 内課金とサブスクリプション」で選ぶ）
+- 掲載の「説明」の終わりに、自動更新の条件と、利用規約（Apple 標準の使用許諾契約。<https://www.apple.com/legal/internet-services/itunes/dev/stdeula/>）・プライバシーポリシーのリンクを書く
+
 ## 初めて出すとき（スキルが案内する。本人がすること）
 
 | 項目                         | 入れるもの                                                                                                                                                                             |
@@ -43,6 +48,7 @@ App Store では、アプリの中の機能を有料で開けるのは、原則 
 | ユーザーのコンテンツ（資料・ノート・書き込み）                   | 同期は端末で暗号化して送り、開発者は読めない（エンドツーエンドの暗号化）。Apple の決まりでは、開発者が読めない形で送るものは「集める」に入らない | `docs/SYNC.md`                                                                     |
 | その他のユーザーコンテンツ（授業名・担当教員・教室・時間割の型） | はい（設定で止められる）。本人と結び付かない。目的：アプリの機能                                                                                 | 同じ大学の候補。だれのものか分からない形で送る                                     |
 | AI ペンで聞いた内容                                              | 本人の Anthropic の API キーで、端末から Anthropic へ直接送る。開発者のサーバーは通らない                                                        | 念のため「その他のユーザーコンテンツ・結び付かない・アプリの機能」と答える案もある |
+| 購入履歴（ライトの取引の番号と期限）                             | はい（申し込んだときだけ）。本人と結び付く。目的：アプリの機能                                                                                   | 案。同期のアカウントを 5 GB にするため。本人が確かめて決める                       |
 | 使い方・診断・広告の追跡                                         | いいえ                                                                                                                                           | 解析・広告の SDK は入れていない                                                    |
 
 ### 審査の人への説明（App Review Information → Notes。英語）
@@ -54,7 +60,8 @@ Palette Note is a note app for university students and adult learners: annotate 
 - An account is optional and only used to sync between the user's own iPad and computer (data is end-to-end encrypted).
 - Importing from a university LMS works only in the desktop app, so it is not available on iPad.
 - The AI pen uses the user's own Anthropic API key entered in Settings. Without a key, the AI features stay disabled and show a message.
-- The iPad app is free and has no purchases.
+- The app is free. The only purchase is "ライト" (Lite), an auto-renewable monthly subscription that raises the optional sync storage from 200 MB to 5 GB. No other feature is locked.
+- To find it: Settings (設定) > Data (データ) > Plan (プラン). Create a sync account first in the card next to it (any email address and a passphrase of 10+ characters; no email is sent), because the storage belongs to that account.
 ```
 
 サインインの情報（デモアカウント）は要らない（「Sign-in required」の印を外す）。
@@ -98,7 +105,13 @@ Palette Note is a note app for university students and adult learners: annotate 
 ・着せ替えで、フォルダや付箋の色・柄を変えられます
 ・アカウントを作ると、パソコンと iPad で同じデータを使えます（同期。データは端末で暗号化して送ります）
 
-※ いまは α 版（試験中の版）です。大切な資料は元の場所にも残してください。
+■ ライト（月ごとの自動更新サブスクリプション）
+・すべての機能を無料で使えます。ライトにすると、同期の容量が 200 MB から 5 GB に増えます
+・料金は Apple アカウントに請求します。更新日の 24 時間前までに解約しなければ、自動で更新します
+・解約は、Apple アカウントのサブスクリプションの画面でできます
+
+利用規約（Apple 標準の使用許諾契約）：https://www.apple.com/legal/internet-services/itunes/dev/stdeula/
+プライバシーポリシー：https://daigakunote.com/privacy.html
 ```
 
 - **この版の新機能**（2 回目から。初めての提出では出ない）：その版の `CHANGELOG.md` の節から、iPad に関係のあるものを短く
@@ -124,6 +137,7 @@ Mac App Store の版は、Releases の Mac 版（Developer ID で署名・公証
 | 自分で更新する（`updater.js`）         | 止める。App Store が更新する                                                                             | サンドボックスの中からアプリを入れ替えられない                            |
 | パソコンの起動時に開く                 | 出さない                                                                                                 | サンドボックスのアプリは別の仕組みが要る                                  |
 | 大学の LMS との連携                    | 出さない（`profile.js` の `appStore`）                                                                   | ログインに使うブラウザを後からダウンロードして動かすので、審査で通らない  |
+| ライト（同期の容量）                   | 出す（Apple のアプリ内課金）                                                                             | `docs/PLAN.md`「ライト」                                                  |
 | 有料版の購入・招待コード               | 出さない（`plan` を置かない＝制限なし。iPad と同じ）                                                     | 審査の決まり 3.1.1                                                        |
 | Claude Code・Codex でクイズを作る      | 出さない（API キーだけ）                                                                                 | ほかのアプリのコマンドと契約の情報を使えない                              |
 | ファイルをコピー（LINE・メールに貼る） | 出さない（ドラッグと「共有…」は使える）                                                                  | コピーに使う `osascript` を動かせない                                     |

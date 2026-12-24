@@ -1,6 +1,6 @@
 // 利用規約とプライバシーポリシー（SPEC §12.2「情報」・§14.3）。副作用なし。
 // 初回のセットアップと設定の「情報」から読める。版を上げたら POLICY_VERSION を更新する（同意の記録と照らす）
-export const POLICY_VERSION = '2026-12-17';
+export const POLICY_VERSION = '2026-12-25';
 
 /** 利用規約（α 版） */
 export const TERMS = [
@@ -38,6 +38,9 @@ export const AI_SENDS = [
   '答えの画面で質問したとき：その問題と解説、根拠のページと前後のページの本文、自分の答えと質問',
   'AI ペン（Palette AI）で質問したとき：囲んだ・線を引いた所の文字と絵（手書き・図も）、そのページと前後のページの本文、資料の名前、質問とそれまでのやりとり。API キーのときは、資料と一般的な知識で足りなければ AI がウェブを検索します（検索の言葉は AI が作ります。設定で切れます）'
 ];
+/** ライト（App Store の版の有料プラン。shared/lite.js）で扱うもの。ライトを申し込める版と、ホームページに出す */
+export const LITE_PRIVACY =
+  'ライト（App Store の版だけ）：支払いは Apple が扱い、開発者はカードの番号・Apple アカウントを受け取りません。申し込むと、アプリは App Store の取引の番号だけを同期のサーバー（api.daigakunote.com）へ送ります。サーバーは Apple に問い合わせて、期限と、自動で更新するかを確かめ、取引の番号といっしょに同期のアカウントに残します。申し込むときは、どのアカウントの申し込みかが分かるように、アカウントごとの番号（メールアドレスは読み取れません）を Apple に渡します。同期のアカウントを消すと、サーバーに残したものも消えます。';
 export const AI_NOT_SENDS = [
   '大学のアカウント・パスワード・Cookie',
   '資料のファイルそのもの、ほかの回の資料、成績、LMS の URL'
@@ -47,7 +50,10 @@ export const AI_NOT_SENDS = [
 export function policyText({appStore = false, lite = false} = {}) {
   const num = (list) => list.map((t, i) => `${i + 1}. ${t}`).join('\n\n');
   const terms = appStore ? storeTerms({lite}) : TERMS;
-  const privacy = appStore ? PRIVACY.filter((t) => !t.startsWith('有料版：')) : PRIVACY;
+  // App Store の版：「有料版」（Stripe）の代わりに、申し込める版ならライトのことを書く
+  const privacy = appStore
+    ? PRIVACY.flatMap((t) => (t.startsWith('有料版：') ? (lite ? [LITE_PRIVACY] : []) : [t]))
+    : PRIVACY;
   return `利用規約（${POLICY_VERSION}）\n\n${num(terms)}\n\n\nプライバシーポリシー（${POLICY_VERSION}）\n\n${num(privacy)}`;
 }
 
