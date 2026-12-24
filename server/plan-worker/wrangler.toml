@@ -1,5 +1,6 @@
 # 有料版（サブスクリプション）のサーバー。docs/PLAN.md を参照
 # 秘密（リポジトリに書かない）：STRIPE_KEY（Stripe の制限付きキー）、SIGNING_KEY（署名の秘密鍵。PKCS8 DER の base64）
+# ライト（App Store）：APPLE_KEY（App 内課金のキー .p8 の中身）、APPLE_KEY_ID、APPLE_ISSUER_ID。入れるまでアプリは申し込みを受けない
 name = "palette-note-plan"
 main = "src/worker.js"
 compatibility_date = "2026-11-01"

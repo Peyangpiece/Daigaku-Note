@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {AI_NOT_SENDS, AI_SENDS, POLICY_VERSION, PRIVACY, TERMS} from '../src/shared/policy.js';
+import {AI_NOT_SENDS, AI_SENDS, LITE_PRIVACY, POLICY_VERSION, PRIVACY, TERMS} from '../src/shared/policy.js';
 import {LMS_NOTICE, LMS_TERMS, LMS_TERMS_VERSION} from '../src/shared/lms-terms.js';
 import {SITE_PRIVACY} from '../scripts/site-policy.mjs';
 
@@ -25,7 +25,7 @@ test('ホームページの利用規約は、アプリの中の文章と同じ�
 
 test('ホームページのプライバシーポリシーは、アプリの中の文章と同じ', () => {
   const html = page('privacy.html');
-  for (const t of [...PRIVACY, ...AI_SENDS, ...AI_NOT_SENDS, ...SITE_PRIVACY, POLICY_VERSION])
+  for (const t of [...PRIVACY, LITE_PRIVACY, ...AI_SENDS, ...AI_NOT_SENDS, ...SITE_PRIVACY, POLICY_VERSION])
     assert.ok(html.includes(flat(t)), `site/privacy.html にない：${t.slice(0, 30)}…`);
 });
 

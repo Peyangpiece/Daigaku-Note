@@ -5,6 +5,7 @@ import {universityField} from '../university-pick.js';
 import {reload, state} from '../store.js';
 import {ROLES, USES, appStore, appStoreEdition, features, importFor, lmsFor} from '../../shared/profile.js';
 import {sharedHost} from '../../shared/import-sites.js';
+import {liteDeleteNote, renderLite} from './lite.js';
 
 const api = window.daigaku;
 const fmtDate = (iso) =>
@@ -233,6 +234,8 @@ export function renderSettings({data}, route = '/settings') {
         `<button type="button" role="tab" class="settings__tab" aria-selected="${k === tab}" data-action="nav" data-route="/settings?tab=${k}">${l}</button>`
     )
     .join('')}</nav>`;
+  const cloudCard =
+    '<section class="card" id="st-cloud"><h3>同期（パソコンと iPad）</h3><div data-v="cloud">読み込み中…</div></section>';
   const panels = {
     basic: `
       <section class="card" id="st-profile"><h3>使い方</h3>
@@ -351,7 +354,8 @@ export function renderSettings({data}, route = '/settings') {
       }`,
     quiz: data.quiz ? quizSection({...data.quiz, consent: data.settings.aiConsent}) : '',
     mobile: `<section class="card" id="st-mobile"><h3>スマホ</h3><div data-v="mobile">読み込み中…</div></section>`,
-    data: `
+    // ライトを申し込める版は、量を売る「プラン」が下に隠れないように、「同期」と並べて先頭に出す
+    data: `${data.lite ? `${cloudCard}<section class="card" id="st-lite"><h3>プラン</h3><div class="lite" data-v="lite">読み込み中…</div></section>` : ''}
       <section class="card" data-pc-only><h3>保存先</h3>
         <p><code>${esc(s.root)}</code>${s.root === s.defaultRoot ? ' <span class="muted">（既定）</span>' : ''}</p>
         <div class="about__row"><button class="btn btn--small" data-action="open-root">開く</button><button class="btn btn--small" data-action="pick-dir">変える…</button>${s.root !== s.defaultRoot ? '<button class="btn btn--small btn--quiet" data-action="reset-dir">既定に戻す</button>' : ''}</div>
@@ -360,7 +364,7 @@ export function renderSettings({data}, route = '/settings') {
         <p class="muted">資料のファイルは含みません。${onPad() ? '' : '毎日自動で 7 日分取っています。'}</p>
         <div class="about__row"><button type="button" class="btn btn--small" data-backup="export">書き出す</button><button type="button" class="btn btn--small" data-backup="import">読み込む…</button><button type="button" class="btn btn--small btn--quiet" data-backup="dir" data-pc-only>自動バックアップを開く</button></div>
       </section>
-      <section class="card" id="st-cloud"><h3>同期（パソコンと iPad）</h3><div data-v="cloud">読み込み中…</div></section>`,
+      ${data.lite ? '' : cloudCard}`,
     about: `
       <section class="card" data-pc-only data-mas-hide id="st-plan"><h3>プラン</h3><div data-v="plan">読み込み中…</div></section>
       <section class="card" id="st-about"><h3>情報</h3>
@@ -643,6 +647,7 @@ async function renderCloud(box, st = null) {
     : `${CLOUD_INTRO}<div class="about__row"><button type="button" class="btn btn--small" data-cloud="link">ログイン・アカウントを作る…</button></div>`;
   if (s.busy) setTimeout(() => renderCloud(box), 2000); // 送り終わるまで見直す
   if (s.linked) showUsage(box);
+  liteFor(s);
   for (const b of box.querySelectorAll('[data-cloud]'))
     b.onclick = async () => {
       const what = b.dataset.cloud;
@@ -710,6 +715,7 @@ function renderIpadCloud(box, s) {
   }
   if (s.busy) setTimeout(() => renderCloud(box), 2000);
   if (s.linked && !s.locked) showUsage(box);
+  liteFor(s);
   const passphrase = async (label) => {
     const p = await promptDialog(label, {type: 'password', maxlength: 200});
     return p == null ? null : p;
@@ -827,8 +833,18 @@ async function adoptIpad(box, {pc = false} = {}) {
 const CLOUD_INTRO =
   '<p class="muted">ログインすると、パソコンと iPad で同じデータが自動でそろいます（暗号化して送り、中身はあなたの端末でしか読めません）。</p>';
 
-/** 使っている量を出す（サーバーに聞く。つながらなければ出さない） */
+/** 同期のログイン・ログアウトに合わせて「プラン」の欄を出し直す（同じなら何もしない） */
+function liteFor(s) {
+  const box = document.querySelector('[data-v="lite"]');
+  const key = s.linked ? (s.email ?? 'linked') : '';
+  if (!box || box.dataset.account === key) return;
+  box.dataset.account = key;
+  renderLite(box);
+}
+
+/** 使っている量を出す（サーバーに聞く。つながらなければ出さない）。「プラン」の欄があれば、そちらに出す */
 async function showUsage(box) {
+  if (state.data?.lite) return;
   const el = box.querySelector('[data-cloud-usage]');
   if (!el) return;
   const u = await api['cloud.usage']().catch(() => null);
@@ -896,8 +912,9 @@ async function loginCloud(box, {render = true} = {}) {
 
 /** アカウントを消す（サーバーに置いたものもすべて消える） */
 async function deleteAccount(box) {
+  const note = state.data?.lite ? await liteDeleteNote() : '';
   const ok = await confirmDialog(
-    '同期のアカウントを消しますか？ サーバーに置いたデータ（暗号化したもの）も、すべて消えます（元に戻せません）。この端末のデータはそのまま残ります。',
+    `${note}同期のアカウントを消しますか？ サーバーに置いたデータ（暗号化したもの）も、すべて消えます（元に戻せません）。この端末のデータはそのまま残ります。`,
     {ok: 'アカウントを消す', danger: true}
   );
   if (!ok) return renderCloud(box);

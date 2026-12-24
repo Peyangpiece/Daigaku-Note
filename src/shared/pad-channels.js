@@ -24,10 +24,16 @@ export const PAD_DENY = {
  * パソコンにつないだ iPad（LAN）からは受けない窓口。iPad のアプリが自分の中で動かすとき（パソコンなしで使う）は使える。
  * バックアップの読み込みはデータベースを丸ごと入れ替えるので、パソコンの画面でだけ受ける
  */
-export const PAD_REMOTE_DENY = ['backup.importData', 'cloud.replace'];
+export const PAD_REMOTE_DENY = ['backup.importData', 'cloud.replace', 'lite.buy', 'lite.restore', 'lite.manage'];
 export const PAD_REMOTE_DENY_MESSAGE = 'バックアップの読み込みは、パソコンの画面でしてください';
 /** LAN の iPad から受けない操作ごとの言葉（ない操作は PAD_REMOTE_DENY_MESSAGE）。ドライブの置き換えは、パソコンなしで使う iPad では使う（docs/SYNC.md §14） */
-export const PAD_REMOTE_DENY_MESSAGES = {'cloud.replace': 'ドライブのデータの置き換えは、パソコンの画面でしてください'};
+const LITE_REMOTE = 'ライトの申し込みと管理は、パソコンの画面でしてください';
+export const PAD_REMOTE_DENY_MESSAGES = {
+  'cloud.replace': 'ドライブのデータの置き換えは、パソコンの画面でしてください',
+  'lite.buy': LITE_REMOTE,
+  'lite.restore': LITE_REMOTE,
+  'lite.manage': LITE_REMOTE
+};
 
 /** パソコンのフォルダを選んで登録する（パソコンの選ぶ窓が要る） */
 export const PAD_LINK_FOLDER =
@@ -158,6 +164,8 @@ export const PAD_QUIET = new Set([
   'mobile.pair',
   'mobile.rename',
   'mobile.remove',
+  'lite.status',
+  'lite.manage',
   'cloud.status',
   'cloud.push',
   'cloud.pull',

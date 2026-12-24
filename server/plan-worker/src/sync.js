@@ -37,6 +37,12 @@ export const SESSION_IDLE = 180 * 86_400_000;
 /** 合言葉を 10 回続けて間違えたら、10 分ログインさせない */
 export const LOCK_AFTER = 10;
 export const LOCK_MS = 10 * 60_000;
+/** ライト（App Store。docs/PLAN.md「ライト」）：Apple に聞き直す間・聞けなかったときに次に聞くまで・聞けないあいだ待つ長さ */
+export const LITE_CHECK = 86_400_000;
+export const LITE_RETRY = 10 * 60_000;
+export const LITE_SLACK = 3 * 86_400_000;
+/** 取引の番号を受け取る回数（1 時間に） */
+export const LITE_TRIES = 30;
 
 const te = new TextEncoder();
 const b64url = (bytes) =>
@@ -63,6 +69,15 @@ export const EMAIL = /^[^\s@]{1,64}@[^\s@]{1,255}\.[^\s@]{2,}$/;
 /** アカウントの名前（メールアドレスから） */
 export async function accountOf(email) {
   return hex((await sha256(`palettenote-account:${normalizeEmail(email)}`)).subarray(0, 16));
+}
+
+/**
+ * App Store で申し込むときに付ける番号（appAccountToken。UUID）。アカウントごとに決まり、作り直しても同じ。
+ * Apple に渡るので、アカウントの名前とは別のハッシュにする
+ */
+export async function liteTokenOf(acct) {
+  const h = hex((await sha256(`palettenote-lite:${acct}`)).subarray(0, 16));
+  return h.replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
 }
 
 /**
@@ -104,6 +119,7 @@ export {CODE_PREFIX};
  *   bucket：R2（get(key)・put(key, bytes)・delete(keys)・list({prefix, cursor})）
  *   acct：アカウントの名前（R2 の置き場は `${acct}/${name}`）
  *   verifyPlan(code) → {ok, id, until}
+ *   appStore：Apple に聞く口（apple.js の createAppStore）。なければライトを売らない
  *   registry：会員の台帳への知らせ（registry.js。joined・seen・redeemed・deleted）。届かなくても同期は止めない
  */
 const NO_REGISTRY = {joined() {}, seen() {}, redeemed: () => ({revoked: false}), deleted() {}};
@@ -113,6 +129,7 @@ export function createSyncAccount({
   acct,
   verifyPlan,
   registry = NO_REGISTRY,
+  appStore = null,
   now = () => Date.now(),
   random = null,
   log = (m) => console.log(m)
@@ -152,8 +169,45 @@ export function createSyncAccount({
     return `${acct}.${secret}`;
   }
 
+  // ---- ライト：{original, until, willRenew, ended, checked, tried}。ended：Apple が終わったと答えた ----
+  const lite = () => JSON.parse(getMeta('lite') ?? 'null');
+  /** いつまで使えるか。期限が来ても、更新されたかを Apple に聞けるまでは LITE_SLACK だけ待つ */
+  const liteUntil = () => {
+    const l = lite();
+    if (!l || l.ended) return 0;
+    return l.until > now() ? l.until : l.until + LITE_SLACK;
+  };
+  const saveLite = (r) =>
+    setMeta(
+      'lite',
+      JSON.stringify({
+        original: r.original,
+        until: r.until,
+        willRenew: r.willRenew,
+        ended: !r.active,
+        checked: now(),
+        tried: now()
+      })
+    );
+  /** 必要なら Apple に聞き直す（更新・解約・返金）。聞けなければ、いまのまま */
+  async function refreshLite() {
+    const l = lite();
+    if (!l || !appStore) return;
+    const t = now();
+    const due = t - l.checked > LITE_CHECK || (!l.ended && t >= l.until);
+    if (!due || t - l.tried < LITE_RETRY) return;
+    setMeta('lite', JSON.stringify({...l, tried: t}));
+    try {
+      const r = await appStore.subscription(l.original);
+      if (r) saveLite(r);
+    } catch (e) {
+      log(`lite: ${e?.message}`);
+    }
+  }
+
   const planUntil = () =>
     Math.max(
+      liteUntil(),
       Number(getMeta('plan_until') ?? 0), // v0.36 のころに受け取った分（番号を持っていない）
       Number(rows('SELECT COALESCE(MAX(until), 0) AS u FROM proof')[0].u)
     );
@@ -227,11 +281,52 @@ export function createSyncAccount({
       run('DELETE FROM session WHERE h != ?', h);
     },
 
+    refreshLite,
+    /**
+     * ライト：App Store の取引の番号を受け取り、Apple に確かめて量を増やす。
+     * 申し込んだときの番号（liteToken）がこのアカウントのものだけ受ける（番号を当てて、ほかの人の購入を使えないように）
+     */
+    async linkLite(transaction) {
+      if (!appStore) throw new HttpError(503, 'いまは申し込みを確かめられません');
+      const id = String(transaction ?? '');
+      if (!/^\d{1,30}$/.test(id)) throw new HttpError(400, '取引の番号の形が違います');
+      const hour = Math.floor(now() / 3600_000);
+      const [h, n] = (getMeta('lite_tries') ?? '0:0').split(':').map(Number);
+      const tries = h === hour ? n + 1 : 1;
+      if (tries > LITE_TRIES) throw new HttpError(429, '時間をおいて、もう一度試してください');
+      setMeta('lite_tries', `${hour}:${tries}`);
+      let r;
+      try {
+        r = await appStore.subscription(id);
+      } catch (e) {
+        log(`lite: ${e?.message}`);
+        throw new HttpError(502, 'App Store に確かめられませんでした。時間をおいて、もう一度試してください');
+      }
+      if (!r) throw new HttpError(404, 'App Store に購入が見つかりませんでした');
+      if (lite()?.original !== r.original && !r.tokens.includes(await liteTokenOf(acct)))
+        throw new HttpError(
+          409,
+          'この購入は、別の同期のアカウントで申し込んだものです。申し込んだアカウントでログインしてください',
+          {other: true}
+        );
+      // 前の申し込みが生きているのに、終わった古い取引で上書きしない
+      if (r.active || lite()?.original === r.original || !liteUntil()) saveLite(r);
+      await tell('seen', {acct, ...usage(), planUntil: planUntil()});
+    },
+
     /** grant：管理者がこのアカウントに付けた招待コード（アプリが受け取って入れる） */
     me: () => {
       const grant = getMeta('grant');
-      return {...plan(), ...usage(), ...(grant ? {grant} : {})};
+      const l = lite();
+      return {
+        ...plan(),
+        ...usage(),
+        ...(grant ? {grant} : {}),
+        ...(liteUntil() > now() ? {lite: {until: new Date(l.until).toISOString(), willRenew: l.willRenew}} : {})
+      };
     },
+    /** ライトを申し込むときに付ける番号。サーバーの用意ができていなければ null（申し込ませない） */
+    liteToken: async () => (appStore ? await liteTokenOf(acct) : null),
 
     /** 有料版の証明を受け取る（期限の遅いほうが効く）。止められたコードは 403 */
     async linkPlan(code) {
@@ -264,6 +359,7 @@ export function createSyncAccount({
           Number(getMeta('lock_until') ?? 0) > t ? new Date(Number(getMeta('lock_until'))).toISOString() : null,
         fails: Number(getMeta('fails') ?? 0),
         grant: getMeta('grant'),
+        lite: lite(),
         proofs: rows('SELECT id, until FROM proof ORDER BY until DESC').map((r) => ({
           id: Number(r.id),
           until: new Date(Number(r.until)).toISOString()
@@ -321,6 +417,7 @@ export function createSyncAccount({
       checkName(name);
       const size = bytes.byteLength;
       if (size > MAX_SIZE) throw new HttpError(413, '1 つのファイルが大きすぎます（95 MB まで）', {quota: true});
+      await refreshLite();
       const old = rows('SELECT size FROM file WHERE name = ?', name)[0];
       const {count, used} = usage();
       if (!old && count >= MAX_FILES) throw new HttpError(413, '置ける数を超えました', {quota: true});
@@ -332,7 +429,7 @@ export function createSyncAccount({
           413,
           paid
             ? '置ける量（5 GB）を超えました。使っていない資料を消してください'
-            : '無料版で置ける量（200 MB）を超えました。もっと置くには有料版にしてください',
+            : '無料で置ける量（200 MB）を超えました。使っていない資料を消すか、設定の「プラン」で増やしてください',
           {quota: true}
         );
       await bucket.put(key(name), bytes);
@@ -437,7 +534,14 @@ export async function handleAccount(
   try {
     if (method === 'POST' && path === '/sync/login') return json(await account.login(route.body));
     const h = await account.session(route.secret);
-    if (method === 'GET' && path === '/sync/me') return json(account.me());
+    const me = async () => {
+      const liteToken = await account.liteToken();
+      return json({...account.me(), ...(liteToken ? {liteToken} : {})});
+    };
+    if (method === 'GET' && path === '/sync/me') {
+      await account.refreshLite();
+      return await me();
+    }
     if (path === LIVE_PATH) {
       if (!onLive || request.headers.get('Upgrade')?.toLowerCase() !== 'websocket')
         throw new HttpError(426, 'WebSocket で開いてください');
@@ -455,6 +559,11 @@ export async function handleAccount(
     if (method === 'POST' && path === '/sync/plan') {
       const body = await request.json().catch(() => ({}));
       return json(await account.linkPlan(body.code));
+    }
+    if (method === 'POST' && path === '/sync/lite') {
+      const body = await request.json().catch(() => ({}));
+      await account.linkLite(body.transaction);
+      return await me();
     }
     if (method === 'POST' && path === '/sync/delete') {
       await account.destroy();

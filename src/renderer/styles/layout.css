@@ -18,6 +18,38 @@
   gap: var(--space-3);
   align-items: start;
 }
+.lite__meter {
+  height: 10px;
+  max-width: 420px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--paper-ink) 12%, transparent);
+  overflow: hidden;
+}
+.lite__meter span {
+  display: block;
+  height: 100%;
+  background: var(--paper-ink);
+}
+.lite__meter--near span {
+  background: var(--danger-ink);
+}
+.lite__table {
+  width: 100%;
+  max-width: 420px;
+  margin: var(--space-1) 0;
+  border-collapse: collapse;
+}
+.lite__table :is(th, td) {
+  padding: 6px 8px 6px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--paper-ink) 15%, transparent);
+  text-align: left;
+}
+.lite__table tbody th {
+  font-weight: normal;
+}
+.lite__terms {
+  max-width: 420px;
+}
 .settings__more {
   margin-top: var(--space-2);
 }

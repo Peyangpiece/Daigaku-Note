@@ -482,6 +482,8 @@ export function createCloud({
 
     /** 使っている量・置ける量（サーバーに聞く）：{paid, until, quota, count, used} */
     usage: () => (account() ? drive.me() : null),
+    /** ライト：App Store の取引の番号をサーバーに渡す（main/lite.js） */
+    linkLite: (transaction) => drive.linkLite(transaction),
 
     /** 有料版の証明（PN1-…）をアカウントに渡す（置ける量が 5 GB になる。iPad も同じアカウントで使える） */
     async linkPlan(code) {
