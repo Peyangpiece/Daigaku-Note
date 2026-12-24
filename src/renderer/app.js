@@ -1,6 +1,6 @@
 // 画面の土台（DESIGN-M0 §10）。経路：#/setup（初回）・#/（ホーム）・#/course/<id>・#/viewer/<資料 id>・#/settings・#/settings/term・#/settings/lms（LMS とつなぐ）
 // ホーム（フォルダのグリッド）・授業（資料一覧）・PDF ビューア（文字入れ・付箋・文字隠し）・クイズ・設定・セットアップ。
-import {features} from '../shared/profile.js';
+import {appStoreEdition, features} from '../shared/profile.js';
 import {officeKind} from '../shared/office.js';
 import {
   confirmDialog,
@@ -1025,7 +1025,8 @@ document.addEventListener('click', async (e) => {
       const r = await api['app.notices']();
       if (r?.error) toast(r.error, {error: true});
       else textDialog('第三者のソフトウェアのライセンス', r.text);
-    } else if (action === 'policy') textDialog('利用規約とプライバシーポリシー', policyText());
+    } else if (action === 'policy')
+      textDialog('利用規約とプライバシーポリシー', policyText({appStore: appStoreEdition()}));
     else if (action === 'open-root') await api['shell.openRoot']();
     else if (action === 'pick-dir') {
       const r = await api['settings.pickDownloadDir']();

@@ -9,7 +9,7 @@ import {navigate, reload} from '../store.js';
 import {termForm, readTermForm} from './term.js';
 import {readUniversity, universityField} from '../university-pick.js';
 import {scanDownloads} from './settings.js';
-import {ROLES, USES, features, lmsFor} from '../../shared/profile.js';
+import {ROLES, USES, appStoreEdition, features, lmsFor} from '../../shared/profile.js';
 import {LMS_FEATURE, LMS_NOTICE, LMS_TERMS, LMS_TERMS_VERSION} from '../../shared/lms-terms.js';
 
 const api = window.daigaku;
@@ -186,7 +186,7 @@ function stepProfile(data, n) {
   const university = draft.university ?? data.settings.university ?? '';
   const uses = draft.uses ?? data.settings.uses ?? [];
   return `<h2>${n}. あなたと使い方</h2>
-    <p class="muted">パレットノートは α 版（試験中）です。続けると <button type="button" class="link" data-action="policy">利用規約とプライバシーポリシー</button> に同意したことになります。データは${globalThis.window?.daigaku?.pad ? 'この iPad' : 'このパソコン'}の中に保存します（${globalThis.window?.daigaku?.pad ? 'Google ドライブ・パソコン' : 'Google ドライブ・スマホ・iPad'}へ送るのは、あとで自分で設定したときだけです）。</p>
+    <p class="muted">${appStoreEdition() ? '' : 'パレットノートは α 版（試験中）です。'}続けると <button type="button" class="link" data-action="policy">利用規約とプライバシーポリシー</button> に同意したことになります。データは${globalThis.window?.daigaku?.pad ? 'この iPad' : 'このパソコン'}の中に保存します（${globalThis.window?.daigaku?.pad ? 'Google ドライブ・パソコン' : 'Google ドライブ・スマホ・iPad'}へ送るのは、あとで自分で設定したときだけです）。</p>
     <div class="role-pick" role="radiogroup" aria-label="使う人">${Object.entries(ROLES)
       .map(
         ([k, l]) =>
@@ -230,7 +230,7 @@ const MATERIALS = [
     'パソコンのフォルダを登録',
     '授業ごとのフォルダが入ったフォルダを選ぶと、中のフォルダを 1 つずつ登録して、そのまま使えます（コピーしません）'
   ],
-  ['service', '{lms} とつなぐ', '試験中'],
+  ['service', '{lms} とつなぐ', appStoreEdition() ? '' : '試験中'], // App Store の版は試験中の札を出さない（審査の決まり 2.2）
   ['later', 'あとで設定']
 ];
 function stepMaterials(data, n) {
