@@ -1434,6 +1434,20 @@ test(
       assert.deepEqual(pad.tabs, ['基本', '授業と資料', 'データ', '情報'], 'iPad の設定のタブ');
       assert.ok(pad.version.includes(version), `iPad の版：${pad.version}`);
       assert.equal(pad.openData, false, '「データの場所を開く」は出さない');
+      // App Store の版（v0.46.2）：試験中（α 版）の表示と、ショップの有料の品（円の値段）を出さない
+      assert.doesNotMatch(await pg.textContent('#st-about'), /α 版|試験中/);
+      await pg.evaluate(() => (location.hash = '#/fudebako?tab=shop'));
+      await pg.waitForSelector('.shop', {timeout: 10000});
+      const shop = await pg.evaluate(() => ({
+        paidTab: !!document.querySelector('.shop-shelf'),
+        text: document.querySelector('.shop')?.textContent ?? '',
+        cards: document.querySelectorAll('.shop-grid > *').length
+      }));
+      assert.equal(shop.paidTab, false, '有料の棚のタブを出さない');
+      assert.doesNotMatch(shop.text, /有料|発売前|円|デモ/);
+      assert.ok(shop.cards > 0, 'ポイントで交換する品は出る');
+      await pg.evaluate(() => (location.hash = '#/settings?tab=about'));
+      await pg.waitForSelector('#st-about');
       await pg.evaluate(() => (location.hash = '#/settings?tab=data'));
       await pg.waitForSelector('#st-data');
       assert.equal(

@@ -44,7 +44,26 @@ export const AI_NOT_SENDS = [
 ];
 
 /** 窓やページにそのまま出せる文章 */
-export function policyText() {
+export function policyText({appStore = false} = {}) {
   const num = (list) => list.map((t, i) => `${i + 1}. ${t}`).join('\n\n');
-  return `利用規約（${POLICY_VERSION}）\n\n${num(TERMS)}\n\n\nプライバシーポリシー（${POLICY_VERSION}）\n\n${num(PRIVACY)}`;
+  const terms = appStore ? storeTerms() : TERMS;
+  const privacy = appStore ? PRIVACY.filter((t) => !t.startsWith('有料版：')) : PRIVACY;
+  return `利用規約（${POLICY_VERSION}）\n\n${num(terms)}\n\n\nプライバシーポリシー（${POLICY_VERSION}）\n\n${num(privacy)}`;
+}
+
+/**
+ * App Store で配る版（iPad のアプリ・Mac App Store の版）の利用規約（v0.46.2）：試験中（α 版）の文を除き、
+ * 無料版・有料版（Stripe の支払い・招待コード）の項目は「App Store の版には有料の機能はない」に、ショップの有料の品の文は除く
+ */
+export function storeTerms() {
+  return TERMS.map((t) => {
+    if (t.startsWith('無料版と有料版：'))
+      return 'App Store の版には、有料の機能・アプリの中の購入はありません。資料・ノートの数の制限もありません。';
+    return t
+      .replace(/いまは α 版（試験中の版）です。/, '')
+      .replace(
+        /有料の品は発売前で、まだ購入できません（請求は発生しません）。販売を始めるときは、値段と条件をアプリの中で知らせます。/,
+        ''
+      );
+  });
 }

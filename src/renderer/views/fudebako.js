@@ -20,6 +20,7 @@ import {FORMATS, coverArt, cropOf, gapFixed, pageSvg} from '../../shared/noteboo
 import {openNoteTry} from './notebook-try.js';
 import {POUCH_ART} from '../desk-tools.js';
 import {DAILY, EARN, WEEK_DAYS, dayOf, pt, weekOf} from '../../shared/points.js';
+import {appStoreEdition} from '../../shared/profile.js';
 import {
   PAYMENT_METHODS,
   SLOTS,
@@ -41,7 +42,7 @@ import {
   itemOf,
   feelLabel,
   priceLabel,
-  shopSeries,
+  shopSeries as allSeries,
   siblingsOf,
   stationeryState,
   tierOf,
@@ -378,6 +379,17 @@ function matches(series, q) {
     .toLowerCase();
   return words.every((w) => hay.includes(w));
 }
+/**
+ * ショップに出すシリーズ。App Store で配る版（iPad・Mac App Store）は、円の値段の付いた品（有料の品・発売前）を出さない
+ * （アプリの中で売る品は App Store の課金でしか売れない。審査の決まり 3.1.1。v0.46.2）
+ */
+const STORE = appStoreEdition();
+const shopSeries = () =>
+  STORE
+    ? allSeries()
+        .map((se) => ({...se, items: se.items.filter((it) => !isPaid(it))}))
+        .filter((se) => se.items.length)
+    : allSeries();
 /** シリーズの棚：有料の品のシリーズは「購入する品」、ほかは「ポイントで交換」 */
 const shelfOf = (se) => (se.items.every(isPaid) ? 'paid' : 'points');
 /** 絞り込みと並び替えをかけたシリーズの一覧 */
@@ -458,6 +470,7 @@ function hero(s) {
 }
 /** ショップ：帯・検索・絞り込み・シリーズの札 */
 function shop(s) {
+  if (STORE && ui.shop.shelf !== 'points') ui.shop = {...ui.shop, shelf: 'points'}; // App Store の版には有料の棚がない
   const f = ui.shop;
   // 種類の絞り込みは、開いている棚にある種類だけ出す
   const inShelf = new Set(
@@ -469,7 +482,7 @@ function shop(s) {
   const tab = (k, label) =>
     `<button type="button" role="tab" class="shop-shelf__tab" aria-selected="${f.shelf === k}" data-shop="shelf" data-v="${k}">${label}</button>`;
   return `<div class="shop">
-    <div class="shop-shelf" role="tablist" aria-label="棚">${tab('points', 'ポイントで交換')}${tab('paid', '購入する品<span class="shop-tag shop-tag--paid">有料</span>')}</div>
+    ${STORE ? '' : `<div class="shop-shelf" role="tablist" aria-label="棚">${tab('points', 'ポイントで交換')}${tab('paid', '購入する品<span class="shop-tag shop-tag--paid">有料</span>')}</div>`}
     ${hero(s)}
     <div class="shop-toolbar" role="search">
       <div class="shop-toolbar__row">
@@ -530,7 +543,8 @@ function swapButtons(s, it) {
 /** 文房具の詳細ページ：大きな絵（3D モデルは拡大・回転）・説明・線の見本・色ちがい・入手・試し書き */
 function detail(s, id) {
   const it = itemOf(id);
-  if (!it) return `<p class="muted">その文房具はありません。</p>`;
+  // App Store の版には有料の品を出さない（持っていなければ。前の版で手に入れた品は見られる）
+  if (!it || (STORE && isPaid(it) && !s.owned.includes(it.id))) return `<p class="muted">その文房具はありません。</p>`;
   const rows = [];
   if (it.type !== 'notebook') rows.push(['種類', typeLabel(it)]); // ノートは名前と表紙でわかる
   if (it.refills) {
@@ -701,7 +715,7 @@ function checkout(s) {
   const label = [points ? pt(points) : '', total ? yen(total) : ''].filter(Boolean).join(' ＋ ');
   // デモ決済：カードの情報は入れない・受け取らない（実際の請求はない）。押すとそのまま注文になる
   const pay = `<div class="shop-pay"><h4>支払い</h4>
-      ${total ? '<div class="shop-pay__demo"><b>デモ決済</b><span>α 版の試しの支払いです。カードの番号などは入れません。実際の請求はなく、注文の記録に「デモ」と残るだけです。</span></div>' : ''}
+      ${total && !STORE ? '<div class="shop-pay__demo"><b>デモ決済</b><span>α 版の試しの支払いです。カードの番号などは入れません。実際の請求はなく、注文の記録に「デモ」と残るだけです。</span></div>' : ''}
       ${pointsPart || (total ? '' : '<p class="muted">支払いのない品だけです。</p>')}
       <button type="button" class="btn btn--primary shop-side__go" data-shop="buy"${short ? ' disabled' : ''}>${total ? `${label} をデモで支払う` : points ? `${pt(points)} で買う` : '受け取る'}</button>
     </div>`;

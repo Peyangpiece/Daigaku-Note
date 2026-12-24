@@ -3,7 +3,7 @@ import {AI_CONSENT_VERSION, AI_NOT_SENDS, AI_SENDS} from '../../shared/policy.js
 import {confirmDialog, esc, promptDialog, toast} from '../ui-kit.js';
 import {universityField} from '../university-pick.js';
 import {reload, state} from '../store.js';
-import {ROLES, USES, appStore, features, importFor, lmsFor} from '../../shared/profile.js';
+import {ROLES, USES, appStore, appStoreEdition, features, importFor, lmsFor} from '../../shared/profile.js';
 import {sharedHost} from '../../shared/import-sites.js';
 
 const api = window.daigaku;
@@ -364,8 +364,13 @@ export function renderSettings({data}, route = '/settings') {
     about: `
       <section class="card" data-pc-only data-mas-hide id="st-plan"><h3>プラン</h3><div data-v="plan">読み込み中…</div></section>
       <section class="card" id="st-about"><h3>情報</h3>
-        <p>パレットノート ${esc(data.version)}<span class="about__alpha">α 版</span></p>
-        <p class="muted">試験中の版です。大切な資料は元の場所にも残してください。</p>
+        ${
+          // App Store で配る版（iPad・Mac App Store）は試験中の表示を出さない（審査の決まり 2.2。profile.js の appStoreEdition）
+          appStoreEdition()
+            ? `<p>パレットノート ${esc(data.version)}</p>`
+            : `<p>パレットノート ${esc(data.version)}<span class="about__alpha">α 版</span></p>
+        <p class="muted">試験中の版です。大切な資料は元の場所にも残してください。</p>`
+        }
         <div class="about__row"><button type="button" class="btn btn--small" data-action="policy">利用規約とプライバシーポリシー</button><button type="button" class="btn btn--small" data-action="notices">ライセンス</button></div>
         <div class="about__row" data-pc-only><button type="button" class="btn btn--small btn--quiet" data-action="open-data-dir">データの場所を開く</button><button type="button" class="btn btn--small btn--quiet" data-action="open-logs">ログを開く</button></div>
         <p class="muted">不具合の報告：GitHub の Peyangpiece/Daigaku-Note（Issues）</p>

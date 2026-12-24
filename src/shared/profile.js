@@ -47,6 +47,13 @@ export const LMS_SERVICES = [{id: 'manabo', name: 'manabo', url: MANABO_URL, tes
  */
 export const appStore = () => !!(globalThis.window?.daigaku?.mas || globalThis.process?.mas);
 
+/**
+ * App Store で配る版か（iPad のアプリ：window.daigaku.pad、Mac App Store の版：mas）。App Store の審査に合わせて、
+ * 試験中（α 版）の表示・有料の品・外の支払いの話を出さない（v0.46.2。審査の決まり 2.2・3.1.1）
+ */
+export const appStoreEdition = () =>
+  !!(globalThis.window?.daigaku?.pad || globalThis.window?.daigaku?.mas || globalThis.process?.mas);
+
 export const lmsFor = (university) =>
   appStore() ? null : (LMS_SERVICES.find((s) => s.test(univKey(university))) ?? null);
 
