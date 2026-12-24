@@ -4,6 +4,7 @@
 // （使えば「iPad ではできない」）。戻り：{repo, ctx, handlers}
 import {Repo} from '../main/db/repo.js';
 import {registerIpc} from '../main/ipc/index.js';
+import {LITE_PRODUCT} from '../shared/lite.js';
 import {createCatalogClient} from '../main/course-catalog.js';
 import {FileManager} from '../main/sync/files.js';
 import {createFolders} from '../main/folders.js';
@@ -76,6 +77,15 @@ export function startLocal({SQL, bytes, db = null, log = console, onChange = () 
   // 手書きの文字の読み取り（shared/ink-text.js）：iPad のアプリの中なら Apple の文字認識（ipad/ios/App/App/InkText.swift）
   const ink = globalThis.window?.Capacitor?.isNativePlatform?.() ? globalThis.window.Capacitor.Plugins?.InkText : null;
   if (ink) ctx.inkRecognize = async ({strokes}) => (await ink.recognize({strokes}))?.text ?? '';
+  // ライト（App Store の購入。shared/lite.js）：購入の部品（StoreKit）が入った版だけ。なければ画面にも出さない
+  const lite = globalThis.window?.Capacitor?.isNativePlatform?.() ? globalThis.window.Capacitor.Plugins?.Lite : null;
+  if (lite)
+    ctx.lite = {
+      status: () => lite.status({product: LITE_PRODUCT}),
+      buy: () => lite.buy({product: LITE_PRODUCT}),
+      restore: () => lite.restore(),
+      manage: () => lite.manage()
+    };
   registerIpc(ctx);
   // 窓口を呼ぶ（パソコンの ipcMain.handle と同じく、失敗は {error} で返す）。変えたら onChange
   const call = async (ch, arg, sender = null) => {

@@ -44,19 +44,24 @@ export const AI_NOT_SENDS = [
 ];
 
 /** 窓やページにそのまま出せる文章 */
-export function policyText({appStore = false} = {}) {
+export function policyText({appStore = false, lite = false} = {}) {
   const num = (list) => list.map((t, i) => `${i + 1}. ${t}`).join('\n\n');
-  const terms = appStore ? storeTerms() : TERMS;
+  const terms = appStore ? storeTerms({lite}) : TERMS;
   const privacy = appStore ? PRIVACY.filter((t) => !t.startsWith('有料版：')) : PRIVACY;
   return `利用規約（${POLICY_VERSION}）\n\n${num(terms)}\n\n\nプライバシーポリシー（${POLICY_VERSION}）\n\n${num(privacy)}`;
 }
 
 /**
  * App Store で配る版（iPad のアプリ・Mac App Store の版）の利用規約（v0.46.2）：試験中（α 版）の文を除き、
- * 無料版・有料版（Stripe の支払い・招待コード）の項目は「App Store の版には有料の機能はない」に、ショップの有料の品の文は除く
+ * 無料版・有料版（Stripe の支払い・招待コード）の項目は「App Store の版には有料の機能はない」に、ショップの有料の品の文は除く。
+ * lite：ライト（shared/lite.js）を申し込める版では、その条件を書く
  */
-export function storeTerms() {
+export function storeTerms({lite = false} = {}) {
   return TERMS.map((t) => {
+    if (lite && t.startsWith('無料版と有料版：'))
+      return '無料とライト：App Store の版の機能は、資料・ノートの数の制限なく、無料で使えます。ライトは 1 か月ごとの自動更新サブスクリプションで、同期のサーバーに置ける量が 200 MB から 5 GB に増えます。料金は申し込む画面に出る額で、Apple アカウントに請求します。更新日の 24 時間前までに解約しなければ、自動で更新します。解約は Apple のサブスクリプションの画面でできます。同期のアカウントを消しても、ライトの支払いは止まりません。解約しても、払った期間の終わりまで使えます。そのあとは 200 MB に戻り、超えているあいだは新しいものを置けません。返金は Apple の決まりに従います。';
+    if (lite && t.startsWith('同期（'))
+      return t.replace('無料版は 200 MB、有料版は 5 GB', '無料は 200 MB、ライトは 5 GB');
     if (t.startsWith('無料版と有料版：'))
       return 'App Store の版には、有料の機能・アプリの中の購入はありません。資料・ノートの数の制限もありません。';
     return t

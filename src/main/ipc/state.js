@@ -142,6 +142,7 @@ export function register({handle, ctx, repo}) {
       study: repo.listStudy(addDays(today, -STUDY_DAYS)), // 勉強時間（shared/study.js。ホームの付箋・フォルダの画面）
       imports: ctx.importer?.list() ?? [], // 授業資料の自動取り込みの振り分け待ち（import-watch.js）
       plan: ctx.plan?.status() ?? null, // 無料版・有料版（パソコンのアプリだけ。iPad のアプリは null＝制限なし。main/plan.js）
+      lite: !!ctx.lite, // ライト（App Store の版の有料プラン）を申し込める版か（shared/lite.js）
       settings: {
         root: ctx.rootDir(),
         defaultRoot: defaultRoot(storageBase(app)),

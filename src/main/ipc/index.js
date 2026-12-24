@@ -24,6 +24,7 @@ import * as tasksIpc from './tasks.js';
 import * as attendanceIpc from './attendance.js';
 import * as studyIpc from './study.js';
 import * as catalogIpc from './catalog.js';
+import * as liteIpc from './lite.js';
 
 export function registerIpc(ctx, {getWindow = () => null} = {}) {
   const {repo, registry, jobs, files, secrets, log, folders} = ctx;
@@ -81,7 +82,8 @@ export function registerIpc(ctx, {getWindow = () => null} = {}) {
     tasksIpc,
     attendanceIpc,
     studyIpc,
-    catalogIpc
+    catalogIpc,
+    liteIpc
   ])
     m.register(c);
 }
