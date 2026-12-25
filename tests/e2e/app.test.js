@@ -553,7 +553,8 @@ test(
     const jst = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
     const today = jst(Date.now());
     const wd = '日月火水木金土'[new Date(`${today}T00:00:00Z`).getUTCDay()];
-    const weekday = wd === '日' ? '月' : wd; // 日曜は時間割に置けないので月曜に（今日の出席は出ない）
+    // 日曜は時間割に置けない。土曜は、授業がなくなると列ごと消える（月〜金の型）。どちらも月曜に置く（今日の出席は出ない）
+    const weekday = wd === '日' || wd === '土' ? '月' : wd;
     const term = {
       label: '後期',
       year: Number(today.slice(0, 4)),
