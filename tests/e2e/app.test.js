@@ -349,6 +349,26 @@ test(
           timeout: 30000
         }
       );
+      // ログインの窓を開いている間に裏で画面が描き直されても、ログインのあと「同期」の欄が変わる
+      await app.evaluate(({ipcMain}) => {
+        const status = {ready: true, linked: true, email: 'e2e@example.com'};
+        ipcMain.removeHandler('cloud.link');
+        ipcMain.handle('cloud.link', () => ({status}));
+      });
+      await win.click('[data-v="cloud"] [data-cloud="link"]');
+      await win.fill('dialog[open] input', 'e2e@example.com');
+      await win.click('dialog[open] [value="ok"]');
+      await win.waitForSelector('dialog[open] input[type="password"]');
+      await win.evaluate(() => (document.querySelector('[data-v="cloud"]').dataset.old = '1'));
+      await app.evaluate(({BrowserWindow}) => BrowserWindow.getAllWindows()[0].webContents.send('state.changed', {}));
+      await win.waitForFunction(() => !document.querySelector('[data-v="cloud"]')?.dataset.old, null, {timeout: 10000});
+      await win.fill('dialog[open] input[type="password"]', 'dummy-passphrase');
+      await win.click('dialog[open] [value="ok"]');
+      await win.waitForFunction(
+        () => /e2e@example\.com で同期しています/.test(document.querySelector('[data-v="cloud"]')?.textContent ?? ''),
+        null,
+        {timeout: 10000}
+      );
       // 裏で状態が変わって描き直しても、打っている欄のカーソルは動かず、日本語の変換中は欄を作り直さない
       await win.evaluate(() => (location.hash = '#/folder-new'));
       await win.waitForSelector('#fn-name');
@@ -533,7 +553,8 @@ test(
     const jst = (ms) => new Date(ms + 9 * 3600_000).toISOString().slice(0, 10);
     const today = jst(Date.now());
     const wd = '日月火水木金土'[new Date(`${today}T00:00:00Z`).getUTCDay()];
-    const weekday = wd === '日' ? '月' : wd; // 日曜は時間割に置けないので月曜に（今日の出席は出ない）
+    // 日曜は時間割に置けない。土曜は、授業がなくなると列ごと消える（月〜金の型）。どちらも月曜に置く（今日の出席は出ない）
+    const weekday = wd === '日' || wd === '土' ? '月' : wd;
     const term = {
       label: '後期',
       year: Number(today.slice(0, 4)),

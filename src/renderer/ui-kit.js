@@ -12,6 +12,13 @@ export const isTyping = (e) =>
   e.key === 'Process' ||
   !!e.target?.closest?.('input, textarea, select, [contenteditable]:not([contenteditable="false"])');
 
+/**
+ * いま画面にある欄（data-v の名前で引き直す）。窓を開いている・サーバーを待っている間に裏で画面が描き直されると、
+ * 持っていた欄は画面から外れている。そのまま描くと何も変わらないので、描く直前にこれを通す。その画面を離れていたら null
+ */
+export const liveBox = (box, doc = document) =>
+  !box || box.isConnected ? (box ?? null) : doc.querySelector(`[data-v="${box.dataset.v}"]`);
+
 /** 同期の進み具合の文（ホーム・授業画面） */
 export const progressText = (p) => (p ? `同期中 ${p.current}/${p.total}（${p.courseName}）` : '');
 

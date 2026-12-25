@@ -1,6 +1,6 @@
 // 設定（SPEC §12.2）。学期・授業・保存先・クイズ・見た目、下に LMS との連携（任意）と同期。変更はすぐ保存する。
 import {AI_CONSENT_VERSION, AI_NOT_SENDS, AI_SENDS} from '../../shared/policy.js';
-import {confirmDialog, esc, promptDialog, toast} from '../ui-kit.js';
+import {confirmDialog, esc, liveBox, promptDialog, toast} from '../ui-kit.js';
 import {universityField} from '../university-pick.js';
 import {reload, state} from '../store.js';
 import {ROLES, USES, appStore, appStoreEdition, features, importFor, lmsFor} from '../../shared/profile.js';
@@ -405,8 +405,10 @@ function consentLine(c) {
  */
 let planWait = null;
 export async function renderPlan(box, st = null) {
-  if (!box?.isConnected) return;
+  if (!liveBox(box)) return;
   const s = st ?? (await api['plan.status']());
+  box = liveBox(box);
+  if (!box) return;
   if (s?.error) return void (box.textContent = s.error);
   const until = s.expiresAt ? new Date(new Date(s.expiresAt).getTime() - 1).toLocaleDateString('ja-JP') : '';
   const used = (what, label) =>
@@ -497,8 +499,10 @@ export async function renderPlan(box, st = null) {
  * QR は 10 分・1 回だけ使える。人に見せない（読んだ人がこのパソコンの資料を見られる）
  */
 async function renderMobile(box, st = null, pair = null) {
-  if (!box?.isConnected) return;
+  if (!liveBox(box)) return;
   const s = st ?? (await api['mobile.status']());
+  box = liveBox(box);
+  if (!box) return;
   if (s?.error) return void (box.textContent = s.error);
   const addr =
     s.enabled && s.hosts.length ? s.hosts.map((h) => `<code>http://${esc(h)}:${s.port}/m/</code>`).join('　') : '';
@@ -612,8 +616,10 @@ async function renderSyncHistory(box) {
  * 同期のサーバーに置く（鍵はあなたの端末だけ）
  */
 async function renderCloud(box, st = null) {
-  if (!box?.isConnected) return;
+  if (!liveBox(box)) return;
   const s = st ?? (await api['cloud.status']());
+  box = liveBox(box);
+  if (!box) return;
   if (s?.error) return void (box.textContent = s.error);
   if (!s.ready) {
     box.innerHTML = '<p class="muted">同期は準備中です。</p>';
@@ -645,7 +651,7 @@ async function renderCloud(box, st = null) {
       }
       <div class="about__row"><button type="button" class="btn btn--small btn--quiet" data-cloud="unlink">ログアウト</button><button type="button" class="btn btn--small btn--danger btn--quiet" data-cloud="deleteAccount">アカウントを消す…</button></div>`
     : `${CLOUD_INTRO}<div class="about__row"><button type="button" class="btn btn--small" data-cloud="link">ログイン・アカウントを作る…</button></div>`;
-  if (s.busy) setTimeout(() => renderCloud(box), 2000); // 送り終わるまで見直す
+  if (s.busy) setTimeout(() => box.isConnected && renderCloud(box), 2000); // 送り終わるまで見直す
   if (s.linked) showUsage(box);
   liteFor(s);
   for (const b of box.querySelectorAll('[data-cloud]'))
@@ -713,7 +719,7 @@ function renderIpadCloud(box, s) {
       }
       <div class="about__row">${unlink}${del}</div>`;
   }
-  if (s.busy) setTimeout(() => renderCloud(box), 2000);
+  if (s.busy) setTimeout(() => box.isConnected && renderCloud(box), 2000);
   if (s.linked && !s.locked) showUsage(box);
   liteFor(s);
   const passphrase = async (label) => {

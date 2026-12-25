@@ -1,7 +1,7 @@
 // 設定 → データ の「プラン」：ライト（App Store の版の有料プラン。shared/lite.js・docs/PLAN.md「ライト」）。
 // いまのプランと使っている量、申し込む・復元する・管理する。値段は App Store が返すものをそのまま出す
 import {FREE_BYTES, LITE_BYTES, bytesLabel, liteView} from '../../shared/lite.js';
-import {esc, toast} from '../ui-kit.js';
+import {esc, liveBox, toast} from '../ui-kit.js';
 
 const api = window.daigaku;
 const day = (iso) => new Date(iso).toLocaleDateString('ja-JP');
@@ -57,9 +57,10 @@ export function liteHtml(s) {
 
 /** 出す。st：もう聞いた答え */
 export async function renderLite(box, st = null) {
-  if (!box?.isConnected) return;
+  if (!liveBox(box)) return;
   const s = st ?? (await api['lite.status']());
-  if (!box.isConnected) return;
+  box = liveBox(box);
+  if (!box) return;
   if (s?.error) return void (box.textContent = s.error);
   if (!s.available) return void box.closest('section')?.remove();
   box.innerHTML = liteHtml(s);
