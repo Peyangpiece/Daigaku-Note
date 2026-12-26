@@ -358,6 +358,7 @@ class Viewer extends DeskTools {
     this.offPhone?.();
     clearTimeout(this.pinchTimer);
     clearTimeout(this.renderTimer);
+    clearTimeout(this.detailTimer);
     clearTimeout(this.spotTimer);
     clearTimeout(this.syncTimer);
     for (const off of this.listeners) off();
@@ -373,7 +374,10 @@ class Viewer extends DeskTools {
     this.ring?.remove();
     cancelAnimationFrame(this.coverFrame);
     cancelAnimationFrame(this.inkFrame);
-    for (const p of this.pages) p.renderTask?.cancel();
+    for (const p of this.pages) {
+      p.renderTask?.cancel();
+      p.detailTask?.cancel();
+    }
     this.task?.destroy();
     for (const t of this.noteTasks ?? []) t.destroy(); // ノートに足したページの PDF
     this.closeBarMenu();

@@ -348,6 +348,11 @@
   position: absolute;
   inset: 0;
 }
+/* 拡大したとき、見えている所だけを細かく描いた絵（viewer/pages.js の renderDetail）。場所と大きさは置くときに決める */
+.pdf-page__detail {
+  position: absolute;
+  pointer-events: none;
+}
 /* ペンの線の写し（拡大の間と直後だけ。viewer/pages.js の inkSnap） */
 .pdf-page__snap {
   position: absolute;

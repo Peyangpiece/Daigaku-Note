@@ -589,6 +589,9 @@ export const methods = {
     };
     // iPad：スクロールしている間は、新しいページの絵を描き始めない（pages.js の busy）
     if (api.pad) this.on(window, 'scroll', () => (this.scrollAt = performance.now()), {passive: true});
+    // 拡大して動かした先の字も、くっきり描く
+    this.on(window, 'scroll', () => this.detailSoon(), {passive: true});
+    this.on(window, 'resize', () => this.detailSoon());
     this.on(window, 'pointerup', lift);
     this.on(window, 'pointercancel', lift);
     this.on(el, 'touchstart', (e) => this.onTouchStart(e), {passive: false});

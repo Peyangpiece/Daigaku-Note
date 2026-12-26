@@ -1,13 +1,31 @@
 // PDF の編集画面：ページの描画と拡大（pdf.js・ピンチ・見えているページだけ描く）。Viewer のメソッド（viewer.js が prototype に足す。this は Viewer）
 import * as pdfjs from '../../../../node_modules/pdfjs-dist/legacy/build/pdf.min.mjs';
 import {CSS_UNITS} from '../../desk-tools.js';
-import {api, canvasScale, ZOOMS, clampZoom, PINCH_IDLE, PINCH_SPEED, INDEX_W, INDEX_OVER} from './shared.js';
+import {
+  api,
+  canvasScale,
+  ZOOMS,
+  clampZoom,
+  MAX_CANVAS_PIXELS,
+  PINCH_IDLE,
+  PINCH_SPEED,
+  INDEX_W,
+  INDEX_OVER
+} from './shared.js';
+import {covers, seenBox} from './seen-box.js';
 
 // iPad：動かすのをやめてから、新しく見えたページの絵を描き始めるまで（ms）
 const RENDER_IDLE = 150;
 // ペンの線の写し（inkSnap）の大きさの上限（画素の数）と、拡大のあとに残しておく時間（ms）
 const SNAP_PX = 3e6;
 const SNAP_KEEP = 2500;
+const pathCache = new WeakMap(); // ペンの線の要素 → {d, path}（拡大のたびに線の形を読み直さない）
+const pathOf = (el) => {
+  const d = el.getAttribute('d');
+  let c = pathCache.get(el);
+  if (c?.d !== d) pathCache.set(el, (c = {d, path: new Path2D(d)}));
+  return c.path;
+};
 
 export const methods = {
   // ---- 表示 ----
@@ -84,7 +102,6 @@ export const methods = {
 
   /** at（画面の座標）を渡すと、その下にあったページの場所を描き直したあとも同じ位置に保つ（ピンチの指の下） */
   setZoom(z, at = null) {
-    this.snapInk(false); // 拡大のあと、ペンの線を描き直すまでの間も線が消えないように（inkSnap）
     this.clearLasso(); // 投げ縄で選んだ囲みは、大きさが変わると合わなくなる
     this.fitting = false;
     // 指の下（ページとページの間なら、いちばん近いページ）
@@ -102,15 +119,17 @@ export const methods = {
       const fy = (at.y - before.top) / before.height;
       window.scrollBy(after.left + fx * after.width - at.x, after.top + fy * after.height - at.y);
     }
+    this.resnapInk(); // 拡大のあと、ペンの線を描き直すまでの間も線が消えないように（inkSnap）
     this.unsnapLater();
   },
 
   /**
    * ペンの線の写し（v0.38.4）：ページのペンの線（SVG）を、そのページと同じ大きさのキャンバスに 1 枚の絵として描く。
    * SVG の線は、拡大率が変わるたびに WebKit が全部を描き直す。線が多いと重く、ピンチの間は見た目の拡大が止まり、
-   * 指を離したあとも描き直すまで 1 秒ほど線が消えていた。キャンバスは絵なので、拡大しても描き直さない
+   * 指を離したあとも描き直すまで 1 秒ほど線が消えていた。キャンバスは絵なので、拡大しても描き直さない。
+   * box（seenBox）を渡すと、その範囲だけを画面の細かさで描く
    */
-  inkSnap(p) {
+  inkSnap(p, box = null) {
     if (!p.visible || p.snap) return;
     const paths = [...p.ink.children].filter(
       (el) => el.tagName === 'path' && el.getAttribute('d') && !el.style.clipPath && el.style.display !== 'none'
@@ -118,20 +137,21 @@ export const methods = {
     if (!paths.length) return;
     const w = p.el.clientWidth,
       h = p.el.clientHeight;
-    const r = Math.min(window.devicePixelRatio || 1, Math.sqrt(SNAP_PX / Math.max(1, w * h)));
+    const r = box?.r ?? Math.min(window.devicePixelRatio || 1, Math.sqrt(SNAP_PX / Math.max(1, w * h)));
     const c = document.createElement('canvas');
     c.className = 'pdf-page__snap';
     c.setAttribute('aria-hidden', 'true');
-    c.width = Math.max(1, Math.round(w * r));
-    c.height = Math.max(1, Math.round(h * r));
+    c.width = box?.w ?? Math.max(1, Math.round(w * r));
+    c.height = box?.h ?? Math.max(1, Math.round(h * r));
+    if (box) this.placeBox(c, p, box);
     const ctx = c.getContext('2d');
     if (!ctx || typeof Path2D !== 'function') return;
     const [a, b, cc, d, e, f] = p.viewport.transform;
-    ctx.setTransform(a * r, b * r, cc * r, d * r, e * r, f * r);
+    ctx.setTransform(a * r, b * r, cc * r, d * r, e * r - (box?.x ?? 0), f * r - (box?.y ?? 0));
     for (const el of paths) {
       ctx.fillStyle = el.getAttribute('fill') || '#000';
       try {
-        ctx.fill(new Path2D(el.getAttribute('d')));
+        ctx.fill(pathOf(el));
       } catch {
         // 読めないパス：写さない
       }
@@ -147,6 +167,49 @@ export const methods = {
       this.inkSnap(p);
       if (hide && p.snap) p.ink.ownerSVGElement.style.visibility = 'hidden';
     }
+  },
+
+  /**
+   * 拡大率を変えたあと：写しを今の拡大率で描き直す。前の拡大率の写しを引き伸ばしたまま残すと、
+   * 捨てるまでの間（SNAP_KEEP）、くっきりした線の下に粗い線が重なって、手書きの字がにじんで見えた
+   */
+  resnapInk() {
+    for (const p of this.pages) {
+      if (!p.visible) continue;
+      const box = this.boxOf(p, MAX_CANVAS_PIXELS);
+      if (!box) {
+        this.inkSnap(p); // 画面の外の近くのページ：今ある写しのまま（なければ作る）
+        continue;
+      }
+      const old = p.snap;
+      p.snap = null;
+      this.inkSnap(p, box);
+      if (old) {
+        old.remove();
+        old.width = old.height = 0;
+      }
+    }
+  },
+
+  /** ページのうち画面に見えている所（seen-box.js） */
+  boxOf(p, limit) {
+    const b = p.el.getBoundingClientRect();
+    return seenBox(
+      {left: b.left, top: b.top, width: p.el.clientWidth, height: p.el.clientHeight},
+      {width: document.documentElement.clientWidth, height: window.innerHeight},
+      window.devicePixelRatio || 1,
+      limit
+    );
+  },
+
+  /** ページの一部の絵を置く。場所は割合で決める（拡大率が変わっても、描き直すまで正しい所に重なる） */
+  placeBox(c, p, box) {
+    const w = p.el.clientWidth * box.r,
+      h = p.el.clientHeight * box.r;
+    c.style.left = `${(box.x / w) * 100}%`;
+    c.style.top = `${(box.y / h) * 100}%`;
+    c.style.width = `${(box.w / w) * 100}%`;
+    c.style.height = `${(box.h / h) * 100}%`;
   },
 
   /** SVG の線を出し直す。写しは、WebKit が線を描き直すまでの間、下に残しておき、少しあとで捨てる */
@@ -199,6 +262,7 @@ export const methods = {
     else {
       this.unsnapLater();
       for (const q of this.pages) if (q.visible && !q.rendered) this.renderPage(q); // ピンチの間に止めた絵を描き直す
+      this.detailSoon();
     }
     if (p.dx || p.dy) window.scrollBy(-p.dx, -p.dy); // 指を動かした分だけ、ページも指について動く
   },
@@ -214,6 +278,7 @@ export const methods = {
     this.pagesEl.style.willChange = '';
     this.unsnapLater();
     this.renderSoon();
+    this.detailSoon();
   },
 
   // タッチ画面の 2 本指で拡大・縮小する（Electron はブラウザのピンチ拡大を切っているので、自分で受ける）。
@@ -310,11 +375,14 @@ export const methods = {
 
   /** ピンチの間：描きかけのページの絵をやめ、離すまで新しく描かない（endPinch → setZoom で描き直す） */
   pauseRenders() {
-    for (const p of this.pages)
+    clearTimeout(this.detailTimer);
+    for (const p of this.pages) {
+      p.detailTask?.cancel();
       if (p.renderTask && p.rendered && !p.drawn) {
         p.renderTask.cancel();
         p.rendered = false;
       }
+    }
   },
 
   /**
@@ -350,6 +418,7 @@ export const methods = {
         p.canvas.width = p.canvas.height = 0;
         p.rendered = false;
       }
+      if (!p.visible) this.dropDetail(p);
     }
   },
 
@@ -362,9 +431,14 @@ export const methods = {
     const canvas = document.createElement('canvas');
     canvas.className = 'pdf-page__canvas';
     canvas.setAttribute('role', 'presentation'); // 内容は文字の層が読み上げる
-    canvas.width = Math.floor(vp.width * dpr);
-    canvas.height = Math.floor(vp.height * dpr);
-    const task = p.page.render({canvas, viewport: vp, transform: dpr === 1 ? undefined : [dpr, 0, 0, dpr, 0, 0]});
+    // 絵の画素を、ページの要素の画素の数とぴったり同じにする（ページの大きさの端数で 1 画素でも違うと、縮めて表示されてぼける）
+    canvas.width = Math.max(1, Math.round(Math.floor(vp.width) * dpr));
+    canvas.height = Math.max(1, Math.round(Math.floor(vp.height) * dpr));
+    const task = p.page.render({
+      canvas,
+      viewport: vp,
+      transform: [canvas.width / vp.width, 0, 0, canvas.height / vp.height, 0, 0]
+    });
     p.renderTask = task;
     try {
       await task.promise;
@@ -372,10 +446,69 @@ export const methods = {
       p.canvas.replaceWith(canvas); // 描き終わってから差し替える（ちらつかない）
       p.canvas = canvas;
       p.drawn = true;
+      if (dpr < (window.devicePixelRatio || 1)) this.detailSoon();
+      else this.dropDetail(p);
       this.renderTextLayer(p, vp).catch((e) => console.warn('文字の層を作れませんでした', e));
     } catch (e) {
       if (e?.name !== 'RenderingCancelledException' && p.renderTask === task) p.rendered = false;
     }
+  },
+
+  /** 動きが止まったら、細かさの足りないページの見えている所を描き足す（スクロール・拡大のあと） */
+  detailSoon() {
+    clearTimeout(this.detailTimer);
+    this.detailTimer = setTimeout(() => {
+      if (this.destroyed) return;
+      if (this.moving() || this.pinch || this.drawing) return this.detailSoon();
+      for (const p of this.pages) if (p.visible && p.drawn) this.renderDetail(p);
+    }, RENDER_IDLE);
+  },
+
+  /**
+   * 見えている所だけを、画面の細かさで描いてページの絵に重ねる。
+   * 拡大すると、ページ全体の絵は画素の上限（MAX_CANVAS_PIXELS）のために画面より粗くなり、字がにじんで見える
+   * （iPad では A4 が約 150% を超えると）。上限を上げると重くなるので、見えている所だけを足す
+   */
+  async renderDetail(p) {
+    const vp = p.viewport;
+    const dpr = window.devicePixelRatio || 1;
+    if (canvasScale(vp, dpr) >= dpr) return this.dropDetail(p);
+    const box = this.boxOf(p, MAX_CANVAS_PIXELS);
+    if (!box) return this.dropDetail(p);
+    if (p.detail?.vp === vp && p.detail.box.r === box.r && covers(p.detail.box, box.seen)) return; // もう描いてある所の中で動いただけ
+    p.detailTask?.cancel();
+    const canvas = document.createElement('canvas');
+    canvas.className = 'pdf-page__detail';
+    canvas.setAttribute('aria-hidden', 'true');
+    canvas.width = box.w;
+    canvas.height = box.h;
+    this.placeBox(canvas, p, box);
+    const sx = (p.el.clientWidth * box.r) / vp.width,
+      sy = (p.el.clientHeight * box.r) / vp.height;
+    const task = p.page.render({canvas, viewport: vp, transform: [sx, 0, 0, sy, -box.x, -box.y]});
+    p.detailTask = task;
+    try {
+      await task.promise;
+      if (p.detailTask !== task) return;
+      p.detailTask = null;
+      if (this.destroyed || p.viewport !== vp || !p.visible) return;
+      this.dropDetail(p);
+      p.canvas.after(canvas);
+      p.detail = {canvas, box, vp};
+    } catch (e) {
+      if (p.detailTask === task) p.detailTask = null;
+      if (e?.name !== 'RenderingCancelledException') console.warn('見えている所を細かく描けませんでした', e);
+    }
+  },
+
+  /** 細かく描いた絵を捨てる */
+  dropDetail(p) {
+    p.detailTask?.cancel();
+    p.detailTask = null;
+    if (!p.detail) return;
+    p.detail.canvas.remove();
+    p.detail.canvas.width = p.detail.canvas.height = 0;
+    p.detail = null;
   },
 
   /**
